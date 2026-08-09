@@ -29,6 +29,7 @@
     "axe-core": "^4.13.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
+    "lighthouse": "^12.8.2",
     "node-web-audio-api": "^2.2.0",
     "playwright": "^1.62.1",
     "tailwindcss": "^4",

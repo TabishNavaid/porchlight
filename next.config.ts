@@ -1,7 +1,29 @@
 import type { NextConfig } from "next";
 
+/**
+ * Cross-origin isolation.
+ *
+ * Everything the app loads is same-origin — the fonts are self-hosted by
+ * next/font and there are no third-party scripts — so these headers cost
+ * nothing. What they buy is `performance.measureUserAgentSpecificMemory()`,
+ * which is the only way to measure what a render actually costs a tab: the
+ * audio buffers that dominate it are external to the JavaScript heap and
+ * invisible to `performance.memory`.
+ */
 const nextConfig: NextConfig = {
-  /* config options here */
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "same-origin" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

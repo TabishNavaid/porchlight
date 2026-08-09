@@ -6,14 +6,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GlossaryTip } from "@/components/GlossaryTip";
 import { getMood } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
-import { LENGTH_PRESETS, specFromParams, type TrackSpec } from "@/engine/spec";
 import {
-  forgetOutputFolder, loadOutputFolder, saveOutputFolder, clearFinishedJobs, type RenderJob,
+  DEFAULT_SPEC, LENGTH_PRESETS, specFromParams, specToQuery, type TrackSpec,
+} from "@/engine/spec";
+import {
+  clearFinishedJobs, forgetOutputFolder, loadJobs, loadOutputFolder, saveOutputFolder,
+  type RenderJob,
 } from "@/library/db";
 import {
   hasWritePermission, pickOutputFolder, requestWritePermission, supportsFileSystemAccess,
 } from "@/render/fs-target";
-import { RenderQueue, type QueueSnapshot } from "@/render/queue";
+import type { QueueSnapshot, RenderQueue } from "@/render/queue";
 
 const STATUS_LABEL: Record<RenderJob["status"], string> = {
   queued: "Queued",
@@ -25,19 +28,50 @@ const STATUS_LABEL: Record<RenderJob["status"], string> = {
 };
 
 export function RenderClient() {
-  const [spec, setSpec] = useState<TrackSpec | null>(null);
+  // Starts from the defaults rather than null so the page has something to
+  // paint before hydration; the link's own settings replace them a moment
+  // later. Gating the whole page on that effect pushed the largest paint out to
+  // three seconds for no reason.
+  const [spec, setSpec] = useState<TrackSpec>(DEFAULT_SPEC);
   const [snapshot, setSnapshot] = useState<QueueSnapshot>({
     jobs: [], running: false, progress: 0, activeId: null, message: null,
   });
   const [directory, setDirectory] = useState<FileSystemDirectoryHandle | null>(null);
   const [copies, setCopies] = useState(1);
-  const [minutes, setMinutes] = useState(30);
+  const [minutes, setMinutes] = useState(DEFAULT_SPEC.minutes);
   const [supported, setSupported] = useState(true);
+  const [busy, setBusy] = useState(false);
   const queueRef = useRef<RenderQueue | null>(null);
+  const directoryRef = useRef<FileSystemDirectoryHandle | null>(null);
 
   useEffect(() => {
     setSupported(supportsFileSystemAccess());
     setSpec(specFromParams(new URLSearchParams(window.location.search)));
+
+    // Show whatever was left over from a previous session without pulling in
+    // the render engine — that only loads when there is something to render.
+    void loadJobs().then((jobs) => {
+      setSnapshot((value) => ({ ...value, jobs }));
+    });
+
+    void loadOutputFolder().then((handle) => {
+      if (!handle) return;
+      directoryRef.current = handle;
+      setDirectory(handle);
+      queueRef.current?.setDirectory(handle);
+    });
+
+    return () => queueRef.current?.cancelActive();
+  }, []);
+
+  /**
+   * The queue drags in Tone.js and the whole offline renderer, which is most of
+   * the JavaScript on the site. Nothing on this page needs it until you ask for
+   * a render, so it is fetched on the first action rather than on load.
+   */
+  const ensureQueue = useCallback(async (): Promise<RenderQueue> => {
+    if (queueRef.current) return queueRef.current;
+    const { RenderQueue: Queue } = await import("@/render/queue");
 
     const download = (name: string, blob: Blob) => {
       const url = URL.createObjectURL(blob);
@@ -48,37 +82,26 @@ export function RenderClient() {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     };
 
-    const queue = new RenderQueue({
-      directory: null,
+    const queue = new Queue({
+      directory: directoryRef.current,
       onChange: setSnapshot,
       onDownload: download,
       origin: window.location.origin,
     });
     queueRef.current = queue;
-    void queue.hydrate();
-
-    void loadOutputFolder().then(async (handle) => {
-      if (!handle) return;
-      if (await hasWritePermission(handle)) {
-        setDirectory(handle);
-        queue.setDirectory(handle);
-      } else {
-        // The browser needs a fresh gesture to hand back write access.
-        setDirectory(handle);
-      }
-    });
-
-    return () => queue.cancelActive();
+    await queue.hydrate();
+    return queue;
   }, []);
 
   useEffect(() => {
-    if (spec) setMinutes(spec.minutes);
+    setMinutes(spec.minutes);
   }, [spec]);
 
   const chooseFolder = useCallback(async () => {
     const handle = await pickOutputFolder();
     if (!handle) return;
     await saveOutputFolder(handle);
+    directoryRef.current = handle;
     setDirectory(handle);
     queueRef.current?.setDirectory(handle);
   }, []);
@@ -92,9 +115,34 @@ export function RenderClient() {
   }, [directory]);
 
   const addToQueue = useCallback(async () => {
-    if (!spec || !queueRef.current) return;
-    await queueRef.current.add({ ...spec, minutes }, undefined, copies);
-  }, [spec, minutes, copies]);
+    setBusy(true);
+    try {
+      const queue = await ensureQueue();
+      await queue.add({ ...spec, minutes }, undefined, copies);
+    } finally {
+      setBusy(false);
+    }
+  }, [spec, minutes, copies, ensureQueue]);
+
+  const startQueue = useCallback(async () => {
+    setBusy(true);
+    try {
+      const queue = await ensureQueue();
+      await queue.start();
+    } finally {
+      setBusy(false);
+    }
+  }, [ensureQueue]);
+
+  const retryJob = useCallback(async (id: string) => {
+    const queue = await ensureQueue();
+    await queue.retry(id);
+  }, [ensureQueue]);
+
+  const removeJob = useCallback(async (id: string) => {
+    const queue = await ensureQueue();
+    await queue.remove(id);
+  }, [ensureQueue]);
 
   const totalMinutes = useMemo(
     () => snapshot.jobs
@@ -102,14 +150,6 @@ export function RenderClient() {
       .reduce((sum, job) => sum + job.spec.minutes, 0),
     [snapshot.jobs],
   );
-
-  if (!spec) {
-    return (
-      <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-8">
-        <p className="text-bone-dim">Loading…</p>
-      </main>
-    );
-  }
 
   const mood = getMood(spec.moodId);
   const folderReady = directory !== null && queueRef.current !== null;
@@ -236,12 +276,13 @@ export function RenderClient() {
           <button
             type="button"
             onClick={addToQueue}
-            className="flex h-10 items-center rounded-lg bg-sage px-5 text-sm font-medium text-chassis hover:bg-sage/90"
+            disabled={busy}
+            className="flex h-10 items-center rounded-lg bg-sage px-5 text-sm font-medium text-chassis hover:bg-sage/90 disabled:opacity-70"
           >
             Add {copies > 1 ? `${copies} tracks` : "track"}
           </button>
 
-          <Link href={`/studio?${new URLSearchParams(window.location.search).toString()}`} className="text-sm text-bone-dim underline hover:text-bone">
+          <Link href={`/studio?${specToQuery(spec)}`} className="text-sm text-bone-dim underline hover:text-bone">
             Back to the studio
           </Link>
         </div>
@@ -284,7 +325,7 @@ export function RenderClient() {
             ) : (
               <button
                 type="button"
-                onClick={() => queueRef.current?.start()}
+                onClick={startQueue}
                 disabled={snapshot.jobs.every((job) => job.status !== "queued" && job.status !== "interrupted")}
                 className="flex min-h-[36px] items-center rounded-lg bg-sage px-5 text-sm font-medium text-chassis hover:bg-sage/90 disabled:cursor-not-allowed disabled:bg-edge disabled:text-bone-faint"
               >
@@ -295,7 +336,8 @@ export function RenderClient() {
               type="button"
               onClick={async () => {
                 await clearFinishedJobs();
-                await queueRef.current?.hydrate();
+                const jobs = await loadJobs();
+                setSnapshot((value) => ({ ...value, jobs }));
               }}
               className="flex min-h-[36px] items-center rounded-lg border border-edge px-3 text-sm text-bone-dim hover:border-edge-bright hover:text-bone"
             >
@@ -367,7 +409,7 @@ export function RenderClient() {
                     {(job.status === "failed" || job.status === "interrupted" || job.status === "cancelled") ? (
                       <button
                         type="button"
-                        onClick={() => queueRef.current?.retry(job.id)}
+                        onClick={() => retryJob(job.id)}
                         className="min-h-[24px] text-sage underline hover:text-bone"
                       >
                         {job.status === "interrupted" ? "Resume" : "Try again"}
@@ -380,7 +422,7 @@ export function RenderClient() {
                     ) : null}
                     <button
                       type="button"
-                      onClick={() => queueRef.current?.remove(job.id)}
+                      onClick={() => removeJob(job.id)}
                       className="min-h-[24px] text-bone-faint underline hover:text-bone"
                     >
                       Remove

@@ -27,7 +27,7 @@ const ARC_LABELS: Record<ArcIntensity, string> = {
 export function StudioClient() {
   const spec = useStudio((state) => state.spec);
   const store = useStudio();
-  const { running, bar, events, audioError, toggle, seek, subscribeToFrames } = useStudioEngine();
+  const { running, loading, bar, events, audioError, toggle, seek, subscribeToFrames } = useStudioEngine();
   const [seedText, setSeedText] = useState(() => seedToHex(spec.seed));
   const [copied, setCopied] = useState(false);
 
@@ -101,14 +101,16 @@ export function StudioClient() {
             <button
               type="button"
               onClick={toggle}
+              disabled={loading}
               className={[
                 "flex min-h-[40px] min-w-[112px] items-center justify-center rounded-lg px-5 font-medium transition-colors",
                 running
                   ? "bg-sage text-chassis hover:bg-sage/90"
                   : "border border-edge-bright bg-panel-raised text-bone hover:border-lamp",
+                loading ? "opacity-70" : "",
               ].join(" ")}
             >
-              {running ? "Stop" : "Play"}
+              {loading ? "Loading…" : running ? "Stop" : "Play"}
             </button>
 
             <TimeReadout subscribeToFrames={subscribeToFrames} totalSeconds={arrangement.totalSeconds} />

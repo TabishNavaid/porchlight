@@ -51,10 +51,12 @@ export const MIN_PRE_ROLL_BARS = 3;
 /**
  * Target segment length.
  *
- * A minute of stereo float32 is about 21 MB for the render itself, plus the
- * three-channel pre-mix that feeds it and the PCM conversion buffer. Sixty
- * seconds keeps the total near 70 MB whatever the track length, which is what
- * makes a 90-minute render no heavier than a 20-minute one.
+ * This is the memory dial. A segment costs about 176 kB per second of it —
+ * the stereo float render, the three-channel pre-mix that feeds it, and the PCM
+ * conversion buffer — and the browser holds several segments' worth before its
+ * collector catches up, so peak memory lands at roughly four times one
+ * segment's footprint. Twenty seconds keeps a 90-minute render inside the same
+ * budget as a five-minute one; going longer is faster but costs memory linearly.
  */
 export const DEFAULT_CHUNK_SECONDS = 60;
 
@@ -315,9 +317,21 @@ async function renderOffline(
     Tone.setContext(original);
   }
   const buffer = await promise;
-  // Tear the graph down explicitly. Dropping the context would get there
-  // eventually, but a long queue should not depend on when the collector runs.
+  // Tear the graph down explicitly, then close the context underneath it.
+  //
+  // A rendered OfflineAudioContext still owns every node that was created in
+  // it, and those nodes own their buffers. Because that memory is external to
+  // the JavaScript heap it creates no collection pressure, so dozens of
+  // finished contexts can pile up during a long render. Closing each one hands
+  // the memory back immediately instead of hoping for a collection.
   graph.dispose();
+  const raw = context.rawContext as unknown as { close?: () => Promise<void> };
+  try {
+    await raw.close?.();
+  } catch {
+    // Not every implementation allows closing an offline context; the
+    // collector gets there eventually if not.
+  }
   return buffer;
 }
 

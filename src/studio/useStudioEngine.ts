@@ -3,11 +3,17 @@
 /**
  * Wires the store to the player, and the player to the screen.
  *
- * The playhead is deliberately not React state. It moves sixty times a second,
- * and re-rendering the studio that often would compete with the audio thread
- * for the main thread — which you would hear, not see. Instead the animation
- * frame loop writes straight to a ref's style, and React only hears about it
- * when the *bar* changes, which is a few times a minute.
+ * Two deliberate choices here, both about not making the page wait:
+ *
+ * The playhead is not React state. It moves sixty times a second, and
+ * re-rendering the studio that often would compete with the audio thread for
+ * the main thread — which you would hear, not see. The animation frame loop
+ * writes straight to a ref's style, and React only hears about bar changes.
+ *
+ * The audio engine is not loaded until you press play. Tone.js and the graph
+ * are a couple of hundred kilobytes that take about a second to parse and run,
+ * and until you have asked for sound none of it is needed: the loop strip is
+ * drawn from `composeBar`, which is arithmetic with no audio in it at all.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { composeBar, type BarEvents } from "@/engine/compose";
 import { getArrangement, sectionAtBar, timeAtBar } from "@/engine/sections";
 import { useStudio } from "@/studio/store";
-import { LivePlayer } from "@/studio/player";
+import type { LivePlayer } from "@/studio/player";
 
 export interface PlayheadTarget {
   bar: number;
@@ -40,7 +46,10 @@ export function usePrefersReducedMotion(): boolean {
 export function useStudioEngine() {
   const spec = useStudio((state) => state.spec);
   const playerRef = useRef<LivePlayer | null>(null);
+  /** Where the playhead sits when there is no player yet. */
+  const restingBar = useRef(0);
   const [running, setRunning] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [bar, setBar] = useState(0);
   const [events, setEvents] = useState<BarEvents>(() => composeBar(spec, 0));
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -48,17 +57,17 @@ export function useStudioEngine() {
   /** Subscribers that want the raw playhead every frame. */
   const frameListeners = useRef(new Set<(position: PlayheadTarget) => void>());
 
-  // One player for the life of the page. Spec changes are handed to it rather
-  // than rebuilding it, so playback survives a fader move.
-  useEffect(() => {
-    const player = new LivePlayer(useStudio.getState().spec, {
-      onRunningChange: setRunning,
-    });
+  const ensurePlayer = useCallback(async (): Promise<LivePlayer> => {
+    if (playerRef.current) return playerRef.current;
+    const { LivePlayer: Player } = await import("@/studio/player");
+    const player = new Player(useStudio.getState().spec, { onRunningChange: setRunning });
     playerRef.current = player;
-    return () => {
-      player.dispose();
-      playerRef.current = null;
-    };
+    return player;
+  }, []);
+
+  useEffect(() => () => {
+    playerRef.current?.dispose();
+    playerRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -73,13 +82,11 @@ export function useStudioEngine() {
 
     const tick = () => {
       frame = requestAnimationFrame(tick);
-      const player = playerRef.current;
-      if (!player) return;
-
       const arrangement = getArrangement(useStudio.getState().spec);
-      const position = player.position();
-      const current = player.currentBar();
+      const player = playerRef.current;
+      const current = player ? player.currentBar() : restingBar.current;
       const barStart = timeAtBar(arrangement, current);
+      const position = player ? player.position() : barStart;
       const section = sectionAtBar(arrangement, current);
       const length = (60 / section.bpm) * 4;
       const fraction = Math.min(1, Math.max(0, (position - barStart) / length));
@@ -98,18 +105,22 @@ export function useStudioEngine() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  // Recompute the displayed bar when the spec changes while stopped, so the
-  // loop strip reflects a new mood or key immediately.
+  // Redraw the strip when the spec changes while stopped, so a new mood or key
+  // shows up before you press play.
   useEffect(() => {
-    setEvents(composeBar(spec, playerRef.current?.currentBar() ?? 0));
+    setEvents(composeBar(spec, playerRef.current?.currentBar() ?? restingBar.current));
   }, [spec]);
 
   const toggle = useCallback(async () => {
-    const player = playerRef.current;
-    if (!player) return;
     try {
-      if (player.isRunning) player.stop();
-      else await player.start(player.currentBar());
+      setLoading(true);
+      const player = await ensurePlayer();
+      if (player.isRunning) {
+        player.stop();
+        restingBar.current = player.currentBar();
+      } else {
+        await player.start(restingBar.current);
+      }
       setAudioError(null);
     } catch (error) {
       setAudioError(
@@ -117,10 +128,13 @@ export function useStudioEngine() {
           ? `Could not start audio: ${error.message}`
           : "Could not start audio.",
       );
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [ensurePlayer]);
 
   const seek = useCallback((target: number) => {
+    restingBar.current = target;
     playerRef.current?.seek(target);
     setBar(target);
     setEvents(composeBar(useStudio.getState().spec, target));
@@ -133,5 +147,5 @@ export function useStudioEngine() {
     };
   }, []);
 
-  return { running, bar, events, audioError, toggle, seek, subscribeToFrames };
+  return { running, loading, bar, events, audioError, toggle, seek, subscribeToFrames };
 }
