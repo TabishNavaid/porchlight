@@ -21,7 +21,8 @@ import * as Tone from "tone";
 import { composeBar, type BarEvents } from "./compose";
 import { getMood } from "./moods";
 import { buildCrackle, buildDrumKit, buildImpulse, buildRain, buildVinylNoise, type DrumVoice } from "./samples";
-import { getArrangement, sectionAtBar, type Arrangement, type Section } from "./sections";
+import { phraseAt } from "./phrases";
+import { getArrangement, sectionAtBar, type Arrangement } from "./sections";
 import type { MixSpec, TrackSpec } from "./spec";
 import { midiToFreq } from "./theory";
 import {
@@ -393,12 +394,10 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
 
   const duck = new Tone.Gain(1);
 
-  const section0 = sectionAtBar(arrangement, 0);
   const mood = getMood(spec.moodId);
-  const baseCutoff = warmthToCutoff(mix.warmth) * (0.75 + mood.brightness * 0.5);
   const toneFilter = new Tone.Filter({
     type: "lowpass",
-    frequency: baseCutoff * section0.brightness,
+    frequency: warmthToCutoff(mix.warmth) * (0.75 + mood.brightness * 0.5),
     rolloff: -12,
     Q: 0.6,
   });
@@ -602,7 +601,7 @@ export function applyMix(graph: Graph, mix: MixSpec, bar: number): void {
   controls.flutterLfo.max = 0.003 + flutterDepth;
 
   graph.spec = { ...graph.spec, mix };
-  applySection(graph, sectionAtBar(graph.arrangement, bar), Tone.getContext().currentTime, ramp);
+  setTone(graph, bar, Tone.getContext().currentTime, ramp);
 }
 
 /**
@@ -611,15 +610,36 @@ export function applyMix(graph: Graph, mix: MixSpec, bar: number): void {
  * middle of a section, otherwise the filter would open from the wrong place.
  */
 export function primeGraph(graph: Graph, bar: number, when = 0): void {
-  applySection(graph, sectionAtBar(graph.arrangement, bar), when, 0);
+  setTone(graph, bar, when, 0);
 }
 
-function applySection(graph: Graph, section: Section, when: number, rampSeconds: number): void {
+/**
+ * Where the tone filter should sit at a given bar.
+ *
+ * Four things multiply: the warmth fader, the mood's own brightness, the
+ * section's, and the phrase's. The phrase term is the one that moves on a
+ * timescale you notice — the filter opening across eight bars and closing again
+ * over the next twelve is most of what stops a long stretch sounding flat.
+ */
+function toneCutoffFor(graph: Graph, bar: number): number {
+  const section = sectionAtBar(graph.arrangement, bar);
   const mood = getMood(section.moodId);
-  const cutoff = warmthToCutoff(graph.spec.mix.warmth) * (0.75 + mood.brightness * 0.5) * section.brightness;
-  const clamped = Math.max(220, Math.min(16000, cutoff));
-  if (rampSeconds <= 0) graph.toneFilter.frequency.setValueAtTime(clamped, when);
-  else graph.toneFilter.frequency.rampTo(clamped, rampSeconds, when);
+  const phrase = phraseAt(graph.spec, section, bar);
+  const cutoff = warmthToCutoff(graph.spec.mix.warmth)
+    * (0.75 + mood.brightness * 0.5)
+    * section.brightness
+    * phrase.brightness;
+  return Math.max(220, Math.min(16000, cutoff));
+}
+
+function setTone(graph: Graph, bar: number, when: number, rampSeconds: number): void {
+  const target = toneCutoffFor(graph, bar);
+  // A segment's first bar can land a few microseconds before zero once the
+  // times have been through a subtraction, and automation will not take a
+  // negative moment.
+  const at = Math.max(0, when);
+  if (rampSeconds <= 0) graph.toneFilter.frequency.setValueAtTime(target, at);
+  else graph.toneFilter.frequency.rampTo(target, rampSeconds, at);
 }
 
 /**
@@ -631,8 +651,12 @@ export function scheduleBar(graph: Graph, spec: TrackSpec, bar: number, when: nu
   const events = composeBar(spec, bar, graph.arrangement);
   const section = events.section;
 
-  // A section change eases in over two seconds rather than switching hard.
-  if (bar === section.startBar && bar > 0) applySection(graph, section, when, 2);
+  // A section change eases in over two seconds rather than switching hard; a
+  // phrase change moves the filter over a bar or so. Both are well inside the
+  // pre-roll a segment throws away, so a chunked render and a continuous one
+  // arrive at the same place.
+  if (bar === section.startBar && bar > 0) setTone(graph, bar, when, 2);
+  else if (events.phrase.isFirstBar) setTone(graph, bar, when, 1.5);
 
   // Anticipated chords can sit slightly before their bar, which is negative
   // time at the very start of a render. Clamping only ever affects the first

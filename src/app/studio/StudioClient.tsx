@@ -50,9 +50,15 @@ export function StudioClient() {
     ? ""
     : `${window.location.origin}/studio?${store.shareQuery()}`;
 
-  const announcement = `${events.label}, section ${events.section.index + 1}${
-    events.section.rest ? ", resting, no drums" : ""
-  }`;
+  // Only the things worth interrupting someone for: the chord, and the two
+  // phrase events that change what they are hearing.
+  const announcement = [
+    events.label,
+    `section ${events.section.index + 1}`,
+    events.section.rest ? "resting, no drums" : "",
+    events.phrase.phrase.dropout ? "drums out" : "",
+    events.phrase.fill > 0.6 ? "fill" : "",
+  ].filter(Boolean).join(", ");
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6">

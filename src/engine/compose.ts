@@ -12,6 +12,7 @@ import { getMood } from "./moods";
 import {
   barRng, chance, pick, pickWeighted, randInt, randRange, Stream, trackRng, type Rng,
 } from "./rng";
+import { phraseStateAt, type PhraseState } from "./phrases";
 import {
   barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement, type Section,
 } from "./sections";
@@ -54,6 +55,8 @@ export interface BarEvents {
   chordIndex: number;
   progressionLength: number;
   barSeconds: number;
+  /** Where this bar sits in its phrase, and what the phrase is doing. */
+  phrase: PhraseState;
   voicing: number[];
   keys: NoteEvent[];
   bass: NoteEvent[];
@@ -112,8 +115,17 @@ export function swungTime(step: number, sixteenth: number, swing: number): numbe
 const KICK_CANDIDATES = [3, 6, 7, 8, 10, 11, 14];
 const KICK_WEIGHTS = [2, 3, 1.5, 2.5, 3, 1.5, 2];
 
-function composeDrums(spec: TrackSpec, bar: number, section: Section, sixteenth: number): DrumHit[] {
-  if (section.rest) return [];
+function composeDrums(
+  spec: TrackSpec,
+  bar: number,
+  section: Section,
+  sixteenth: number,
+  phrase: PhraseState,
+): DrumHit[] {
+  // A section-long rest is minutes of no drums; a phrase dropout is four to
+  // eight bars of it. The second is the one you notice, because the drums come
+  // back while you still remember them.
+  if (section.rest || phrase.phrase.dropout) return [];
 
   const rng = barRng(spec.seed, bar, Stream.DRUMS);
   const ghostRng = barRng(spec.seed, bar, Stream.GHOST);
@@ -176,8 +188,48 @@ function composeDrums(spec: TrackSpec, bar: number, section: Section, sixteenth:
     push(step, "rim", randRange(rng, 0.25, 0.45));
   }
 
+  if (phrase.fill > 0) applyFill(hits, phrase.fill, spec, bar, sixteenth, push);
+
   hits.sort((a, b) => a.t - b.t);
   return hits;
+}
+
+/**
+ * Turn the end of a bar into a fill.
+ *
+ * A fill is not extra hits on top of the groove, it is the groove getting out
+ * of the way: the last beat or two is cleared and replaced with a run that
+ * builds into the next downbeat. Clearing first is what makes it read as a fill
+ * rather than as the drummer playing two things at once.
+ */
+function applyFill(
+  hits: DrumHit[],
+  size: number,
+  spec: TrackSpec,
+  bar: number,
+  sixteenth: number,
+  push: (step: number, kind: DrumKind, vel: number, drag?: number) => void,
+): void {
+  const rng = barRng(spec.seed, bar, Stream.FILL);
+  const steps = size > 0.6 ? 8 : 4;
+  const from = STEPS - steps;
+
+  // Everything already scheduled in the fill window goes.
+  for (let i = hits.length - 1; i >= 0; i--) {
+    if (hits[i].step >= from) hits.splice(i, 1);
+  }
+
+  for (let step = from; step < STEPS; step++) {
+    const through = (step - from) / steps;
+    if (!chance(rng, 0.6 + 0.3 * through)) continue;
+    const kind: DrumKind = chance(rng, 0.4 - 0.25 * through) ? "ghost" : "snare";
+    // Velocity rises through the fill, which is most of why it feels like it
+    // is going somewhere.
+    push(step, kind, (0.28 + 0.55 * through) * (0.6 + 0.4 * size), randRange(rng, 0, 0.01));
+  }
+
+  // A big fill gets an open hat on the last sixteenth to hand over.
+  if (size > 0.6 && chance(rng, 0.7)) push(STEPS - 1, "openhat", randRange(rng, 0.4, 0.6));
 }
 
 /* -------------------------------------------------------------------- keys */
@@ -273,13 +325,19 @@ function composeMelody(
   section: Section,
   sixteenth: number,
   phase: number,
+  phrase: PhraseState,
 ): NoteEvent[] {
   const rng = barRng(spec.seed, bar, Stream.MELODY);
   const mood = getMood(section.moodId);
 
-  // Phrases, not a continuous stream: most bars get a short figure, some get
+  // Figures, not a continuous stream: most bars get a short one, some get
   // nothing at all, and the gaps are what stop it sounding like an exercise.
-  const playChance = 0.35 + mood.density * 0.5;
+  // The drift moves that likelihood slowly across tens of bars, so the melody
+  // thins out for a while and then comes back rather than being uniformly
+  // sparse for an hour.
+  const playChance = (0.35 + mood.density * 0.5) * phrase.density;
+  // The bar a fill lands on belongs to the drums.
+  if (phrase.fill > 0.6) return [];
   if (!chance(rng, playChance)) return [];
 
   // The register drifts slowly across the track so long stretches don't sit in
@@ -341,6 +399,7 @@ export function composeBar(spec: TrackSpec, bar: number, arrangement?: Arrangeme
   const centre = 60 + (getMood(section.moodId).brightness - 0.5) * 6;
   const voicing = voicingFor(spec, bar, arr, Math.round(centre));
   const phase = trackRng(spec.seed, 202)() * Math.PI * 2;
+  const phrase = phraseStateAt(spec, bar);
 
   return {
     bar,
@@ -350,11 +409,12 @@ export function composeBar(spec: TrackSpec, bar: number, arrangement?: Arrangeme
     chordIndex: index,
     progressionLength: progression.length,
     barSeconds: barLength,
+    phrase,
     voicing,
     keys: composeKeys(spec, bar, voicing, barLength, sixteenth),
     bass: composeBass(spec, bar, arr, chord, barLength, sixteenth),
-    melody: composeMelody(spec, bar, chord, section, sixteenth, phase),
-    drums: composeDrums(spec, bar, section, sixteenth),
+    melody: composeMelody(spec, bar, chord, section, sixteenth, phase, phrase),
+    drums: composeDrums(spec, bar, section, sixteenth, phrase),
     crackle: composeCrackle(spec, bar, barLength),
   };
 }

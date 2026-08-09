@@ -38,6 +38,9 @@ export const Stream = {
   BASS: 6,
   TEXTURE: 7,
   HUMANIZE: 8,
+  PHRASE: 9,
+  FILL: 10,
+  DRIFT: 11,
 } as const;
 export type StreamId = (typeof Stream)[keyof typeof Stream];
 

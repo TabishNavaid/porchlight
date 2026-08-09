@@ -128,6 +128,14 @@ async function main(): Promise<void> {
     `${report.integratedLufs.toFixed(2)} LUFS, ${report.truePeakDb.toFixed(2)} dBTP`,
   );
 
+  /* ---- a stretch with the phrase layer working ------------------------ */
+
+  // Long enough to hear the shape: several fills, at least one drum dropout,
+  // and the melody thinning out and coming back.
+  const showcase = await renderBars(base, 0, 46, SAMPLE_RATE, 4);
+  written.push(await writeWav("phrases-first-46-bars.wav", showcase));
+  console.log("\n  wrote phrases-first-46-bars.wav — fills, a dropout, and the density drift");
+
   /* ---- the section boundaries ---------------------------------------- */
 
   // Ten seconds either side of each change, so a bad join has nowhere to hide.

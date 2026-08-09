@@ -275,15 +275,21 @@ describe("composition determinism", () => {
     expect(JSON.stringify(a.drums)).not.toBe(JSON.stringify(b.drums));
   });
 
-  it("always puts a kick on the downbeat outside rest sections", () => {
+  it("always puts a kick on the downbeat when the drums are playing", () => {
+    let dropoutBars = 0;
     for (let bar = 0; bar < 200; bar++) {
       const events = composeBar(spec, bar);
-      if (events.section.rest) {
+      // Two ways the drums can be absent: a section-long rest, or a phrase
+      // dropout of four to eight bars.
+      if (events.section.rest || events.phrase.phrase.dropout) {
         expect(events.drums).toHaveLength(0);
+        dropoutBars++;
         continue;
       }
       expect(events.drums.some((d) => d.kind === "kick" && d.step === 0)).toBe(true);
     }
+    // Sanity: the dropouts should be a seasoning, not the meal.
+    expect(dropoutBars).toBeLessThan(60);
   });
 
   it("keeps every event inside its bar", () => {

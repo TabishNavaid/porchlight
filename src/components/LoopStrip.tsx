@@ -55,6 +55,14 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
           bar {events.bar + 1} · section {events.section.index + 1} ·{" "}
           {Math.round(events.section.bpm)} bpm
           {events.section.rest ? " · resting" : ""}
+          {" · "}
+          <span className={events.phrase.phrase.dropout ? "text-rust" : events.phrase.fill > 0 ? "text-lamp" : ""}>
+            phrase {events.phrase.phrase.index + 1}, bar{" "}
+            {events.bar - events.phrase.phrase.startBar + 1} of{" "}
+            {events.phrase.phrase.endBar - events.phrase.phrase.startBar}
+            {events.phrase.phrase.dropout ? " · drums out" : ""}
+            {events.phrase.fill > 0 ? " · fill" : ""}
+          </span>
         </p>
       </div>
 
@@ -113,6 +121,7 @@ function stepName(step: number): string {
 
 function describe(events: BarEvents): string {
   if (events.section.rest) return "Resting section: no drums in this bar.";
+  if (events.phrase.phrase.dropout) return "The drums are out for this phrase.";
   const parts: string[] = [];
   for (const lane of LANES) {
     for (const kind of lane.kinds) {
