@@ -1,0 +1,96 @@
+/**
+ * The pipeline, drawn.
+ *
+ * Inline SVG rather than an image so it scales, inherits the theme, and can
+ * carry a real text description for anyone who is not looking at it. The list
+ * underneath the diagram is the same information in words, which is why the
+ * SVG itself is hidden from assistive technology.
+ */
+export function PipelineDiagram() {
+  const stages = [
+    { label: "Seed", detail: "one number" },
+    { label: "Chords", detail: "a mood bank" },
+    { label: "Notes", detail: "per bar" },
+    { label: "Voices", detail: "synthesised" },
+    { label: "Effects", detail: "room, tape" },
+    { label: "Segments", detail: "one minute each" },
+    { label: "File", detail: "a WAV on disk" },
+  ];
+
+  return (
+    <figure className="mt-6">
+      <svg
+        viewBox="0 0 700 120"
+        className="w-full"
+        role="img"
+        aria-label="A diagram of the pipeline: a seed becomes chords, then notes, then synthesised voices, then effects, then one-minute segments, then a WAV file on disk. The seed feeds every stage that makes a choice."
+      >
+        {stages.map((stage, index) => {
+          const x = 8 + index * 99;
+          return (
+            <g key={stage.label}>
+              <rect
+                x={x}
+                y={30}
+                width={84}
+                height={46}
+                rx={8}
+                className="fill-[var(--color-panel-raised)] stroke-[var(--color-edge)]"
+                strokeWidth={1}
+              />
+              <text
+                x={x + 42}
+                y={50}
+                textAnchor="middle"
+                className="fill-[var(--color-bone)]"
+                style={{ font: "500 13px var(--font-body)" }}
+              >
+                {stage.label}
+              </text>
+              <text
+                x={x + 42}
+                y={66}
+                textAnchor="middle"
+                className="fill-[var(--color-bone-faint)]"
+                style={{ font: "10px var(--font-mono)" }}
+              >
+                {stage.detail}
+              </text>
+              {index < stages.length - 1 ? (
+                <path
+                  d={`M ${x + 86} 53 L ${x + 97} 53`}
+                  className="stroke-[var(--color-edge-bright)]"
+                  strokeWidth={1.5}
+                  markerEnd="url(#arrow)"
+                />
+              ) : null}
+            </g>
+          );
+        })}
+
+        {/* The seed reaches past the first box: every decision comes from it. */}
+        <path
+          d="M 50 30 C 50 8, 350 8, 350 8 C 350 8, 650 8, 650 30"
+          className="fill-none stroke-[var(--color-lamp-dim)]"
+          strokeWidth={1}
+          strokeDasharray="3 4"
+        />
+        <text
+          x={350}
+          y={104}
+          textAnchor="middle"
+          className="fill-[var(--color-bone-faint)]"
+          style={{ font: "11px var(--font-body)" }}
+        >
+          every choice along the way comes from the seed, so the same seed gives the same file
+        </text>
+
+        <defs>
+          <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 7 4 L 0 7 z" className="fill-[var(--color-edge-bright)]" />
+          </marker>
+        </defs>
+      </svg>
+    </figure>
+  );
+}

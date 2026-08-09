@@ -16,7 +16,10 @@
 
   --color-bone: #ece5d8;
   --color-bone-dim: #a99fb4;
-  --color-bone-faint: #7c7288;
+  /* Lightened from #7c7288: the old value sat at 3.7:1 on the panel colour,
+     which fails AA for body text. This clears 5:1 on every surface it lands on
+     while still reading as the quietest thing on the page. */
+  --color-bone-faint: #948aa0;
 
   --color-sage: #8fb992;
   --color-sage-dim: #5d7f61;
