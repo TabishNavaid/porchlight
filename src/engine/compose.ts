@@ -1,0 +1,369 @@
+/**
+ * The generator.
+ *
+ * `composeBar(spec, bar)` returns every event in one bar as plain data — no
+ * audio, no Tone.js, no side effects. Both the live studio and the offline
+ * renderer schedule from this same function, which is what makes the preview a
+ * true prediction of the file. It is a pure function of (spec, bar): no state
+ * is carried from the previous bar, so bar 847 is bar 847 however you got there.
+ */
+
+import { getMood } from "./moods";
+import {
+  barRng, chance, pick, pickWeighted, randInt, randRange, Stream, trackRng, type Rng,
+} from "./rng";
+import {
+  barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement, type Section,
+} from "./sections";
+import type { TrackSpec } from "./spec";
+import {
+  bassMidi, chordLabel, melodyNote, spreadVoicing, type ChordSymbol,
+} from "./theory";
+
+export type DrumKind = "kick" | "snare" | "ghost" | "hat" | "openhat" | "rim";
+
+export interface NoteEvent {
+  /** Seconds from the start of the bar. */
+  t: number;
+  midi: number;
+  /** Seconds. */
+  dur: number;
+  /** 0-1. */
+  vel: number;
+}
+
+export interface DrumHit {
+  t: number;
+  kind: DrumKind;
+  vel: number;
+  /** Which of the 16 steps this hit belongs to, for the UI grid. */
+  step: number;
+}
+
+export interface TextureEvent {
+  t: number;
+  vel: number;
+}
+
+export interface BarEvents {
+  bar: number;
+  section: Section;
+  chord: ChordSymbol;
+  label: string;
+  /** Index of this chord within the section's looping progression. */
+  chordIndex: number;
+  progressionLength: number;
+  barSeconds: number;
+  voicing: number[];
+  keys: NoteEvent[];
+  bass: NoteEvent[];
+  melody: NoteEvent[];
+  drums: DrumHit[];
+  crackle: TextureEvent[];
+}
+
+const STEPS = 16;
+
+/* ------------------------------------------------------------------- chords */
+
+/** The progression in force at a bar, and where in it we are. */
+export function progressionAt(spec: TrackSpec, bar: number, arrangement?: Arrangement) {
+  const arr = arrangement ?? getArrangement(spec);
+  const section = sectionAtBar(arr, bar);
+  const mood = getMood(section.moodId);
+  const progression = mood.progressions[section.progressionIndex % mood.progressions.length];
+  const index = ((bar - section.startBar) % progression.length + progression.length) % progression.length;
+  return { section, mood, progression, index };
+}
+
+/** The chord sounding at a bar. Cheap; safe to call from render code. */
+export function chordAt(spec: TrackSpec, bar: number, arrangement?: Arrangement): ChordSymbol {
+  const { progression, index } = progressionAt(spec, bar, arrangement);
+  return progression[index];
+}
+
+/**
+ * The voicing for a bar. Voice-led from the previous bar's *canonical* voicing
+ * rather than from whatever was actually played, so there is exactly one level
+ * of lookback and no chain of mutable state to carry.
+ */
+function voicingFor(spec: TrackSpec, bar: number, arrangement: Arrangement, center: number): number[] {
+  const chord = chordAt(spec, bar, arrangement);
+  if (bar <= 0) return spreadVoicing(chord, spec.key, barRng(spec.seed, 0, Stream.VOICING), { center });
+  const prevChord = chordAt(spec, bar - 1, arrangement);
+  const prev = spreadVoicing(prevChord, spec.key, barRng(spec.seed, bar - 1, Stream.VOICING), { center });
+  return spreadVoicing(chord, spec.key, barRng(spec.seed, bar, Stream.VOICING), { center, previous: prev });
+}
+
+/* -------------------------------------------------------------------- swing */
+
+/**
+ * Swing delays every other sixteenth. At 100 the off-beats land half a step
+ * late; at 0 the grid is rigid. Only odd steps move — even steps stay put, or
+ * the whole bar would just be late.
+ */
+export function swungTime(step: number, sixteenth: number, swing: number): number {
+  const t = step * sixteenth;
+  return step % 2 === 1 ? t + (swing / 100) * 0.5 * sixteenth : t;
+}
+
+/* ------------------------------------------------------------------- drums */
+
+const KICK_CANDIDATES = [3, 6, 7, 8, 10, 11, 14];
+const KICK_WEIGHTS = [2, 3, 1.5, 2.5, 3, 1.5, 2];
+
+function composeDrums(spec: TrackSpec, bar: number, section: Section, sixteenth: number): DrumHit[] {
+  if (section.rest) return [];
+
+  const rng = barRng(spec.seed, bar, Stream.DRUMS);
+  const ghostRng = barRng(spec.seed, bar, Stream.GHOST);
+  const hits: DrumHit[] = [];
+  const used = new Set<number>();
+
+  const push = (step: number, kind: DrumKind, vel: number, drag = 0) => {
+    hits.push({ t: swungTime(step, sixteenth, spec.swing) + drag, kind, vel, step });
+  };
+
+  // Kick: the downbeat is a given; everything else is drawn fresh each bar.
+  push(0, "kick", randRange(rng, 0.85, 1));
+  used.add(0);
+  const extraKicks = pickWeighted(rng, [1, 2, 3], [3, 5, 2]);
+  for (let i = 0; i < extraKicks; i++) {
+    const step = pickWeighted(rng, KICK_CANDIDATES, KICK_WEIGHTS);
+    // Two kicks a sixteenth apart reads as a stumble rather than a groove.
+    if (used.has(step) || used.has(step - 1) || used.has(step + 1)) continue;
+    used.add(step);
+    push(step, "kick", randRange(rng, 0.6, 0.9));
+  }
+
+  // Snare on 2 and 4, occasionally shoved a sixteenth late for a lazier feel.
+  const backbeats = [4, 12];
+  for (const beat of backbeats) {
+    const displaced = chance(rng, 0.12) ? beat + 1 : beat;
+    used.add(displaced);
+    // A few milliseconds behind the grid is most of what makes a beat sound human.
+    push(displaced, "snare", randRange(rng, 0.7, 0.95), randRange(rng, 0.004, 0.016));
+  }
+
+  // Ghost snares: quiet, probabilistic, and never on the backbeat itself. Kept
+  // sparse on purpose — a ghost on every off-sixteenth stops being a detail and
+  // becomes the pattern.
+  const ghostBudget = pickWeighted(ghostRng, [0, 1, 2, 3], [1.5, 3, 3, 1.5]);
+  let ghosts = 0;
+  for (let step = 0; step < STEPS && ghosts < ghostBudget; step++) {
+    if (used.has(step) || step % 4 === 0) continue;
+    const odd = step % 2 === 1;
+    if (chance(ghostRng, odd ? 0.3 : 0.1)) {
+      push(step, "ghost", randRange(ghostRng, 0.1, 0.26), randRange(ghostRng, 0, 0.012));
+      used.add(step);
+      ghosts++;
+    }
+  }
+
+  // Hats: eighths or sixteenths, with an accent pattern and the odd open hat.
+  const sixteenthHats = chance(rng, 0.35);
+  const stride = sixteenthHats ? 1 : 2;
+  for (let step = 0; step < STEPS; step += stride) {
+    if (chance(rng, 0.06)) continue; // the occasional dropped hat
+    const accent = step % 4 === 0;
+    const open = chance(rng, step === 14 ? 0.22 : 0.03);
+    push(step, open ? "openhat" : "hat", accent ? randRange(rng, 0.42, 0.58) : randRange(rng, 0.2, 0.36));
+  }
+
+  // A rim click now and then, in place of nothing in particular.
+  if (chance(rng, 0.25)) {
+    const step = pick(rng, [6, 10, 11, 15]);
+    push(step, "rim", randRange(rng, 0.25, 0.45));
+  }
+
+  hits.sort((a, b) => a.t - b.t);
+  return hits;
+}
+
+/* -------------------------------------------------------------------- keys */
+
+function composeKeys(
+  spec: TrackSpec,
+  bar: number,
+  voicing: number[],
+  barLength: number,
+  sixteenth: number,
+): NoteEvent[] {
+  const rng = barRng(spec.seed, bar, Stream.KEYS);
+  const events: NoteEvent[] = [];
+
+  // The chord usually lands on the downbeat, sometimes a sixteenth early —
+  // an anticipation, which is most of what makes a comp feel unhurried.
+  const anticipate = chance(rng, 0.22);
+  const start = anticipate ? -sixteenth * (spec.swing > 50 ? 1 : 0.5) : 0;
+  const spread = randRange(rng, 0.008, 0.032); // a slight roll, low note first
+  const held = barLength * randRange(rng, 0.62, 0.95);
+  const baseVel = randRange(rng, 0.34, 0.5);
+
+  voicing.forEach((midi, i) => {
+    events.push({
+      t: start + i * spread,
+      midi,
+      dur: held - i * spread,
+      vel: baseVel * (1 - i * 0.04),
+    });
+  });
+
+  // A second, shorter stab in the back half of the bar, fairly often.
+  if (chance(rng, 0.42)) {
+    const step = pick(rng, [8, 10, 11, 14]);
+    const t = swungTime(step, sixteenth, spec.swing);
+    const vel = baseVel * randRange(rng, 0.5, 0.75);
+    const sub = voicing.slice(chance(rng, 0.5) ? 1 : 0);
+    sub.forEach((midi, i) => {
+      events.push({ t: t + i * spread * 0.6, midi, dur: barLength * 0.22, vel: vel * (1 - i * 0.05) });
+    });
+  }
+
+  return events;
+}
+
+/* -------------------------------------------------------------------- bass */
+
+function composeBass(
+  spec: TrackSpec,
+  bar: number,
+  arrangement: Arrangement,
+  chord: ChordSymbol,
+  barLength: number,
+  sixteenth: number,
+): NoteEvent[] {
+  const rng = barRng(spec.seed, bar, Stream.BASS);
+  const root = bassMidi(chord, spec.key);
+  const events: NoteEvent[] = [];
+
+  events.push({
+    t: randRange(rng, 0, 0.012),
+    midi: root,
+    dur: barLength * randRange(rng, 0.4, 0.62),
+    vel: randRange(rng, 0.7, 0.9),
+  });
+
+  if (chance(rng, 0.62)) {
+    const step = pickWeighted(rng, [8, 10, 11, 12], [4, 2, 2, 1]);
+    const nextChord = chordAt(spec, bar + 1, arrangement);
+    const nextRoot = bassMidi(nextChord, spec.key);
+    // Either restate the root, jump the fifth, or step towards the next chord.
+    const move = pickWeighted(rng, ["root", "fifth", "approach"], [3, 2, 2]);
+    let midi = root;
+    if (move === "fifth") midi = root + 7 > 52 ? root - 5 : root + 7;
+    else if (move === "approach") midi = nextRoot + (nextRoot > root ? -1 : 1);
+    events.push({
+      t: swungTime(step, sixteenth, spec.swing),
+      midi,
+      dur: barLength * 0.28,
+      vel: randRange(rng, 0.5, 0.72),
+    });
+  }
+
+  return events;
+}
+
+/* ------------------------------------------------------------------ melody */
+
+function composeMelody(
+  spec: TrackSpec,
+  bar: number,
+  chord: ChordSymbol,
+  section: Section,
+  sixteenth: number,
+  phase: number,
+): NoteEvent[] {
+  const rng = barRng(spec.seed, bar, Stream.MELODY);
+  const mood = getMood(section.moodId);
+
+  // Phrases, not a continuous stream: most bars get a short figure, some get
+  // nothing at all, and the gaps are what stop it sounding like an exercise.
+  const playChance = 0.35 + mood.density * 0.5;
+  if (!chance(rng, playChance)) return [];
+
+  // The register drifts slowly across the track so long stretches don't sit in
+  // one place. Deterministic in `bar`, so no state is carried.
+  const centre = 72 + Math.round(5 * Math.sin(bar / 6.5 + phase) + 2 * Math.sin(bar / 17 + phase * 2));
+
+  const noteCount = pickWeighted(rng, [2, 3, 4, 5], [3, 4, 3, 1.5]);
+  const startStep = pickWeighted(rng, [0, 2, 4, 6, 8, 10], [3, 2, 3, 2, 3, 1.5]);
+  const events: NoteEvent[] = [];
+  let step = startStep;
+  let previous = centre;
+
+  for (let i = 0; i < noteCount && step < STEPS; i++) {
+    const strong = step % 4 === 0;
+    const midi = melodyNote(chord, spec.key, rng, previous, strong);
+    const gapSteps = pickWeighted(rng, [1, 2, 3, 4], [3, 4, 2, 1.5]);
+    const dur = Math.max(sixteenth * 0.9, gapSteps * sixteenth * randRange(rng, 0.55, 0.95));
+    events.push({
+      t: swungTime(step, sixteenth, spec.swing) + randRange(rng, -0.006, 0.014),
+      midi,
+      dur,
+      vel: randRange(rng, strong ? 0.4 : 0.24, strong ? 0.62 : 0.44),
+    });
+    previous = midi;
+    step += gapSteps;
+  }
+
+  return events;
+}
+
+/* ----------------------------------------------------------------- texture */
+
+/**
+ * Crackle positions are fixed per bar and independent of the fader, so moving
+ * the fader changes how loud the clicks are, never which clicks you get. Using
+ * live randomness here would break bit-identical rendering.
+ */
+function composeCrackle(spec: TrackSpec, bar: number, barLength: number): TextureEvent[] {
+  const rng = barRng(spec.seed, bar, Stream.TEXTURE);
+  const count = randInt(rng, 0, 7);
+  const events: TextureEvent[] = [];
+  for (let i = 0; i < count; i++) {
+    events.push({ t: rng() * barLength, vel: randRange(rng, 0.15, 1) });
+  }
+  events.sort((a, b) => a.t - b.t);
+  return events;
+}
+
+/* -------------------------------------------------------------------- main */
+
+/** Every event in one bar. Pure in (spec, bar). */
+export function composeBar(spec: TrackSpec, bar: number, arrangement?: Arrangement): BarEvents {
+  const arr = arrangement ?? getArrangement(spec);
+  const { section, progression, index } = progressionAt(spec, bar, arr);
+  const chord = progression[index];
+  const barLength = barSecondsAtBpm(section.bpm);
+  const sixteenth = barLength / STEPS;
+
+  const centre = 60 + (getMood(section.moodId).brightness - 0.5) * 6;
+  const voicing = voicingFor(spec, bar, arr, Math.round(centre));
+  const phase = trackRng(spec.seed, 202)() * Math.PI * 2;
+
+  return {
+    bar,
+    section,
+    chord,
+    label: chordLabel(chord, spec.key),
+    chordIndex: index,
+    progressionLength: progression.length,
+    barSeconds: barLength,
+    voicing,
+    keys: composeKeys(spec, bar, voicing, barLength, sixteenth),
+    bass: composeBass(spec, bar, arr, chord, barLength, sixteenth),
+    melody: composeMelody(spec, bar, chord, section, sixteenth, phase),
+    drums: composeDrums(spec, bar, section, sixteenth),
+    crackle: composeCrackle(spec, bar, barLength),
+  };
+}
+
+/** Helper for the UI: chord labels for the current section's loop. */
+export function progressionLabels(spec: TrackSpec, bar: number): string[] {
+  const { progression } = progressionAt(spec, bar);
+  return progression.map((c) => chordLabel(c, spec.key));
+}
+
+export { STEPS };
+export type { Rng };
