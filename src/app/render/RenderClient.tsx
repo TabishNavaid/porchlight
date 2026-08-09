@@ -38,13 +38,18 @@ export function RenderClient() {
   });
   const [directory, setDirectory] = useState<FileSystemDirectoryHandle | null>(null);
   const [copies, setCopies] = useState(1);
-  const [minutes, setMinutes] = useState(DEFAULT_SPEC.minutes);
+  /** Null until the user picks one, so it follows the link's length by default. */
+  const [chosenMinutes, setChosenMinutes] = useState<number | null>(null);
   const [supported, setSupported] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [needsReconnect, setNeedsReconnect] = useState(false);
   const queueRef = useRef<RenderQueue | null>(null);
   const directoryRef = useRef<FileSystemDirectoryHandle | null>(null);
 
   useEffect(() => {
+    // Reading the address bar is a subscription to something outside React, and
+    // can only happen once the page is in a browser.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSupported(supportsFileSystemAccess());
     setSpec(specFromParams(new URLSearchParams(window.location.search)));
 
@@ -54,10 +59,13 @@ export function RenderClient() {
       setSnapshot((value) => ({ ...value, jobs }));
     });
 
-    void loadOutputFolder().then((handle) => {
+    void loadOutputFolder().then(async (handle) => {
       if (!handle) return;
       directoryRef.current = handle;
       setDirectory(handle);
+      // The browser drops write access between sessions and will only hand it
+      // back after a click, so say so rather than failing at render time.
+      setNeedsReconnect(!(await hasWritePermission(handle)));
       queueRef.current?.setDirectory(handle);
     });
 
@@ -93,9 +101,25 @@ export function RenderClient() {
     return queue;
   }, []);
 
-  useEffect(() => {
-    setMinutes(spec.minutes);
-  }, [spec]);
+  /** Follows the link's length until the user picks a different one. */
+  const minutes = chosenMinutes ?? spec.minutes;
+
+  const forgetFolder = useCallback(async () => {
+    await forgetOutputFolder();
+    directoryRef.current = null;
+    setDirectory(null);
+    setNeedsReconnect(false);
+    queueRef.current?.setDirectory(null);
+  }, []);
+
+  const stopQueue = useCallback(() => queueRef.current?.requestStop(), []);
+  const cancelCurrent = useCallback(() => queueRef.current?.cancelActive(), []);
+
+  const clearFinished = useCallback(async () => {
+    await clearFinishedJobs();
+    const jobs = await loadJobs();
+    setSnapshot((value) => ({ ...value, jobs }));
+  }, []);
 
   const chooseFolder = useCallback(async () => {
     const handle = await pickOutputFolder();
@@ -103,14 +127,15 @@ export function RenderClient() {
     await saveOutputFolder(handle);
     directoryRef.current = handle;
     setDirectory(handle);
+    setNeedsReconnect(false);
     queueRef.current?.setDirectory(handle);
   }, []);
 
   const reconnectFolder = useCallback(async () => {
     if (!directory) return;
     if (await requestWritePermission(directory)) {
+      setNeedsReconnect(false);
       queueRef.current?.setDirectory(directory);
-      setSnapshot((value) => ({ ...value }));
     }
   }, [directory]);
 
@@ -152,7 +177,7 @@ export function RenderClient() {
   );
 
   const mood = getMood(spec.moodId);
-  const folderReady = directory !== null && queueRef.current !== null;
+  const folderReady = directory !== null;
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-8">
@@ -184,17 +209,15 @@ export function RenderClient() {
                 <button
                   type="button"
                   onClick={reconnectFolder}
-                  className="text-xs text-bone-faint underline hover:text-bone"
+                  className={needsReconnect
+                    ? "text-xs text-lamp underline"
+                    : "text-xs text-bone-faint underline hover:text-bone"}
                 >
-                  Reconnect
+                  {needsReconnect ? "Reconnect to allow writing" : "Reconnect"}
                 </button>
                 <button
                   type="button"
-                  onClick={async () => {
-                    await forgetOutputFolder();
-                    setDirectory(null);
-                    queueRef.current?.setDirectory(null);
-                  }}
+                  onClick={forgetFolder}
                   className="text-xs text-bone-faint underline hover:text-bone"
                 >
                   Forget
@@ -246,7 +269,7 @@ export function RenderClient() {
             <select
               id="length"
               value={minutes}
-              onChange={(event) => setMinutes(Number(event.target.value))}
+              onChange={(event) => setChosenMinutes(Number(event.target.value))}
               className="h-10 rounded-lg border border-edge bg-panel-raised px-3 text-sm"
             >
               {LENGTH_PRESETS.map((preset) => (
@@ -309,14 +332,14 @@ export function RenderClient() {
               <>
                 <button
                   type="button"
-                  onClick={() => queueRef.current?.requestStop()}
+                  onClick={stopQueue}
                   className="flex min-h-[36px] items-center rounded-lg border border-edge px-4 text-sm hover:border-edge-bright"
                 >
                   Stop after this one
                 </button>
                 <button
                   type="button"
-                  onClick={() => queueRef.current?.cancelActive()}
+                  onClick={cancelCurrent}
                   className="flex min-h-[36px] items-center rounded-lg border border-rust/60 px-4 text-sm text-rust hover:bg-rust/10"
                 >
                   Cancel current
@@ -334,11 +357,7 @@ export function RenderClient() {
             )}
             <button
               type="button"
-              onClick={async () => {
-                await clearFinishedJobs();
-                const jobs = await loadJobs();
-                setSnapshot((value) => ({ ...value, jobs }));
-              }}
+              onClick={clearFinished}
               className="flex min-h-[36px] items-center rounded-lg border border-edge px-3 text-sm text-bone-dim hover:border-edge-bright hover:text-bone"
             >
               Clear finished

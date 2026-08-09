@@ -56,6 +56,7 @@ export default function BenchPage() {
   const [mode, setMode] = useState<"speed" | "memory">("speed");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMode(new URLSearchParams(window.location.search).get("mode") === "memory" ? "memory" : "speed");
   }, []);
 

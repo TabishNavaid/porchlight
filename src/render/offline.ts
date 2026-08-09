@@ -32,7 +32,7 @@ import {
   gainForTarget, TARGET_LUFS, TRUE_PEAK_CEILING_DB, type LoudnessReport,
 } from "./loudness";
 import { InlineAudioProcessor, type AudioProcessor } from "./processor";
-import { floatToInt16Interleaved, type WavTarget } from "./wav";
+import type { WavTarget } from "./wav";
 
 /**
  * Pre-roll, in seconds.

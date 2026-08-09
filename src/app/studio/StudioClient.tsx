@@ -28,7 +28,6 @@ export function StudioClient() {
   const spec = useStudio((state) => state.spec);
   const store = useStudio();
   const { running, loading, bar, events, audioError, toggle, seek, subscribeToFrames } = useStudioEngine();
-  const [seedText, setSeedText] = useState(() => seedToHex(spec.seed));
   const [copied, setCopied] = useState(false);
 
   const arrangement = useMemo(() => getArrangement(spec), [spec]);
@@ -40,10 +39,6 @@ export function StudioClient() {
     if (query) store.loadFromQuery(query);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    setSeedText(seedToHex(spec.seed));
-  }, [spec.seed]);
 
   // Keep the address bar in step, so the page can just be copied out of it.
   useEffect(() => {
@@ -141,13 +136,15 @@ export function StudioClient() {
                 <label htmlFor="seed-input" className="mb-1 block text-sm text-bone-dim">
                   Seed or phrase
                 </label>
+                {/* Keyed on the seed so rolling a new one refills the box,
+                    without an effect mirroring state that already exists. */}
                 <input
                   id="seed-input"
-                  value={seedText}
-                  onChange={(event) => setSeedText(event.target.value)}
-                  onBlur={() => store.setSeed(seedText)}
+                  key={spec.seed}
+                  defaultValue={seedToHex(spec.seed)}
+                  onBlur={(event) => store.setSeed(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") store.setSeed(seedText);
+                    if (event.key === "Enter") store.setSeed(event.currentTarget.value);
                   }}
                   className="h-10 w-full rounded-lg border border-edge bg-panel-raised px-3 font-mono text-sm text-bone"
                 />

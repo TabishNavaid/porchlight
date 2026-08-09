@@ -133,7 +133,6 @@ export function LibraryClient() {
                 </dl>
 
                 {playing?.id === track.id ? (
-                  // eslint-disable-next-line jsx-a11y/media-has-caption
                   <audio src={playing.url} controls autoPlay className="mt-3 w-full" />
                 ) : null}
 
