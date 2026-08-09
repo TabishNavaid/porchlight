@@ -25,7 +25,7 @@ import { getArrangement, sectionAtBar, type Arrangement, type Section } from "./
 import type { MixSpec, TrackSpec } from "./spec";
 import { midiToFreq } from "./theory";
 import {
-  BASS_VOICE, buildVoice, KEYS_VOICE, MELODY_VOICE, renderNote, type VoiceTables,
+  BASS_VOICE, buildVoice, KEYS_FM_VOICE, KEYS_VOICE, MELODY_VOICE, renderNote, type Voice,
 } from "./voices";
 
 /** Seconds of reverb and delay tail to let ring out past the last note. */
@@ -80,6 +80,11 @@ export interface GraphOptions {
    * costs real time on every segment.
    */
   preallocateTextures?: boolean;
+  /**
+   * Which electric piano to use. Temporary, for comparing the two by ear before
+   * style packs make the choice properly.
+   */
+  keysTimbre?: "wavetable" | "fm";
 }
 
 export interface Graph {
@@ -90,7 +95,7 @@ export interface Graph {
   toneFilter: Tone.Filter;
   duck: Tone.Gain;
   mixer: OneShotMixer;
-  voices: { keys: VoiceTables; melody: VoiceTables; bass: VoiceTables };
+  voices: { keys: Voice; melody: Voice; bass: Voice };
   levels: { keys: number; melody: number; bass: number };
   drumVariants: Record<DrumVoice, Float32Array[]>;
   crackleVariants: Float32Array[];
@@ -273,7 +278,7 @@ export class OneShotMixer {
   /** Synthesise a note straight into the window. */
   note(
     channel: number,
-    voice: VoiceTables,
+    voice: Voice,
     frequency: number,
     duration: number,
     velocity: number,
@@ -493,7 +498,7 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
     duck,
     mixer,
     voices: {
-      keys: buildVoice(KEYS_VOICE),
+      keys: buildVoice(options.keysTimbre === "fm" ? KEYS_FM_VOICE : KEYS_VOICE),
       melody: buildVoice(MELODY_VOICE),
       bass: buildVoice(BASS_VOICE),
     },

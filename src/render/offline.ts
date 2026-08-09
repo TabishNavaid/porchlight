@@ -23,7 +23,8 @@
 import * as Tone from "tone";
 
 import {
-  buildGraph, finishScheduling, primeGraph, scheduleBar, TAIL_SECONDS, type Graph,
+  buildGraph, finishScheduling, primeGraph, scheduleBar, TAIL_SECONDS,
+  type Graph, type GraphOptions,
 } from "@/engine/graph";
 import { barSecondsAtBpm, getArrangement, timeAtBar } from "@/engine/sections";
 import { SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
@@ -516,6 +517,7 @@ export async function renderBars(
   toBar: number,
   sampleRate = SAMPLE_RATE,
   tailSeconds = TAIL_SECONDS,
+  graphOptions: Partial<GraphOptions> = {},
 ): Promise<Float32Array[]> {
   const arrangement = getArrangement(spec);
   const fromTime = Math.round(timeAtBar(arrangement, fromBar) * sampleRate) / sampleRate;
@@ -526,6 +528,7 @@ export async function renderBars(
       const graph = buildGraph(spec, {
         timeOffset: fromTime,
         windowSeconds: MIX_WINDOW_SECONDS,
+        ...graphOptions,
       });
       primeGraph(graph, fromBar, 0);
       for (let bar = fromBar; bar < toBar; bar++) {

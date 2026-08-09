@@ -10,6 +10,12 @@
  * `?mode=memory` renders a full-length track into the origin private file
  * system — a real file, real read-back, no folder dialog — while sampling how
  * much memory the tab is actually using.
+ *
+ * `?mode=queue` runs the real batch queue against a real FileSystemDirectoryHandle
+ * and then reads back what landed on disk. The handle comes from the origin
+ * private file system rather than the folder picker, because a native dialog
+ * cannot be automated — but `showDirectoryPicker` returns exactly this
+ * interface, so everything downstream of the dialog is the same code.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -53,11 +59,12 @@ export default function BenchPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<"speed" | "memory">("speed");
+  const [mode, setMode] = useState<"speed" | "memory" | "queue">("speed");
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMode(new URLSearchParams(window.location.search).get("mode") === "memory" ? "memory" : "speed");
+    const requested = new URLSearchParams(window.location.search).get("mode");
+    setMode(requested === "memory" || requested === "queue" ? requested : "speed");
   }, []);
 
   const add = useCallback((label: string, detail: string) => {
@@ -149,18 +156,108 @@ export default function BenchPage() {
     await root.removeEntry("memory-check.wav").catch(() => {});
   }, [add]);
 
+  /**
+   * The whole batch path, end to end: queue several tracks, press start once,
+   * then check what is actually on disk afterwards rather than trusting the
+   * progress events.
+   */
+  const runQueue = useCallback(async () => {
+    const { RenderQueue } = await import("@/render/queue");
+    const { normalizeSpec: normalize } = await import("@/engine/spec");
+
+    const root = await navigator.storage.getDirectory();
+    // Start from an empty folder so the count at the end means something.
+    for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) {
+      await root.removeEntry(name).catch(() => {});
+    }
+
+    const count = Number(new URLSearchParams(window.location.search).get("count") ?? 3);
+    const minutes = Number(new URLSearchParams(window.location.search).get("minutes") ?? 1);
+
+    const queue = new RenderQueue({
+      directory: root,
+      onChange: (snapshot) => {
+        const element = document.getElementById("memcheck-progress");
+        if (element) {
+          element.textContent = snapshot.message
+            ? `${snapshot.message} — ${Math.round(snapshot.progress * 100)}%`
+            : "";
+        }
+      },
+      origin: window.location.origin,
+    });
+    await queue.hydrate();
+
+    const started = performance.now();
+    await queue.add(normalize({ ...DEFAULT_SPEC, minutes }), undefined, count);
+    add("queued", `${count} jobs of ${minutes} minute${minutes === 1 ? "" : "s"} — one click from here`);
+
+    await queue.start();
+    add("elapsed", `${((performance.now() - started) / 1000).toFixed(1)}s for the whole batch`);
+
+    // Now look at the folder, not at what the queue said it did.
+    const wavs: string[] = [];
+    const sidecars: string[] = [];
+    for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) {
+      if (name.endsWith(".wav")) wavs.push(name);
+      if (name.endsWith(".json")) sidecars.push(name);
+    }
+    wavs.sort();
+    sidecars.sort();
+    add("files", `${wavs.length} wav, ${sidecars.length} json`);
+
+    const seeds = new Set<number>();
+    for (const name of wavs) {
+      const file = await (await root.getFileHandle(name)).getFile();
+      const header = new DataView(await file.slice(0, 44).arrayBuffer());
+      const riff = String.fromCharCode(...new Uint8Array(await file.slice(0, 4).arrayBuffer()));
+      const channels = header.getUint16(22, true);
+      const rate = header.getUint32(24, true);
+      const bits = header.getUint16(34, true);
+      const dataBytes = header.getUint32(40, true);
+      const declaredSeconds = dataBytes / (rate * channels * (bits / 8));
+      const ok = riff === "RIFF"
+        && channels === 2 && rate === SAMPLE_RATE && bits === 16
+        && dataBytes === file.size - 44
+        && declaredSeconds > minutes * 60;
+
+      const sidecarName = name.replace(/\.wav$/, ".json");
+      const sidecar = JSON.parse(
+        await (await (await root.getFileHandle(sidecarName)).getFile()).text(),
+      );
+      seeds.add(sidecar.spec.seed);
+      const onTarget = Math.abs(sidecar.loudness.integratedLufs + 14) <= 0.5;
+      const peakOk = sidecar.loudness.truePeakDb <= -1;
+
+      add(name, [
+        ok ? "header ok" : "HEADER BAD",
+        `${declaredSeconds.toFixed(1)}s`,
+        `${(file.size / 1e6).toFixed(1)} MB`,
+        `${sidecar.loudness.integratedLufs} LUFS ${onTarget ? "ok" : "OFF TARGET"}`,
+        `${sidecar.loudness.truePeakDb} dBTP ${peakOk ? "ok" : "OVER"}`,
+        sidecar.shareUrl ? "shareUrl ok" : "NO SHARE URL",
+      ].join(" · "));
+    }
+
+    add("distinct seeds", `${seeds.size} of ${wavs.length}`);
+    add("verdict", wavs.length === count && sidecars.length === count && seeds.size === count
+      ? "PASS"
+      : "FAIL");
+  }, [add]);
+
   const run = useCallback(async () => {
     setRunning(true);
     setRows([]);
     setError(null);
     try {
       if (mode === "memory") await runMemory();
+      else if (mode === "queue") await runQueue();
       else await runSpeed();
     } catch (e) {
       setError(e instanceof Error ? `${e.name}: ${e.message}\n${e.stack}` : String(e));
     }
     setRunning(false);
-  }, [mode, runMemory, runSpeed]);
+  }, [mode, runMemory, runQueue, runSpeed]);
 
   return (
     <main style={{ padding: 32, fontFamily: "ui-monospace, monospace", color: "#ece5d8", background: "#17121f", minHeight: "100vh" }}>
