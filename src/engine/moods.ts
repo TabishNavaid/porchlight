@@ -185,7 +185,7 @@ export const MOODS: Record<MoodId, Mood> = {
   },
 
   /**
-   * A pedal point: the bass holds the tonic for three bars out of four while
+   * A pedal point: the bass holds the tonic through the whole progression while
    * unrelated chords walk over the top. Because the low note never moves, the
    * upper harmony is heard as colour rather than as a change of key, and quite
    * distant chords become usable.

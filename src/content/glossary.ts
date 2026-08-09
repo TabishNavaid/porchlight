@@ -1,0 +1,585 @@
+/**
+ * The plain-language glossary.
+ *
+ * This is the single source of truth for explanatory copy. The studio tooltips
+ * look entries up by id (fader ids match the `MixSpec` keys, mood ids match the
+ * `MoodId` union) and the /guide page renders the same entries grouped, so the
+ * two can never disagree.
+ *
+ * Everything in here is written for someone who has never used music software.
+ * Every claim is checked against the engine: `spec.ts` for ranges and defaults,
+ * `graph.ts` for what each fader does to the audio, `compose.ts` for swing and
+ * note generation, `sections.ts` for the arc, and `render/` for the file.
+ */
+
+export interface GlossaryEntry {
+  id: string;
+  label: string;
+  /** One line, for a tooltip header. Under ~60 chars. */
+  short: string;
+  /** Two to five sentences. The main explanation. */
+  plain: string;
+  /** A concrete thing to try, so the reader can hear the difference. */
+  hear?: string;
+  /** What the ends of the range mean. Omit for entries with no range. */
+  range?: string;
+  /** Grouping for the /guide page. */
+  group: "sound" | "texture" | "structure" | "files" | "using-it";
+}
+
+export const GLOSSARY: GlossaryEntry[] = [
+  /* ------------------------------------------------------------- the faders */
+
+  {
+    id: "keys",
+    label: "Keys",
+    short: "The electric piano playing the chords.",
+    plain:
+      "Keys is the electric piano. It plays the chord of each bar, usually landing on the first beat and sometimes a fraction of a beat early, and about two bars in five get a second, shorter stab later in the bar. It is the part most people hear as the music, so it is the first thing you notice missing. At 0 the chords disappear and you are left with bass, drums and the occasional lead line.",
+    hear: "Set it to 0 for a few bars, then back to 72, and listen to what fills the middle of the sound.",
+    range:
+      "0 is silent. 72 is the default. Above about 85 the chords start covering the lead line.",
+    group: "sound",
+  },
+  {
+    id: "bass",
+    label: "Bass",
+    short: "The low note under each chord.",
+    plain:
+      "Bass plays one long low note at the start of every bar, and in roughly three bars out of five a second, shorter note later on that either repeats, jumps up, or steps toward the next chord. The sound is close to a pure tone with just enough extra harmonics to survive a phone speaker. It carries more of the overall loudness than it seems to, so raising it moves the level of the whole track and not just the low end.",
+    hear: "Play a minute at 68, then a minute at 100, and notice how much less room the piano seems to have.",
+    range:
+      "0 is silent. 68 is the default. Past about 85 the low end starts to swallow everything else.",
+    group: "sound",
+  },
+  {
+    id: "melody",
+    label: "Melody",
+    short: "The single-note lead line, often absent.",
+    plain:
+      "Melody is one soft, hollow voice playing short phrases of two to five notes. It does not play every bar. Depending on the mood, roughly half to two thirds of bars get a phrase and the rest get nothing at all, and the gaps are deliberate. It is the quietest of the three instruments on purpose, because a lead line you keep noticing is a lead line you keep listening to instead of working.",
+    hear: "Set it to 100 and work for ten minutes. Then set it to 40 and notice how much less often you look up.",
+    range:
+      "0 removes the lead entirely, which is a reasonable setting for studying. 52 is the default.",
+    group: "sound",
+  },
+  {
+    id: "drums",
+    label: "Drums",
+    short: "The whole kit, on one control.",
+    plain:
+      "Drums is a single control for the entire kit. There is a kick on the first beat of every bar plus one to three more, a snare on beats two and four that is nudged a few milliseconds late so it does not sound stamped out, hi-hats on the eighths or the sixteenths, quiet ghost taps between them, and an occasional wooden rim click. Moving this fader changes how loud the kit is, never what it plays. The kick is also what triggers the duck control, so at 0 the ducking stops happening too.",
+    hear: "Set it to 0, then to 64, and listen for the very quiet snare taps between the main hits.",
+    range:
+      "0 is silent. 64 is the default. Above 80 the kit stops sitting behind the music and starts leading it.",
+    group: "sound",
+  },
+  {
+    id: "tapeDust",
+    label: "Tape dust",
+    short: "Steady hiss under everything.",
+    plain:
+      "Tape dust is a continuous layer of soft low hiss with a slow breathing quality to it, looped from eight seconds of computed noise. It is meant to sit underneath and glue things together rather than be heard on its own. On laptop speakers you may not hear it at all; on headphones it is most of the difference between the track sounding like a recording and sounding like a computer. It is not affected by the warmth control, so it stays equally bright however dark you make the instruments.",
+    hear: "Put headphones on, set it to 0, then to 60, and listen to the silence between chords rather than to the chords.",
+    range:
+      "0 turns the layer off completely. 38 is the default. Above 70 it becomes an obvious hiss rather than a background.",
+    group: "texture",
+  },
+  {
+    id: "crackle",
+    label: "Crackle",
+    short: "Individual clicks and pops, like a dusty record.",
+    plain:
+      "Crackle is discrete clicks, up to seven per bar, at positions and loudnesses drawn from the seed. Those positions never change: moving this fader changes how loud the clicks are, never which clicks you get. It is a different thing from tape dust, which is a steady layer with no events in it. Crackle is countable, and once you start counting it you tend to keep counting it, which is why the default is low.",
+    hear: "Set it to 100 for a minute. You will hear how few clicks there actually are, because only their loudness changed.",
+    range:
+      "0 is no clicks. 30 is the default, which reads as texture. Above 60 people start hearing them one at a time.",
+    group: "texture",
+  },
+  {
+    id: "rain",
+    label: "Rain",
+    short: "A wash of rain noise. Off by default.",
+    plain:
+      "Rain is a band of noise with slow gusts and sparse louder droplets, looped from ten seconds of material. It is off by default. Turned up it is a wash of noise behind everything; some people find it helps and some find it distracting. It sits outside the tone control and outside the ducking, so it never reacts to the music at all — it is a flat layer that just runs.",
+    hear: "Set it to 40 and work for ten minutes. If you stop noticing it, keep it. If you keep noticing it, it is not for you.",
+    range:
+      "0 is off, and off is the default. Around 40 it sits behind the music. Above about 70 it stops being a background.",
+    group: "texture",
+  },
+  {
+    id: "warmth",
+    label: "Warmth",
+    short: "How much top end is taken off the instruments.",
+    plain:
+      "Warmth is a tone control. Turning it up removes high frequencies from the piano, bass and lead, roughly the way a blanket over a speaker would. At 0 the top is left alone and everything sounds crisp and slightly digital; at 100 almost all of the brightness is gone and the instruments sound like they are in the next room. It does not touch the drums, the hiss, the crackle or the rain, so at high settings you get dark instruments with a brighter surface layer over them, which is exactly what an old record sounds like.",
+    hear: "Set it to 0, then to 90, and listen to the start of each piano chord. The little click of the note beginning is the first thing to go.",
+    range:
+      "0 leaves everything below about 14 kHz alone, which is effectively everything. 100 starts rolling the sound off from around 1.4 kHz. 55 is the default. The mood shifts this too: dark banks like Overcast start darker than bright ones like Two Sugars at the same setting.",
+    group: "sound",
+  },
+  {
+    id: "space",
+    label: "Space",
+    short: "Reverb and echo on the instruments.",
+    plain:
+      "Space feeds the piano, bass and lead into a synthetic room about three seconds long, plus a quieter echo timed to the beat. At 0 everything is completely dry and sounds like it is happening inside your headphones. Turning it up pushes the instruments backward and softens the edges of the notes. Only the frequencies above about 260 Hz are sent into the room, so the low notes stay tight however wet you make it, which is why turning it up does not turn the bass to mud.",
+    hear: "Set it to 0, then to 90, and pause the track in the middle of a chord. At 90 you can hear the room carry on without it.",
+    range:
+      "0 is bone dry. 45 is the default. Above 80 the notes start running into each other and the track loses its edges.",
+    group: "sound",
+  },
+  {
+    id: "wobble",
+    label: "Wobble",
+    short: "Slow pitch drift, like tape that has stretched.",
+    plain:
+      "Wobble makes the pitch of the piano, bass and lead waver instead of sitting perfectly still. Two speeds run at once: a slow drift taking about two seconds per cycle, and a faster shimmer around six times a second. At the default it is subtle, and most people would not be able to name it if you did not tell them — but turning it off makes the track sound noticeably more like a computer. The drums and the noise layers are not affected.",
+    hear: "Play a long chord, then switch between 0 and 100. At 100 it sounds seasick; at 0 it sounds like a keyboard.",
+    range:
+      "0 is perfectly stable pitch. 35 is the default and is barely noticeable. Above 70 it stops being a texture and becomes something you are listening to.",
+    group: "sound",
+  },
+  {
+    id: "duck",
+    label: "Duck",
+    short: "How far the music dips under each kick drum.",
+    plain:
+      "Duck pulls the piano, bass and lead down the instant a kick drum lands, then lets them climb back up over about a third of a second. This is the pumping sound most lofi has, and it is what makes the kick audible without making it loud. The drums and the noise layers are not ducked, so what you hear is the music breathing around the beat rather than the whole track getting quieter and louder.",
+    hear: "Set it to 0, then to 80, and listen to the piano rather than the drums. At 80 you can hear it drop and climb back on every kick.",
+    range:
+      "0 is off, which means the kick has to be loud to be heard at all. 30 is the default. 100 silences the instruments completely on every kick, which is a rhythmic effect rather than a mix decision.",
+    group: "sound",
+  },
+
+  /* ----------------------------------------------------------- the controls */
+
+  {
+    id: "seed",
+    label: "Seed",
+    short: "The number that decides every note.",
+    plain:
+      "The seed is a number. Every choice the generator makes — which extra kick drums, which melody notes, how the chords are spaced, where the sections fall — is worked out from it. Change it and you get a completely different track from the same mood and tempo. You can type a number, or you can type a phrase and it gets turned into one, so \"tuesday\" and \"wednesday\" are two different tracks. The same seed with the same settings always gives exactly the same audio.",
+    hear: "Keep everything else fixed and change the last digit of the seed. The track stays recognizably the same style and shares none of the same notes.",
+    range:
+      "Any whole number up to about 4.3 billion, shown as seven hexadecimal digits. Any typed phrase works too, and gets hashed into one of those numbers.",
+    group: "structure",
+  },
+  {
+    id: "key-signature",
+    label: "Key",
+    short: "Which note everything is built around.",
+    plain:
+      "The key sets the pitch that everything else is measured from. Each mood stores its chords as distances rather than as fixed notes, so changing the key moves the whole track up or down without changing anything about how it is put together. Low keys sound heavier and high keys sound thinner, because the bass note moves with them. If you have no reason to prefer one, it does not matter.",
+    hear: "Play the same seed in C, then in B. Same track, noticeably different weight underneath it.",
+    range: "Twelve choices, C through B. A is the default.",
+    group: "structure",
+  },
+  {
+    id: "tempo",
+    label: "Tempo",
+    short: "The speed of the beat, in beats per minute.",
+    plain:
+      "Tempo is how fast the pulse goes. Porchlight runs from 56 to 92 beats per minute, all of which is slow — a brisk pop song sits around 120. Lower leaves more air between the notes and feels calmer; higher starts to feel like something is happening. Each mood was written with a range in mind, and pushing a mood far outside its range usually just sounds wrong. The echo in the space control is timed to the beat, so changing the tempo changes the rhythm of the repeats too.",
+    hear: "Set 58, then 88, with everything else the same. The same notes arrive in the same order and the room feels completely different.",
+    range:
+      "56 to 92 beats per minute. 68 is the default. Chalk Dust was written for 58 to 68; Slow Elevator for 70 to 82.",
+    group: "structure",
+  },
+  {
+    id: "swing",
+    label: "Swing",
+    short: "How far the off-beats are pushed late.",
+    plain:
+      "Swing decides whether the beat is even or lopsided. Each bar is divided into sixteen equal steps, and swing delays every other one of them. At 0 the steps are evenly spaced and the result is stiff and mechanical. As you raise it, the off-beat steps drift later, so the rhythm goes long-short-long-short instead of even-even-even. This is most of what separates lofi from a metronome.",
+    hear: "Set it to 0, then to 80, and listen to the hi-hats.",
+    range:
+      "0 is a rigid grid. At 100 the off-beat steps land exactly halfway to the next step. 58 is the default, which is a fairly heavy shuffle.",
+    group: "structure",
+  },
+  {
+    id: "arc",
+    label: "Arc",
+    short: "How much the track drifts over its length.",
+    plain:
+      "An hour of unchanging music stops being heard after ten minutes. The arc decides how much a track drifts. Except on the flattest setting the track is cut into sections of six to ten minutes, and each new section may nudge the tempo, open or close the tone, switch to a different mood bank, or drop the drums entirely for its whole length. Section changes ease in over a couple of seconds rather than switching hard, and they always land on the first beat of a bar.",
+    hear: "Render twenty minutes on Flat and twenty on Restless from the same seed, then skip through both. Flat sounds the same everywhere. Restless does not.",
+    range:
+      "Flat is one section for the whole track: one tempo, one mood, no surprises. Gentle nudges the tempo by a beat and the tone slightly, rests the drums for about one section in eight, and never changes mood bank. Wandering adds a mood change about four times in ten. Restless does all of it harder — three times Gentle's tone swing, and a drumless section about one time in three. A drumless section is a whole section, so it can be eight minutes with no beat.",
+    group: "structure",
+  },
+  {
+    id: "length",
+    label: "Length",
+    short: "How many minutes of audio get written.",
+    plain:
+      "Length is how long the finished file is. The presets are 20, 30, 45, 60 and 90 minutes, and you can set anything from 1 to 180. Length does not reshuffle the music that comes before the end — a 20-minute and a 60-minute render of the same settings open the same way — it decides where to stop and trims the final section to fit. Render time and file size both scale with it, at roughly 10 MB of WAV per minute.",
+    hear: "Render 1 minute first. It is the fastest way to check a set of faders before committing to an hour.",
+    range: "1 to 180 minutes. 30 is the default. An hour is about 635 MB of WAV.",
+    group: "structure",
+  },
+  {
+    id: "mood",
+    label: "Mood",
+    short: "Which bank of chords the track draws from.",
+    plain:
+      "The mood picks one of eight banks of chords. Each bank commits to a single idea and stays with it, which is why an hour on one bank wears better than an hour on four familiar chords. The bank also sets a comfortable tempo range, how bright the instruments start out, and how often the lead line plays. None of the eight use the chord sequence most lofi generators reach for, so none of them will sound like something you have already heard.",
+    hear: "Fix a seed and step through all eight banks without touching anything else. The differences are large and immediate.",
+    group: "structure",
+  },
+
+  /* -------------------------------------------------------------- the moods */
+
+  {
+    id: "late-library",
+    label: "Late Library",
+    short: "Open and hollow. Nothing ever resolves.",
+    plain:
+      "Late Library builds its chords out of notes spaced unusually wide apart, which leaves out the one note that would tell you whether the music is happy or sad. Nothing in the bank pulls toward a resting point, so it never sounds like it is about to arrive anywhere. That is the whole design: there is no moment that asks for your attention. Pick it when you want something on that you can completely forget about.",
+    hear: "Play two minutes and try to predict where it is going. You will not be able to, and it will not bother you.",
+    group: "structure",
+  },
+  {
+    id: "overcast",
+    label: "Overcast",
+    short: "Gray and low, without being sad about it.",
+    plain:
+      "Overcast is the dark one — low, flat light, slightly closed in. There is no chord anywhere in the bank that pulls you back toward a home note, so it never builds toward anything and never resolves. It just stays gray. Pick it for late nights, or for work you are slightly dreading.",
+    hear: "Switch between Overcast and Two Sugars with the same seed. Overcast sounds like somebody turned a light off.",
+    group: "structure",
+  },
+  {
+    id: "two-sugars",
+    label: "Two Sugars",
+    short: "Warm and a little sweet. Each change lifts.",
+    plain:
+      "Two Sugars moves between chords that share a note or two but otherwise belong to different places, so every change feels like a small lift rather than a step toward something. It is the brightest of the eight and plays a lead line more often than most. Pick it for morning work, or when a darker bank is making the room feel heavier than you wanted.",
+    hear: "Play a few minutes and notice that you keep expecting it to land somewhere. It never does, and it stays cheerful about it.",
+    group: "structure",
+  },
+  {
+    id: "night-bus",
+    label: "Night Bus",
+    short: "Moving and a bit noir. The low notes walk down.",
+    plain:
+      "Night Bus is built on a bass line that steps steadily downward, one small step at a time, all the way through the loop and then starts again. Your ear follows that descent and accepts almost anything stacked on top of it, which is what makes the bank feel like it is traveling even though it only ever goes down. It is dark, but unlike Overcast it moves. Pick it when Overcast is too still.",
+    hear: "Ignore everything except the lowest note. You will hear it walk downward and reset every four bars.",
+    group: "structure",
+  },
+  {
+    id: "paper-cranes",
+    label: "Paper Cranes",
+    short: "Light and weightless. Neither happy nor sad.",
+    plain:
+      "Paper Cranes leaves out the note that decides between a bright chord and a sad one, so nothing here has a mood in the usual sense — it reads as shape rather than as feeling. All the notes of a chord move in the same direction together, which in most music would be a mistake and here is the entire idea. The lead plays less often than in any bank except Chalk Dust. Pick it when you want something to be almost not there.",
+    hear: "Try to decide whether it is happy or sad music. The question has no answer here, and the absence of an answer is what it sounds like.",
+    group: "structure",
+  },
+  {
+    id: "slow-elevator",
+    label: "Slow Elevator",
+    short: "Smooth, faintly lounge. It slides sideways.",
+    plain:
+      "Slow Elevator sounds like a hotel lobby that is trying quite hard. Where most music jumps between chords, this bank slides between them by the smallest step available, so the whole thing seems to be easing down a ramp. It is the busiest of the eight and the one written for the fastest tempos. Pick it when the others feel too sleepy to work to.",
+    hear: "Play it against Chalk Dust at the same tempo. Slow Elevator has a lead line in most bars; Chalk Dust leaves long gaps.",
+    group: "structure",
+  },
+  {
+    id: "chalk-dust",
+    label: "Chalk Dust",
+    short: "Hazy and wide. The changes barely register.",
+    plain:
+      "Chalk Dust moves between chords that share nearly all of their notes, so a change alters the color of the sound without really altering the sound. Over an hour it reads as one very long chord that keeps shifting its light. It is written for the slowest tempos and has the sparsest lead of the eight, so long stretches have no melody at all. Pick it when you want the smallest possible amount of anything happening.",
+    hear: "Set melody to 40 and play ten minutes. This is the closest Porchlight gets to ambient.",
+    group: "structure",
+  },
+  {
+    id: "wet-pavement",
+    label: "Wet Pavement",
+    short: "Still and dark, with something moving above it.",
+    plain:
+      "Wet Pavement puts the same low note on the first beat of every bar while the chords above it change. Because the bottom never moves, those changes register as color rather than as the music going anywhere, and chords that would normally sound unrelated fit without complaint. It is dark and very still. Pick it when you want something with weight that stays put.",
+    hear: "Listen only to the bass. It lands on the same note every bar while everything above it moves, and that is the whole trick.",
+    group: "structure",
+  },
+
+  /* ---------------------------------------------------- files and delivery */
+
+  {
+    id: "lufs",
+    label: "Loudness (LUFS)",
+    short: "How loud the file is over its whole length.",
+    plain:
+      "LUFS measures how loud something sounds across its whole length, rather than how tall its highest peak is. Porchlight measures the finished file and then applies one single volume change to land it at -14 LUFS, which is what YouTube and the streaming services normalize everything to. Delivering louder than that just means the platform turns it back down, so there is nothing to gain by trying. The gain is applied once and never moves, because a volume that moved during the track would be compression and would change the music.",
+    hear: "Put a Porchlight track in a playlist next to a commercial release. Neither should make you reach for the volume.",
+    range:
+      "The target is -14 LUFS. The number actually achieved is written into the sidecar file beside every render.",
+    group: "files",
+  },
+  {
+    id: "true-peak",
+    label: "True peak",
+    short: "The highest level the file reaches, measured properly.",
+    plain:
+      "A digital file stores individual measurements, not a continuous wave, and the real wave between two measurements can rise higher than either of them. True peak is that in-between level. Porchlight keeps the file below -1 dBTP, which leaves a decibel of room so that converting to MP3 or AAC — which shifts peaks around slightly — cannot push it into distortion. A limiter catches the last decibel on the loudest transients; it is a safety net rather than a sound, and you will not hear it working.",
+    range:
+      "The ceiling is -1 dBTP. The limiter actually aims a further 0.3 dB below that, so the delivered file lands safely inside.",
+    group: "files",
+  },
+  {
+    id: "wav-vs-mp3",
+    label: "WAV or MP3",
+    short: "Why the output is a large uncompressed file.",
+    plain:
+      "Porchlight writes 16-bit stereo WAV at 44,100 samples per second. WAV stores every measurement exactly, so it is large: about 10 MB per minute, or 635 MB for an hour. MP3 throws away detail you are unlikely to notice and is roughly a tenth of the size. Upload the WAV wherever the site will take it, because every platform re-encodes what you give it and it is better for them to compress the original once than to compress something already compressed. Convert to MP3 for a phone, or for sending to someone.",
+    hear: "Convert a track to MP3 at 320k and play both. On speakers you will probably not tell them apart; the reason to keep the WAV is the next re-encode, not this one.",
+    group: "files",
+  },
+  {
+    id: "sample-rate",
+    label: "Sample rate",
+    short: "How many times a second the sound is measured.",
+    plain:
+      "Sound is stored as a long list of numbers, each one a measurement of air pressure at an instant. The sample rate is how many of those happen per second. Porchlight uses 44,100, which is what CDs use and is enough to store everything a person can hear. There is no setting for this and no reason to want one.",
+    range: "Fixed at 44,100 samples per second, in stereo, at 16 bits per sample.",
+    group: "files",
+  },
+  {
+    id: "offline-render",
+    label: "Offline render",
+    short: "Writing the file faster than it plays.",
+    plain:
+      "When you press render, the track is not played and recorded — it is computed. Your browser works out the audio as fast as it can, so an hour of music usually takes a few minutes rather than an hour. It works a minute at a time so it never has to hold the whole track in memory. Each of those minutes is quietly started about nine seconds early and those nine seconds are thrown away, which is how the reverb tail from the previous minute is already present at the join. Nothing you do with the faders while a render is running affects it; the settings are taken once, at the start.",
+    hear: "Render one minute and watch the progress bar. It finishes long before a minute of real time has passed.",
+    group: "files",
+  },
+  {
+    id: "sidecar",
+    label: "Sidecar file",
+    short: "The small JSON file written beside each WAV.",
+    plain:
+      "Every render produces two files: the WAV, and a small text file with the same name ending in .json. That file holds every setting used — seed, mood, key, tempo, swing, arc, length and all eleven faders — plus the engine version, the loudness actually measured, and a link that opens the studio with those exact settings loaded. It is how you get a track back later, or render it again at a different length. Keep it with the WAV; it is a few kilobytes.",
+    hear: "Open one in a text editor. All of it is readable, and the shareUrl line will reproduce the track.",
+    group: "files",
+  },
+  {
+    id: "output-folder",
+    label: "Output folder",
+    short: "Where renders land, with no save prompt.",
+    plain:
+      "You pick a folder once and every render is written straight into it, with no download dialog per file. This uses a browser feature that Chrome and Edge have and that Firefox and Safari do not. In those browsers Porchlight falls back to building the whole file in memory and handing it to you as a download, which works but can run out of memory on a long track. If the browser has forgotten your permission since last time it will ask again, which is the browser being careful rather than a fault.",
+    hear: "Pick a folder and render two one-minute tracks. Both files should appear without you clicking anything.",
+    group: "files",
+  },
+  {
+    id: "fade",
+    label: "Fade in and out",
+    short: "Four seconds of fade at each end of the file.",
+    plain:
+      "Every rendered file fades up over its first four seconds and back down over its last four. This exists so the file has a defined beginning and end instead of starting mid-chord and stopping mid-reverb. The preview in the studio never fades, because a fade you cannot hear the end of is only a volume drop. If you plan to loop the file, the fades are where the loop will be audible.",
+    range: "Fixed at four seconds at each end, and only in the file.",
+    group: "files",
+  },
+
+  /* ----------------------------------------------------------- the concepts */
+
+  {
+    id: "bars-and-bpm",
+    label: "Bars and beats",
+    short: "How the music is cut up in time.",
+    plain:
+      "A beat is one tick of the pulse you would tap along to. A bar is four of them, and the music repeats and changes in whole bars — one chord per bar, all the way through. Beats per minute is exactly what it says: at 68 bpm you get 68 beats a minute, so a bar takes about three and a half seconds. Inside each bar the generator works on a grid of sixteen steps, four per beat, and that grid is where drum hits and melody notes are allowed to land before swing pushes half of them late.",
+    hear: "Count one-two-three-four along with the track. Every time you get back to one, a new chord has started.",
+    group: "structure",
+  },
+  {
+    id: "chord",
+    label: "Chord",
+    short: "Several notes sounding at the same time.",
+    plain:
+      "A chord is what you get when more than one note sounds at once. Which notes you choose decides whether the result feels bright, heavy, unsettled or calm, and that is all a mood bank is: a short list of chords chosen to sit next to each other in a particular way. Porchlight plays one chord per bar and loops a list of four. You do not need to know any of their names to hear the difference between two banks.",
+    hear: "Play any two moods back to back with everything else identical. The chords are what changed, and nothing else did.",
+    group: "structure",
+  },
+  {
+    id: "voicing",
+    label: "Voicing",
+    short: "How the notes of a chord are spread out.",
+    plain:
+      "The same chord can be played with its notes bunched together or spread far apart, low down or high up. That choice is the voicing, and it changes the character more than most people expect. Porchlight spreads them out, leaves off the bottom note because the bass is already playing it, and picks the arrangement closest to the previous bar's, so chords change without any single note jumping. That last part is why the piano sounds like a pair of hands rather than a machine stamping out shapes.",
+    hear: "Follow just the highest piano note across several chord changes. It moves by very small steps, or does not move at all.",
+    group: "structure",
+  },
+  {
+    id: "filter",
+    label: "Filter",
+    short: "A control that removes a range of frequencies.",
+    plain:
+      "A filter takes some frequencies out and leaves the rest. The one in Porchlight is a low-pass: it keeps the low frequencies and removes the high ones above a point that the warmth control sets. Taking the highs away makes something sound further off, softer and older, because distance and old recordings both lose the top end first. It is not a volume control — the notes are all still there, they have just lost their brightness and their edge.",
+    hear: "Sweep warmth slowly from 0 to 100 while a chord is ringing. It gets duller far more than it gets quieter.",
+    group: "sound",
+  },
+  {
+    id: "reverb",
+    label: "Reverb",
+    short: "The sound of a room around the instruments.",
+    plain:
+      "Reverb is what a room does: sound bounces off the walls and keeps arriving for a while after the note itself has stopped. Porchlight computes a room about three seconds long and mixes some of the instruments into it, by an amount the space control sets. A little makes the music sound like it is somewhere; a lot makes it sound distant and blurred. The low frequencies are deliberately kept out of the room, because reverb on a bass note is the difference between a warm low end and a muddy one.",
+    hear: "Set space to 0 and then to 80, and stop playback in the middle of a chord. At 80 the room carries on without it.",
+    group: "sound",
+  },
+
+  /* ------------------------------------------------------------- using it */
+
+  {
+    id: "determinism",
+    label: "Why the same seed sounds the same",
+    short: "The same settings always produce the same audio.",
+    plain:
+      "No track is stored anywhere. Every note is worked out when it is needed, using a random number generator that starts from your seed — and a generator given the same starting number produces the same sequence of numbers forever, so the same choices get made in the same order. Nothing carries over from one bar to the next either: bar 847 is calculated from the seed and the number 847, so it sounds identical whether you played all the way there or skipped straight to it. Two people with the same settings and the same engine version get the same track, note for note, because both machines did the same arithmetic — in the same browser, the two files match byte for byte.",
+    hear: "Render the same seed twice into two files and compare them with a checksum tool. They match exactly.",
+    group: "using-it",
+  },
+  {
+    id: "licence",
+    label: "What you can do with the output",
+    short: "You own it. No credit, no clearance, no limits.",
+    plain:
+      "Everything you render is yours. Every sound in it was calculated in your browser from arithmetic — there is no sampled or recorded material anywhere in Porchlight, not one drum hit, not the vinyl hiss, not the rain. You do not have to credit anything, you do not have to clear anything, and you can upload it, stream it, sell it, monetize it, or put it behind a paywall. The one honest caveat: this describes how the software works, and it is not legal advice.",
+    group: "using-it",
+  },
+];
+
+export const GLOSSARY_BY_ID: Record<string, GlossaryEntry> = Object.fromEntries(
+  GLOSSARY.map((entry) => [entry.id, entry]),
+);
+
+export function getEntry(id: string): GlossaryEntry | undefined {
+  return GLOSSARY_BY_ID[id];
+}
+
+export const GLOSSARY_GROUPS: { id: GlossaryEntry["group"]; title: string; blurb: string }[] = [
+  {
+    id: "sound",
+    title: "The sound",
+    blurb:
+      "The instruments, and the four controls that shape them. If you only ever touch one thing, make it warmth.",
+  },
+  {
+    id: "texture",
+    title: "Texture and noise",
+    blurb:
+      "The layers that are not music: hiss, clicks, rain. They sit outside everything else and never react to the track.",
+  },
+  {
+    id: "structure",
+    title: "Structure and generation",
+    blurb:
+      "Where the notes come from. The seed, the eight mood banks, and the settings that decide the shape of an hour.",
+  },
+  {
+    id: "files",
+    title: "Files and delivery",
+    blurb:
+      "What lands on your disk, how loud it is, and why it is that size. Everything here is decided at render time.",
+  },
+  {
+    id: "using-it",
+    title: "Using what you make",
+    blurb:
+      "Why the same settings always give the same track, and what you are allowed to do with it afterward.",
+  },
+];
+
+/* ------------------------------------------------ the guide's prose blocks */
+
+/** Prose for the /guide page's "How this works" walkthrough. */
+export const PIPELINE_STEPS: { title: string; body: string }[] = [
+  {
+    title: "1. It starts with a number",
+    body:
+      "The seed is one whole number, and it is the only source of randomness in the entire program. It feeds a small piece of arithmetic called a random number generator, which is not really random: it takes a number, scrambles it in a fixed way, and hands back the result along with a new number to scramble next time. Start it from the same place and it produces the same sequence every time, forever. Porchlight never asks the browser for a random number, and never asks the audio library for one either, because those would differ between two machines and the whole promise would break.",
+  },
+  {
+    title: "2. The track is laid out",
+    body:
+      "Before a single note exists, the seed is used to plan the whole track: how many sections it has, how long each one runs, whether a section nudges the tempo, opens or closes the tone, switches mood bank, or drops the drums entirely. The arc setting decides how adventurous that plan is allowed to be. This plan is worked out from the settings alone, which is why a render can stop halfway and pick up later at exactly the right place.",
+  },
+  {
+    title: "3. The chords are chosen",
+    body:
+      "Each section draws from a mood bank: a short list of four-chord loops built around one idea, stored as distances from the key rather than as fixed notes so that any bank works in any key. One chord lasts one bar, and the loop repeats for the length of the section. Which of a bank's loops a section gets is another draw from the seed.",
+  },
+  {
+    title: "4. Each bar is written out",
+    body:
+      "For every bar, the generator produces a plain list of events — which piano notes, when, how long, how hard; the bass notes; whether the lead plays at all this bar and what it plays; every drum hit; every crackle click. This is where swing pushes the off-beat steps late, and where the small human imperfections go in, like the snare landing a few milliseconds behind the grid. Crucially, a bar is calculated from just two things: the settings and the bar number. Nothing is carried forward from the previous bar, so bar 847 is bar 847 no matter how you arrived at it. Each instrument also draws from its own separate stream of numbers, so a change to the melody cannot shift the drums.",
+  },
+  {
+    title: "5. The notes become sound",
+    body:
+      "Nothing here is a recording. The piano, bass and lead are built by adding sine waves together in software and shaping them with an envelope. The kick is a tone whose pitch falls fast; the snare is a burst of computed noise with two quiet tones inside it; the hiss, the crackle, the rain and even the reverb's room are all noise generated from the seed. There is not a single sampled sound in Porchlight, which is both a licensing fact and a determinism one — a recording would be identical everywhere, but the moment you use a library's built-in noise you inherit its randomness.",
+  },
+  {
+    title: "6. The mix and the effects",
+    body:
+      "The piano, bass and lead go down one path together: they get ducked by every kick drum, then pass through the tone filter, then through a small delay whose length wobbles to imitate stretched tape. Some of that is sent into the reverb room and the beat-timed echo, with the low frequencies filtered out of the send first. The drums take their own path and are not ducked, since they are what causes the ducking. The hiss, crackle and rain bypass all of it and go straight to the output.",
+  },
+  {
+    title: "7. Segments, then one final pass",
+    body:
+      "An hour of audio is too large to build in one piece, so it is rendered a minute at a time. Each minute is started about nine seconds early and those nine seconds are discarded — that pre-roll is what carries the reverb tail across the join, so the seams cannot be heard. When every segment has been written, the file is read back once, measured for loudness, and multiplied by a single fixed gain that lands it at -14 LUFS, with a limiter catching any peak that would go above -1 dBTP. Then the fades are in place, the WAV header is patched with the final size, and the sidecar JSON is written beside it.",
+  },
+];
+
+/** Prose for the /guide page's "Can I put this on YouTube?" section. */
+export const LICENSING: { question: string; answer: string }[] = [
+  {
+    question: "Can I put this on YouTube?",
+    answer:
+      "Yes. Upload it, stream it, loop it for eight hours, put it under a video. There is nothing to ask permission for.",
+  },
+  {
+    question: "Will Content ID flag it?",
+    answer:
+      "There is nothing for it to match. Content ID compares an upload against recordings that rights holders have registered, and every sound in a Porchlight track was calculated from arithmetic in your browser — no samples, no loops, no recorded instruments, no stock rain, not even a borrowed reverb. Nothing in the file exists anywhere else to be matched against.",
+  },
+  {
+    question: "Do I have to credit Porchlight?",
+    answer:
+      "No. Credit it if you feel like it, but nothing requires you to, and nothing changes if you do not.",
+  },
+  {
+    question: "Can I monetize it, or sell it?",
+    answer:
+      "Yes. Run ads on it, sell it as an album, license it to someone else, use it in a game or a paid course. You own what comes out.",
+  },
+  {
+    question: "Someone else used my seed and got the same track. Is that a problem?",
+    answer:
+      "No, and it is worth knowing exactly what happens. The two files are identical, because the same settings always produce the same audio. YouTube does not stop two channels from uploading the same audio, and neither of you has a claim over the other, since neither of you wrote it — a program did, from a number you both happened to type. If you would rather be the only person with a particular track, change one digit of the seed. There are more than four billion of them, and every one is a different piece of music.",
+  },
+];
+
+/** ffmpeg commands for turning a WAV into an uploadable video. */
+export const FFMPEG_RECIPES: { title: string; note: string; command: string }[] = [
+  {
+    title: "Still image plus the track, as an MP4",
+    note:
+      "The usual way to get a long track onto YouTube: one image held for the whole duration. Swap cover.png and track.wav for your filenames. The filter pads any image out to 1920x1080 so the dimensions are always valid, -tune stillimage tells the encoder nothing is moving, and -shortest ends the video when the audio does.",
+    command:
+      `ffmpeg -loop 1 -framerate 2 -i cover.png -i track.wav -vf "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,format=yuv420p" -c:v libx264 -tune stillimage -preset veryfast -c:a aac -b:a 320k -shortest -movflags +faststart track.mp4`,
+  },
+  {
+    title: "WAV to MP3",
+    note:
+      "For a phone, a music player, or anywhere the WAV is too big to be practical. 320k is the highest MP3 bitrate and is the right choice if the file is going to be listened to rather than re-encoded again.",
+    command: `ffmpeg -i track.wav -c:a libmp3lame -b:a 320k track.mp3`,
+  },
+  {
+    title: "Check the loudness of a finished file",
+    note:
+      "Prints the integrated loudness and true peak of any file, so you can confirm a render landed on target or check what a conversion did to it. It writes no output file. Look at the summary printed at the end, not the running numbers.",
+    command: `ffmpeg -i track.wav -af ebur128=peak=true -f null -`,
+  },
+];

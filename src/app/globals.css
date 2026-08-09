@@ -1,26 +1,129 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/**
+ * Dusk, not dark mode.
+ *
+ * The chassis is a deep plum-indigo rather than neutral black, so the page
+ * reads as a lit room at night instead of a code editor. Sage means running;
+ * lamp yellow is the playhead and nothing else, so your eye learns it.
+ */
+@theme {
+  --color-chassis: #17121f;
+  --color-panel: #201a2c;
+  --color-panel-raised: #2a2237;
+  --color-edge: #3a3049;
+  --color-edge-bright: #55496a;
+
+  --color-bone: #ece5d8;
+  --color-bone-dim: #a99fb4;
+  --color-bone-faint: #7c7288;
+
+  --color-sage: #8fb992;
+  --color-sage-dim: #5d7f61;
+  --color-lamp: #f0c04a;
+  --color-lamp-dim: #8a6f28;
+  --color-rust: #cf7d5c;
+
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-body: var(--font-karla), system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-chassis);
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-chassis);
+  color: var(--color-bone);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/**
+ * One focus style everywhere, on a colour that clears 3:1 against every surface
+ * it can land on. Never remove it — the whole studio is operable by keyboard.
+ */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/**
+ * Sliders are real range inputs. They are styled, but the element underneath is
+ * the one the browser and the screen reader already understand.
+ */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-edge);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-edge);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--color-bone);
+  border: 2px solid var(--color-panel);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-bone);
+  border: 2px solid var(--color-panel);
+}
+
+input[type="range"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/**
+ * Anything that moves on its own stops moving when the reader has asked for
+ * that. The playhead still tracks the audio; it just jumps rather than glides.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }

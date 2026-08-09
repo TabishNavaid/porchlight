@@ -1,10 +1,11 @@
 /**
  * Chunked offline rendering.
  *
- * Sixty minutes of stereo float32 at 44.1 kHz is about 635 MB. An
- * OfflineAudioContext hands back a single AudioBuffer, so rendering an hour in
- * one go crashes the tab. We render in segments instead and hand each one
- * straight to the writer, which keeps peak memory to roughly one segment.
+ * Sixty minutes of stereo float32 at 44.1 kHz is about 1.3 GB — the finished
+ * 16-bit file is half that. An OfflineAudioContext hands back a single
+ * AudioBuffer, so rendering an hour in one go crashes the tab. We render in
+ * segments instead and hand each one straight to the writer, which keeps peak
+ * memory to roughly one segment however long the track is.
  *
  * Seams are solved with pre-roll. To render the segment covering bars 60-100 we
  * actually start a few bars earlier and throw those samples away; the reverb and
@@ -28,10 +29,10 @@ import { barSecondsAtBpm, getArrangement, timeAtBar } from "@/engine/sections";
 import { SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
 
 import {
-  gainForTarget, LoudnessMeter, TARGET_LUFS, TRUE_PEAK_CEILING_DB, TruePeakLimiter, TruePeakMeter,
-  type LoudnessReport,
+  gainForTarget, TARGET_LUFS, TRUE_PEAK_CEILING_DB, type LoudnessReport,
 } from "./loudness";
-import { floatToInt16Interleaved, int16ToPlanarFloat, type WavTarget } from "./wav";
+import { InlineAudioProcessor, type AudioProcessor } from "./processor";
+import { floatToInt16Interleaved, type WavTarget } from "./wav";
 
 /**
  * Pre-roll, in seconds.
@@ -274,6 +275,12 @@ export interface RenderTrackOptions extends PlanOptions {
   resumeFromFrame?: number;
   /** Let the host breathe between chunks. Defaults to a macrotask yield. */
   yieldToHost?: () => Promise<void>;
+  /**
+   * Where the metering, PCM conversion and limiting happen. The browser passes
+   * a Worker-backed one so the page stays responsive; scripts and tests use the
+   * inline one, which runs identical code.
+   */
+  processor?: AudioProcessor;
 }
 
 /** Frames per block in the normalising pass. About 4 MB of PCM at a time. */
@@ -334,6 +341,8 @@ export async function renderTrack(
   const ceilingDb = options.ceilingDb ?? TRUE_PEAK_CEILING_DB;
   const fadeSeconds = options.fadeSeconds ?? FADE_SECONDS;
   const yieldToHost = options.yieldToHost ?? defaultYield;
+  const processor = options.processor ?? new InlineAudioProcessor(sampleRate, 2);
+  const ownsProcessor = !options.processor;
   const plan = planChunks(spec, options);
   const started = Date.now();
   const resumeFrom = options.resumeFromFrame ?? 0;
@@ -357,56 +366,57 @@ export async function renderTrack(
     });
   };
 
-  const meter = new LoudnessMeter(sampleRate, 2);
+  try {
+    if (resumeFrom > 0) {
+      await replayForMeasurement(target, processor, resumeFrom, abortIfCancelled, yieldToHost);
+    } else {
+      await target.begin();
+    }
 
-  if (resumeFrom > 0) {
-    await replayForMeasurement(target, meter, resumeFrom, abortIfCancelled, yieldToHost);
-  } else {
-    await target.begin();
-  }
+    for (const chunk of plan.chunks) {
+      abortIfCancelled();
+      if (chunk.endSample <= resumeFrom) continue;
 
-  for (const chunk of plan.chunks) {
-    abortIfCancelled();
-    if (chunk.endSample <= resumeFrom) continue;
+      const channels = await renderChunk(spec, chunk, sampleRate);
+      applyFades(channels, chunk.startSample, plan.totalSamples, sampleRate, fadeSeconds);
+      await target.append(await processor.ingest(channels));
 
-    const channels = await renderChunk(spec, chunk, sampleRate);
-    applyFades(channels, chunk.startSample, plan.totalSamples, sampleRate, fadeSeconds);
-    meter.push(channels);
-    await target.append(floatToInt16Interleaved(channels));
+      report("render", chunk.index, chunk.endSample);
+      await yieldToHost();
+    }
 
-    report("render", chunk.index, chunk.endSample);
-    await yieldToHost();
-  }
+    const measured = await processor.integrated();
+    let gainDb = clampGain(gainForTarget(measured, targetLufs));
 
-  const measured = meter.integrated();
-  let gainDb = clampGain(gainForTarget(measured, targetLufs));
-
-  let result = await normalisePass(
-    target, plan.totalSamples, sampleRate, gainDb, ceilingDb,
-    (frames) => report("normalise", plan.chunks.length, frames),
-    abortIfCancelled, yieldToHost,
-  );
-
-  // The limiter is the only nonlinearity in the chain, so the prediction is
-  // almost always right. When it is not, one corrective pass settles it.
-  if (Math.abs(result.integratedLufs - targetLufs) > 0.4) {
-    const correction = clampGain(gainForTarget(result.integratedLufs, targetLufs));
-    gainDb += correction;
-    result = await normalisePass(
-      target, plan.totalSamples, sampleRate, correction, ceilingDb,
+    let result = await normalisePass(
+      target, processor, plan.totalSamples, gainDb, ceilingDb,
       (frames) => report("normalise", plan.chunks.length, frames),
       abortIfCancelled, yieldToHost,
     );
+
+    // The limiter is the only nonlinearity in the chain, so the prediction is
+    // almost always right. When it is not, one corrective pass settles it.
+    if (Math.abs(result.integratedLufs - targetLufs) > 0.4) {
+      const correction = clampGain(gainForTarget(result.integratedLufs, targetLufs));
+      gainDb += correction;
+      result = await normalisePass(
+        target, processor, plan.totalSamples, correction, ceilingDb,
+        (frames) => report("normalise", plan.chunks.length, frames),
+        abortIfCancelled, yieldToHost,
+      );
+    }
+
+    await target.finish();
+
+    return {
+      integratedLufs: result.integratedLufs,
+      truePeakDb: result.truePeakDb,
+      gainAppliedDb: gainDb,
+      targetLufs,
+    };
+  } finally {
+    if (ownsProcessor) processor.dispose();
   }
-
-  await target.finish();
-
-  return {
-    integratedLufs: result.integratedLufs,
-    truePeakDb: result.truePeakDb,
-    gainAppliedDb: gainDb,
-    targetLufs,
-  };
 }
 
 /** Never move a track by more than this; something is wrong if we want to. */
@@ -421,7 +431,7 @@ function defaultYield(): Promise<void> {
 /** Feed already-written frames through the meter so a resumed render measures the whole track. */
 async function replayForMeasurement(
   target: WavTarget,
-  meter: LoudnessMeter,
+  processor: AudioProcessor,
   frames: number,
   abortIfCancelled: () => void,
   yieldToHost: () => Promise<void>,
@@ -431,7 +441,7 @@ async function replayForMeasurement(
     const count = Math.min(NORMALISE_BLOCK_FRAMES, frames - offset);
     const pcm = await target.readFrames(offset, count);
     if (pcm.length === 0) break;
-    meter.push(int16ToPlanarFloat(pcm, 2));
+    await processor.ingestPcm(pcm);
     await yieldToHost();
   }
 }
@@ -443,38 +453,27 @@ async function replayForMeasurement(
  */
 async function normalisePass(
   target: WavTarget,
+  processor: AudioProcessor,
   totalFrames: number,
-  sampleRate: number,
   gainDb: number,
   ceilingDb: number,
   report: (frames: number) => void,
   abortIfCancelled: () => void,
   yieldToHost: () => Promise<void>,
 ): Promise<{ integratedLufs: number; truePeakDb: number }> {
-  const limiter = new TruePeakLimiter(sampleRate, 2, ceilingDb);
-  const outMeter = new LoudnessMeter(sampleRate, 2);
-  const peakMeter = new TruePeakMeter();
-  const gain = Math.pow(10, gainDb / 20);
+  await processor.normaliseStart(gainDb, ceilingDb);
 
   let readCursor = 0;
   let writeCursor = 0;
-  let dropRemaining = limiter.lookaheadSamples;
 
-  const emit = async (block: Float32Array[]) => {
-    let planar = block;
-    if (dropRemaining > 0) {
-      const drop = Math.min(dropRemaining, planar[0].length);
-      planar = planar.map((c) => c.subarray(drop));
-      dropRemaining -= drop;
-      if (planar[0].length === 0) return;
-    }
+  const emit = async (pcm: Int16Array) => {
+    if (pcm.length === 0) return;
     const room = totalFrames - writeCursor;
     if (room <= 0) return;
-    if (planar[0].length > room) planar = planar.map((c) => c.subarray(0, room));
-    outMeter.push(planar);
-    peakMeter.push(planar);
-    await target.writeFrames(writeCursor, floatToInt16Interleaved(planar));
-    writeCursor += planar[0].length;
+    const frames = Math.min(pcm.length / 2, room);
+    const block = frames * 2 === pcm.length ? pcm : pcm.subarray(0, frames * 2);
+    await target.writeFrames(writeCursor, block);
+    writeCursor += frames;
   };
 
   while (readCursor < totalFrames) {
@@ -483,14 +482,14 @@ async function normalisePass(
     const pcm = await target.readFrames(readCursor, count);
     if (pcm.length === 0) break;
     readCursor += pcm.length / 2;
-    await emit(limiter.process(int16ToPlanarFloat(pcm, 2), gain));
+    await emit(await processor.normaliseBlock(pcm));
     report(writeCursor);
     await yieldToHost();
   }
 
-  await emit(limiter.flush());
-
-  return { integratedLufs: outMeter.integrated(), truePeakDb: peakMeter.db };
+  const tail = await processor.normaliseEnd();
+  await emit(tail.pcm);
+  return { integratedLufs: tail.integratedLufs, truePeakDb: tail.truePeakDb };
 }
 
 /**

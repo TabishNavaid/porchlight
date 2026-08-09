@@ -22,7 +22,7 @@ import { composeBar, type BarEvents } from "./compose";
 import { getMood } from "./moods";
 import { buildCrackle, buildDrumKit, buildImpulse, buildRain, buildVinylNoise, type DrumVoice } from "./samples";
 import { getArrangement, sectionAtBar, type Arrangement, type Section } from "./sections";
-import type { TrackSpec } from "./spec";
+import type { MixSpec, TrackSpec } from "./spec";
 import { midiToFreq } from "./theory";
 import {
   BASS_VOICE, buildVoice, KEYS_VOICE, MELODY_VOICE, renderNote, type VoiceTables,
@@ -73,6 +73,13 @@ export interface GraphOptions {
    * passes a few seconds so it creates far fewer nodes.
    */
   windowSeconds?: number;
+  /**
+   * Build the rain and vinyl loops even when their faders are at zero, so the
+   * studio can turn them up without rebuilding the graph. The offline renderer
+   * leaves them out, because generating ten seconds of rain nobody asked for
+   * costs real time on every segment.
+   */
+  preallocateTextures?: boolean;
 }
 
 export interface Graph {
@@ -89,7 +96,25 @@ export interface Graph {
   crackleVariants: Float32Array[];
   flushEveryBar: boolean;
   duckDepth: number;
+  /** Nodes the studio can move while the music is playing. */
+  controls: GraphControls;
   dispose(): void;
+}
+
+/**
+ * The parameters a fader can change without rebuilding anything. Everything
+ * else — seed, key, tempo, mood, arc — changes what the notes *are*, so it
+ * needs a new graph.
+ */
+export interface GraphControls {
+  drums: Tone.Gain;
+  crackle: Tone.Gain;
+  vinyl: Tone.Gain;
+  rain: Tone.Gain | null;
+  reverbSend: Tone.Gain;
+  delaySend: Tone.Gain;
+  wowLfo: Tone.LFO;
+  flutterLfo: Tone.LFO;
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -437,14 +462,15 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
 
   const vinylGain = new Tone.Gain(faderGain(mix.tapeDust, -26));
   vinylGain.connect(textureBus);
-  if (mix.tapeDust > 0) {
+  if (mix.tapeDust > 0 || options.preallocateTextures) {
     const vinylBuffer = makeBuffer(buildVinylNoise(spec.seed, sampleRate, 8), sampleRate);
     loops.push(startLoop(vinylBuffer, vinylGain, timeOffset));
   }
 
-  if (mix.rain > 0) {
+  let rainGain: Tone.Gain | null = null;
+  if (mix.rain > 0 || options.preallocateTextures) {
     const rainBuffer = makeBuffer(buildRain(spec.seed, sampleRate, 10), sampleRate);
-    const rainGain = new Tone.Gain(faderGain(mix.rain, -18));
+    rainGain = new Tone.Gain(faderGain(mix.rain, -18));
     rainGain.connect(textureBus);
     loops.push(startLoop(rainBuffer, rainGain, timeOffset));
   }
@@ -480,6 +506,16 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
     crackleVariants,
     flushEveryBar: windowSeconds <= 0,
     duckDepth: mix.duck / 100,
+    controls: {
+      drums: drumBus,
+      crackle: crackleBus,
+      vinyl: vinylGain,
+      rain: rainGain,
+      reverbSend,
+      delaySend,
+      wowLfo,
+      flutterLfo,
+    },
     dispose() {
       mixer.dispose();
       for (const loop of loops) {
@@ -493,7 +529,7 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
       for (const node of [
         master, dcBlock, reverb, delay, sendFilter, reverbSend, delaySend, duck, toneFilter,
         wow, wowLfo, flutter, flutterLfo, melodicBus, drumBus, drumTone, drumRoom,
-        textureBus, vinylGain, crackleBus,
+        textureBus, vinylGain, crackleBus, ...(rainGain ? [rainGain] : []),
       ]) {
         try {
           node.dispose();
@@ -528,6 +564,41 @@ function startLoop(buffer: AudioBuffer, destination: Tone.InputNode, timeOffset:
 }
 
 /* ------------------------------------------------------------- scheduling */
+
+/**
+ * Move every fader that can move without rebuilding the graph.
+ *
+ * Levels for the three melodic voices are applied when a note is written into a
+ * buffer, so changing them takes effect from the next bar. Everything else is a
+ * node parameter and takes effect immediately, ramped over a few milliseconds
+ * so a dragged fader does not click.
+ */
+export function applyMix(graph: Graph, mix: MixSpec, bar: number): void {
+  const { controls } = graph;
+  const ramp = 0.03;
+
+  graph.levels.keys = faderGain(mix.keys, -11);
+  graph.levels.melody = faderGain(mix.melody, -15);
+  graph.levels.bass = faderGain(mix.bass, -7);
+  graph.duckDepth = mix.duck / 100;
+
+  controls.drums.gain.rampTo(faderGain(mix.drums, -8), ramp);
+  controls.crackle.gain.rampTo(faderGain(mix.crackle, -20), ramp);
+  controls.vinyl.gain.rampTo(faderGain(mix.tapeDust, -26), ramp);
+  controls.rain?.gain.rampTo(faderGain(mix.rain, -18), ramp);
+  controls.reverbSend.gain.rampTo(faderGain(mix.space, -3), ramp);
+  controls.delaySend.gain.rampTo(faderGain(mix.space, -11), ramp);
+
+  const wowDepth = (mix.wobble / 100) * 0.0035;
+  controls.wowLfo.min = 0.006 - wowDepth;
+  controls.wowLfo.max = 0.006 + wowDepth;
+  const flutterDepth = (mix.wobble / 100) * 0.0007;
+  controls.flutterLfo.min = 0.003 - flutterDepth;
+  controls.flutterLfo.max = 0.003 + flutterDepth;
+
+  graph.spec = { ...graph.spec, mix };
+  applySection(graph, sectionAtBar(graph.arrangement, bar), Tone.getContext().currentTime, ramp);
+}
 
 /**
  * Set every section-dependent parameter to the value it should already have at
