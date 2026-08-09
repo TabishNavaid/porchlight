@@ -80,6 +80,20 @@ export function floatToInt16Interleaved(channels: Float32Array[]): Int16Array {
   return out;
 }
 
+/** Inverse of `floatToInt16Interleaved`, for the normalising pass. */
+export function int16ToPlanarFloat(pcm: Int16Array, channels: number): Float32Array[] {
+  const frames = pcm.length / channels;
+  const out = Array.from({ length: channels }, () => new Float32Array(frames));
+  let r = 0;
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels; c++) {
+      const s = pcm[r++];
+      out[c][i] = s / (s < 0 ? 32768 : 32767);
+    }
+  }
+  return out;
+}
+
 /** One-shot encode for the in-memory fallback path. */
 export function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
   const pcm = floatToInt16Interleaved(channels);
@@ -88,62 +102,181 @@ export function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
 }
 
 /**
- * Where a WAV writer sends its bytes. The File System Access path and the
- * in-memory fallback both implement this, so the render loop does not care
- * which one it has.
+ * Where a render's bytes go.
+ *
+ * The renderer needs three things from a destination: append PCM while
+ * rendering, read frames back to measure and normalise, and overwrite frames in
+ * place. The File System Access path, the in-memory fallback and the Node
+ * scripts all implement this, so the render loop never has to know which it has.
+ *
+ * Frame offsets are counted in audio frames from the start of the audio data,
+ * not bytes from the start of the file — the header is the target's problem.
  */
-export interface WavSink {
-  write(data: ArrayBuffer | Int16Array): Promise<void>;
-  /** Overwrite bytes at an absolute position. Used to patch the header. */
-  patch(position: number, data: ArrayBuffer): Promise<void>;
-  close(): Promise<void>;
+export interface WavTarget {
+  /** Write the header. Called once, before any audio. */
+  begin(): Promise<void>;
+  /** Append interleaved PCM. */
+  append(pcm: Int16Array): Promise<void>;
+  /** Read frames back. May return fewer frames at the end of the file. */
+  readFrames(frameOffset: number, frameCount: number): Promise<Int16Array>;
+  /** Overwrite frames already written. */
+  writeFrames(frameOffset: number, pcm: Int16Array): Promise<void>;
+  /** Patch the header's size fields and close. */
+  finish(): Promise<void>;
+  /** Give up; leave nothing half-written behind if that is possible. */
   abort(): Promise<void>;
+  readonly framesWritten: number;
 }
 
-/** Wraps a sink and keeps the header honest. */
-export class WavWriter {
-  private written = 0;
-  private closed = false;
+/** Bytes per frame for the format we always write. */
+export function frameBytes(channels: number): number {
+  return channels * 2;
+}
+
+/** Shared bookkeeping: everything a target does that is not I/O. */
+export abstract class BaseWavTarget implements WavTarget {
+  protected written = 0;
 
   constructor(
-    private readonly sink: WavSink,
-    private readonly channels: number,
-    private readonly sampleRate: number,
+    protected readonly channels: number,
+    protected readonly sampleRate: number,
   ) {}
 
+  get framesWritten(): number {
+    return this.written;
+  }
+
+  get dataBytes(): number {
+    return this.written * frameBytes(this.channels);
+  }
+
   async begin(): Promise<void> {
-    await this.sink.write(wavHeader({
+    await this.writeAt(0, wavHeader({
       channels: this.channels,
       sampleRate: this.sampleRate,
       dataBytes: 0,
     }));
   }
 
-  async writeChunk(pcm: Int16Array): Promise<void> {
-    await this.sink.write(pcm);
-    this.written += pcm.byteLength;
+  async append(pcm: Int16Array): Promise<void> {
+    await this.writeAt(
+      WAV_HEADER_BYTES + this.dataBytes,
+      pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer,
+    );
+    this.written += pcm.length / this.channels;
   }
 
-  /** Bytes of audio written so far. */
-  get dataBytes(): number {
-    return this.written;
+  async writeFrames(frameOffset: number, pcm: Int16Array): Promise<void> {
+    await this.writeAt(
+      WAV_HEADER_BYTES + frameOffset * frameBytes(this.channels),
+      pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer,
+    );
   }
 
-  get frames(): number {
-    return this.written / (this.channels * 2);
+  async readFrames(frameOffset: number, frameCount: number): Promise<Int16Array> {
+    const available = Math.max(0, Math.min(frameCount, this.written - frameOffset));
+    if (available === 0) return new Int16Array(0);
+    const bytes = await this.readAt(
+      WAV_HEADER_BYTES + frameOffset * frameBytes(this.channels),
+      available * frameBytes(this.channels),
+    );
+    return new Int16Array(bytes);
   }
 
   async finish(): Promise<void> {
-    if (this.closed) return;
-    this.closed = true;
-    await this.sink.patch(RIFF_SIZE_OFFSET, u32(36 + this.written));
-    await this.sink.patch(DATA_SIZE_OFFSET, u32(this.written));
-    await this.sink.close();
+    await this.writeAt(RIFF_SIZE_OFFSET, u32(36 + this.dataBytes));
+    await this.writeAt(DATA_SIZE_OFFSET, u32(this.dataBytes));
+    await this.close();
+  }
+
+  abstract abort(): Promise<void>;
+  protected abstract writeAt(position: number, data: ArrayBuffer): Promise<void>;
+  protected abstract readAt(position: number, length: number): Promise<ArrayBuffer>;
+  protected abstract close(): Promise<void>;
+}
+
+/**
+ * In-memory fallback for browsers without the File System Access API.
+ *
+ * Long renders can exhaust memory here, which is why the UI warns before using
+ * it rather than letting a 90-minute job die at minute 80.
+ */
+export class MemoryWavTarget extends BaseWavTarget {
+  private readonly blocks: Uint8Array[] = [];
+  private header = new Uint8Array(WAV_HEADER_BYTES);
+  private blob: Blob | null = null;
+
+  protected async writeAt(position: number, data: ArrayBuffer): Promise<void> {
+    const bytes = new Uint8Array(data);
+    if (position < WAV_HEADER_BYTES) {
+      this.header.set(bytes, position);
+      return;
+    }
+    const offset = position - WAV_HEADER_BYTES;
+    if (offset === this.blockBytes()) {
+      this.blocks.push(bytes);
+      return;
+    }
+    this.overwrite(offset, bytes);
+  }
+
+  protected async readAt(position: number, length: number): Promise<ArrayBuffer> {
+    const out = new Uint8Array(length);
+    let cursor = position - WAV_HEADER_BYTES;
+    let written = 0;
+    let base = 0;
+    for (const block of this.blocks) {
+      const end = base + block.length;
+      if (cursor < end && written < length) {
+        const from = Math.max(0, cursor - base);
+        const take = Math.min(block.length - from, length - written);
+        out.set(block.subarray(from, from + take), written);
+        written += take;
+        cursor += take;
+      }
+      base = end;
+      if (written >= length) break;
+    }
+    return out.buffer;
+  }
+
+  private blockBytes(): number {
+    let total = 0;
+    for (const block of this.blocks) total += block.length;
+    return total;
+  }
+
+  private overwrite(offset: number, bytes: Uint8Array): void {
+    let base = 0;
+    let cursor = offset;
+    let consumed = 0;
+    for (const block of this.blocks) {
+      const end = base + block.length;
+      if (cursor < end && consumed < bytes.length) {
+        const from = cursor - base;
+        const take = Math.min(block.length - from, bytes.length - consumed);
+        block.set(bytes.subarray(consumed, consumed + take), from);
+        consumed += take;
+        cursor += take;
+      }
+      base = end;
+      if (consumed >= bytes.length) break;
+    }
+  }
+
+  protected async close(): Promise<void> {
+    this.blob = new Blob(
+      [this.header.buffer as ArrayBuffer, ...this.blocks.map((b) => b.buffer as ArrayBuffer)],
+      { type: "audio/wav" },
+    );
   }
 
   async abort(): Promise<void> {
-    if (this.closed) return;
-    this.closed = true;
-    await this.sink.abort();
+    this.blocks.length = 0;
+  }
+
+  /** The finished file. Only available after `finish`. */
+  get result(): Blob | null {
+    return this.blob;
   }
 }

@@ -6,28 +6,57 @@
  * anything by itself — if the two paths ever diverge, the preview stops
  * predicting the file and the product is broken.
  *
- * Two details make chunked rendering seamless:
+ * Three details make chunked, faster-than-realtime rendering work:
  *
+ *  - Every note and every drum hit is mixed into a small number of buffers
+ *    rather than given its own node. See `OneShotMixer` for why.
  *  - Every periodic modulator (tape wow, the vinyl loop position) is phase
- *    locked to absolute track time via `timeOffset`, so a chunk that starts 20
- *    minutes in has its LFOs exactly where the previous chunk left them.
+ *    locked to absolute track time via `timeOffset`, so a segment starting
+ *    twenty minutes in has its LFOs exactly where the previous one left them.
  *  - Reverb and delay tails are handled by pre-roll in the renderer, not here.
  */
 
 import * as Tone from "tone";
 
-import { composeBar, type BarEvents, type DrumHit } from "./compose";
+import { composeBar, type BarEvents } from "./compose";
 import { getMood } from "./moods";
 import { buildCrackle, buildDrumKit, buildImpulse, buildRain, buildVinylNoise, type DrumVoice } from "./samples";
 import { getArrangement, sectionAtBar, type Arrangement, type Section } from "./sections";
-import type { MixSpec, TrackSpec } from "./spec";
+import type { TrackSpec } from "./spec";
 import { midiToFreq } from "./theory";
+import {
+  BASS_VOICE, buildVoice, KEYS_VOICE, MELODY_VOICE, renderNote, type VoiceTables,
+} from "./voices";
 
 /** Seconds of reverb and delay tail to let ring out past the last note. */
 export const TAIL_SECONDS = 6;
 
 /** Peak level the graph aims for before loudness normalisation. */
-const MASTER_TRIM_DB = -6;
+const MASTER_TRIM_DB = 0;
+
+/** Playback rates for the three copies of each drum voice. */
+const DRUM_RATES = [0.985, 1, 1.017];
+
+/**
+ * Room kept past the end of a mixing window for tails that run over it. A chord
+ * at the slowest tempo can last about four seconds and takes another second to
+ * release, so six is comfortably clear. This is working space only: the
+ * overhang is carried into the next window, not written twice.
+ */
+const OVERHANG_SECONDS = 6;
+
+/**
+ * Room kept *before* the first bar of a window. The keys part anticipates a
+ * chord by up to a sixteenth, which at the slowest tempo is about a quarter of
+ * a second.
+ */
+const LEAD_SECONDS = 0.5;
+
+/** Channels of the pre-mix buffer, and where each one is routed. */
+const CH_MELODIC = 0;
+const CH_DRUMS = 1;
+const CH_TEXTURE = 2;
+const MIX_CHANNELS = 3;
 
 export interface GraphOptions {
   /**
@@ -37,6 +66,13 @@ export interface GraphOptions {
   timeOffset?: number;
   /** Where the master bus goes. Defaults to the context destination. */
   destination?: Tone.InputNode;
+  /**
+   * How much audio one mixing window covers. Zero means close a window every
+   * bar, which is what live playback needs because a buffer cannot be handed
+   * to the graph after its start time has already passed. The offline renderer
+   * passes a few seconds so it creates far fewer nodes.
+   */
+  windowSeconds?: number;
 }
 
 export interface Graph {
@@ -45,15 +81,13 @@ export interface Graph {
   timeOffset: number;
   master: Tone.Gain;
   toneFilter: Tone.Filter;
-  duckNodes: Tone.Gain[];
-  keys: Tone.PolySynth;
-  melody: Tone.PolySynth;
-  bass: Tone.PolySynth;
-  drumBus: Tone.Gain;
-  crackleBus: Tone.Gain;
-  drumBuffers: Record<DrumVoice, AudioBuffer>;
-  crackleBuffers: AudioBuffer[];
-  loops: AudioBufferSourceNode[];
+  duck: Tone.Gain;
+  mixer: OneShotMixer;
+  voices: { keys: VoiceTables; melody: VoiceTables; bass: VoiceTables };
+  levels: { keys: number; melody: number; bass: number };
+  drumVariants: Record<DrumVoice, Float32Array[]>;
+  crackleVariants: Float32Array[];
+  flushEveryBar: boolean;
   duckDepth: number;
   dispose(): void;
 }
@@ -74,11 +108,213 @@ export function warmthToCutoff(warmth: number): number {
   return 14000 * Math.pow(1400 / 14000, warmth / 100);
 }
 
+const WOW_HZ = 0.48;
+const FLUTTER_HZ = 5.7;
+
+/**
+ * The `phase` an LFO needs so that, starting at local time zero, it is exactly
+ * where a free-running one would be at `timeOffset` into the track.
+ *
+ * The sign is not a typo. Tone treats phase as a delay rather than an advance —
+ * `phase: 90` on a sine reads -1 at time zero, not +1 — so the offset has to be
+ * negated. Getting this backwards is silent in a single render and audible at
+ * every join in a chunked one.
+ */
+function lfoPhaseAt(frequencyHz: number, timeOffset: number): number {
+  return (((-frequencyHz * timeOffset * 360) % 360) + 360) % 360;
+}
+
 function makeBuffer(channels: Float32Array[], sampleRate: number): AudioBuffer {
   const ctx = Tone.getContext();
   const buffer = ctx.createBuffer(channels.length, channels[0].length, sampleRate);
   for (let c = 0; c < channels.length; c++) buffer.getChannelData(c).set(channels[c]);
   return buffer;
+}
+
+function resample(data: Float32Array, rate: number): Float32Array {
+  if (rate === 1) return data;
+  const length = Math.max(1, Math.floor(data.length / rate));
+  const out = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    const x = i * rate;
+    const index = Math.floor(x);
+    const frac = x - index;
+    const a = data[index] ?? 0;
+    const b = data[index + 1] ?? 0;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------- the mixer */
+
+/**
+ * Everything that starts and stops — notes, drum hits, crackle — is written
+ * into one multi-channel buffer per window instead of getting its own node.
+ *
+ * The reason is measured, not stylistic. In Chrome's OfflineAudioContext a
+ * source node keeps costing per render quantum after it has finished playing,
+ * so a segment with a thousand of them takes four times as long as one with
+ * five hundred over half the duration. Mixing makes render time proportional to
+ * the audio again.
+ *
+ * Window size is a policy rather than a musical choice. Offline uses several
+ * seconds; live closes a window every bar, because a buffer cannot be scheduled
+ * into the past. The events and their sample positions are identical either
+ * way — only the order in which some already-identical numbers get added
+ * together differs, which is a question of the last bit of a float.
+ */
+export class OneShotMixer {
+  private readonly splitter: ChannelSplitterNode;
+  private readonly nodes: AudioBufferSourceNode[] = [];
+  private readonly leadSamples: number;
+  /** Time of the first sample of the working buffer, and its sample index. */
+  private bufferStart = 0;
+  private bufferSample = 0;
+  /** Time of the first bar in the open window. */
+  private windowStart = 0;
+  /** Time the last bar added to the open window finishes. */
+  private barEnd = 0;
+  private open = false;
+  /** The working buffer: a lead-in, one window, and room for the overhang. */
+  private data: Float32Array[] | null = null;
+  /** Tails that ran past the end of the last window, waiting for the next one. */
+  private carry: Float32Array[] | null = null;
+
+  constructor(
+    private readonly sampleRate: number,
+    private readonly windowSeconds: number,
+    destinations: Tone.InputNode[],
+  ) {
+    this.leadSamples = Math.round(LEAD_SECONDS * sampleRate);
+    const ctx = Tone.getContext();
+    this.splitter = ctx.createChannelSplitter(MIX_CHANNELS);
+    destinations.forEach((destination, channel) => {
+      Tone.connect(this.splitter, destination, channel, 0);
+    });
+  }
+
+  /** Called at the top of every bar, so a window never splits one. */
+  openBar(barStart: number, barSeconds: number): void {
+    const span = Math.max(this.windowSeconds, barSeconds);
+    if (!this.open) {
+      this.begin(barStart, span);
+    } else if (barStart + barSeconds > this.windowStart + span) {
+      this.close(false);
+      this.begin(barStart, span);
+    }
+    this.barEnd = barStart + barSeconds;
+  }
+
+  private begin(start: number, span: number): void {
+    // The buffer opens slightly before the bar. The keys part anticipates a
+    // chord by up to a sixteenth, and without the lead-in those notes would be
+    // written at a negative offset and silently dropped — which is audible at
+    // every segment join, because the two sides tile their windows differently.
+    const lead = Math.min(this.leadSamples, Math.round(start * this.sampleRate));
+    const frames = Math.ceil((span + OVERHANG_SECONDS) * this.sampleRate) + this.leadSamples;
+    this.windowStart = start;
+    // Snap the buffer's start to a whole sample. Everything written into it is
+    // then addressed in absolute samples, so a note lands on exactly the same
+    // sample no matter which segment rendered it. Without this the two sides of
+    // a join can disagree by one sample, which is a small but real click.
+    this.bufferSample = Math.round(start * this.sampleRate) - lead;
+    this.bufferStart = this.bufferSample / this.sampleRate;
+    this.barEnd = start;
+    this.data = Array.from({ length: MIX_CHANNELS }, () => new Float32Array(frames));
+    // Whatever rang past the end of the previous window starts this one, placed
+    // after the lead-in so it lands at the time it actually belongs to.
+    if (this.carry) {
+      for (let c = 0; c < MIX_CHANNELS; c++) this.data[c].set(this.carry[c], lead);
+      this.carry = null;
+    }
+    this.open = true;
+  }
+
+  private offsetOf(at: number): number {
+    return Math.round(at * this.sampleRate) - this.bufferSample;
+  }
+
+  /** Mix a pre-rendered one-shot in. */
+  add(channel: number, source: Float32Array, at: number, gain: number): void {
+    const destination = this.data?.[channel];
+    if (!destination) return;
+    const offset = this.offsetOf(at);
+    if (offset < 0) return;
+    const count = Math.min(source.length, destination.length - offset);
+    for (let i = 0; i < count; i++) destination[offset + i] += source[i] * gain;
+  }
+
+  /** Synthesise a note straight into the window. */
+  note(
+    channel: number,
+    voice: VoiceTables,
+    frequency: number,
+    duration: number,
+    velocity: number,
+    at: number,
+  ): void {
+    const destination = this.data?.[channel];
+    if (!destination) return;
+    const offset = this.offsetOf(at);
+    if (offset < 0 || offset >= destination.length) return;
+    renderNote(destination, offset, voice, frequency, duration, velocity, this.sampleRate);
+  }
+
+  /**
+   * Turn the open window into a node.
+   *
+   * Windows tile exactly: a window ends where the next bar begins, and anything
+   * still ringing at that point is carried into the next window rather than cut
+   * off. Getting this wrong is audible — a note clipped at a window edge is a
+   * click, and because two segments tile their windows differently, the click
+   * appears in one render of a passage and not in another.
+   */
+  flush(): void {
+    this.close(true);
+  }
+
+  private close(final: boolean): void {
+    if (!this.open || !this.data) return;
+    const frames = final
+      ? this.data[0].length
+      : Math.min(this.data[0].length, this.offsetOf(this.barEnd));
+
+    const ctx = Tone.getContext();
+    const buffer = ctx.createBuffer(MIX_CHANNELS, Math.max(1, frames), this.sampleRate);
+    for (let c = 0; c < MIX_CHANNELS; c++) {
+      buffer.getChannelData(c).set(this.data[c].subarray(0, frames));
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.channelCount = MIX_CHANNELS;
+    source.channelCountMode = "explicit";
+    source.channelInterpretation = "discrete";
+    source.connect(this.splitter);
+    source.start(Math.max(0, this.bufferStart));
+    this.nodes.push(source);
+
+    if (!final && frames < this.data[0].length) {
+      this.carry = this.data.map((channel) => Float32Array.from(channel.subarray(frames)));
+    }
+
+    this.open = false;
+    this.data = null;
+  }
+
+  dispose(): void {
+    for (const node of this.nodes) {
+      try {
+        node.stop();
+      } catch {
+        /* never started, or already stopped */
+      }
+      node.disconnect();
+    }
+    this.nodes.length = 0;
+    this.carry = null;
+    this.splitter.disconnect();
+  }
 }
 
 /* -------------------------------------------------------------- the graph */
@@ -102,8 +338,6 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   const impulse = makeBuffer(buildImpulse(spec.seed, sampleRate, 2.9, 0.022), sampleRate);
   const reverb = new Tone.Convolver({ normalize: true });
   reverb.buffer = impulse as unknown as Tone.ToneAudioBuffer;
-  const reverbSend = new Tone.Gain(faderGain(mix.space, -3));
-  reverbSend.connect(reverb);
   reverb.connect(master);
 
   const delay = new Tone.FeedbackDelay({
@@ -112,16 +346,22 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
     wet: 1,
     maxDelay: 2,
   });
-  const delaySend = new Tone.Gain(faderGain(mix.space, -10));
-  delaySend.connect(delay);
   delay.connect(master);
+
+  // The sends are high-passed. Reverb on a bass note is the difference between
+  // a warm low end and a muddy one, and this way the bass can share the ducked
+  // bus with everything else instead of needing a path of its own.
+  const sendFilter = new Tone.Filter({ type: "highpass", frequency: 260, rolloff: -12 });
+  const reverbSend = new Tone.Gain(faderGain(mix.space, -3));
+  const delaySend = new Tone.Gain(faderGain(mix.space, -11));
+  sendFilter.connect(reverbSend);
+  sendFilter.connect(delaySend);
+  reverbSend.connect(reverb);
+  delaySend.connect(delay);
 
   /* ---- melodic bus (ducked) ----------------------------------------- */
 
-  const duckDepth = mix.duck / 100;
-
-  const melodicDuck = new Tone.Gain(1);
-  const bassDuck = new Tone.Gain(1);
+  const duck = new Tone.Gain(1);
 
   const section0 = sectionAtBar(arrangement, 0);
   const mood = getMood(spec.moodId);
@@ -134,15 +374,18 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   });
 
   // Tape wow and flutter. Built by hand rather than with Tone.Vibrato so the
-  // LFO phase can be locked to absolute track time — a free-running LFO would
-  // jump at every chunk boundary and you would hear it.
+  // LFO phase can be locked to absolute track time. This matters more than it
+  // sounds like it should: these two modulate a delay line that the whole
+  // melodic bus passes through, so an LFO half a cycle out of step shifts the
+  // music by a millisecond or so. That is inaudible on its own and a loud click
+  // at a segment join, where one side is shifted and the other is not.
   const wow = new Tone.Delay(0.006, 0.05);
   const wowDepth = (mix.wobble / 100) * 0.0035;
   const wowLfo = new Tone.LFO({
-    frequency: 0.48,
+    frequency: WOW_HZ,
     min: 0.006 - wowDepth,
     max: 0.006 + wowDepth,
-    phase: (((0.48 * timeOffset * 360) % 360) + 360) % 360,
+    phase: lfoPhaseAt(WOW_HZ, timeOffset),
   });
   wowLfo.connect(wow.delayTime);
   wowLfo.start(0);
@@ -150,78 +393,40 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   const flutter = new Tone.Delay(0.003, 0.02);
   const flutterDepth = (mix.wobble / 100) * 0.0007;
   const flutterLfo = new Tone.LFO({
-    frequency: 5.7,
+    frequency: FLUTTER_HZ,
     min: 0.003 - flutterDepth,
     max: 0.003 + flutterDepth,
-    phase: (((5.7 * timeOffset * 360) % 360) + 360) % 360,
+    phase: lfoPhaseAt(FLUTTER_HZ, timeOffset),
   });
   flutterLfo.connect(flutter.delayTime);
   flutterLfo.start(0);
 
   const melodicBus = new Tone.Gain(1);
-  melodicBus.connect(melodicDuck);
-  melodicDuck.connect(toneFilter);
+  melodicBus.connect(duck);
+  duck.connect(toneFilter);
   toneFilter.connect(wow);
   wow.connect(flutter);
   flutter.connect(master);
-  flutter.connect(reverbSend);
-  flutter.connect(delaySend);
-
-  /* ---- instruments --------------------------------------------------- */
-
-  // Electric-piano-ish: FM with a low modulation index is most of the sound.
-  const keys = new Tone.PolySynth(Tone.FMSynth, {
-    harmonicity: 3.01,
-    modulationIndex: 3.2,
-    oscillator: { type: "sine" },
-    envelope: { attack: 0.006, decay: 1.6, sustain: 0.12, release: 1.9 },
-    modulation: { type: "sine" },
-    modulationEnvelope: { attack: 0.004, decay: 0.42, sustain: 0, release: 0.4 },
-  });
-  keys.maxPolyphony = 24;
-  const keysGain = new Tone.Gain(faderGain(mix.keys, -9));
-  keys.connect(keysGain);
-  keysGain.connect(melodicBus);
-
-  const melody = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: "triangle" },
-    envelope: { attack: 0.02, decay: 0.4, sustain: 0.25, release: 0.9 },
-  });
-  melody.maxPolyphony = 8;
-  const melodyTone = new Tone.Filter({ type: "lowpass", frequency: 3200, rolloff: -12 });
-  const melodyGain = new Tone.Gain(faderGain(mix.melody, -14));
-  melody.connect(melodyTone);
-  melodyTone.connect(melodyGain);
-  melodyGain.connect(melodicBus);
-
-  // The bass ducks with everything else but stays out of the reverb, which is
-  // the difference between a warm low end and a muddy one.
-  const bass = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: "triangle" },
-    envelope: { attack: 0.014, decay: 0.5, sustain: 0.45, release: 0.5 },
-  });
-  bass.maxPolyphony = 6;
-  const bassTone = new Tone.Filter({ type: "lowpass", frequency: 340, rolloff: -12, Q: 0.8 });
-  const bassGain = new Tone.Gain(faderGain(mix.bass, -7));
-  bass.connect(bassTone);
-  bassTone.connect(bassGain);
-  bassGain.connect(bassDuck);
-  bassDuck.connect(master);
+  flutter.connect(sendFilter);
 
   /* ---- drums (not ducked; they cause the ducking) --------------------- */
 
   const kit = buildDrumKit(spec.seed, sampleRate);
-  const drumBuffers = {} as Record<DrumVoice, AudioBuffer>;
+  // Three slightly detuned copies of each voice, so repeated hits are not
+  // stamped out identically. Resampling once costs nothing; doing it per hit
+  // with playbackRate would mean a node per hit.
+  const drumVariants = {} as Record<DrumVoice, Float32Array[]>;
   for (const voice of Object.keys(kit) as DrumVoice[]) {
-    drumBuffers[voice] = makeBuffer([kit[voice]], sampleRate);
+    drumVariants[voice] = DRUM_RATES.map((rate) => resample(kit[voice], rate));
   }
+
   const drumBus = new Tone.Gain(faderGain(mix.drums, -8));
   const drumTone = new Tone.Filter({ type: "lowpass", frequency: 9000, rolloff: -12 });
   drumBus.connect(drumTone);
   drumTone.connect(master);
-  const drumRoom = new Tone.Gain(0.18);
+  const drumRoom = new Tone.Gain(0.16);
   drumTone.connect(drumRoom);
-  drumRoom.connect(reverbSend);
+  drumRoom.connect(sendFilter);
 
   /* ---- texture (outside the ducking path entirely) -------------------- */
 
@@ -230,10 +435,10 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
 
   const loops: AudioBufferSourceNode[] = [];
 
-  const vinylBuffer = makeBuffer(buildVinylNoise(spec.seed, sampleRate, 8), sampleRate);
   const vinylGain = new Tone.Gain(faderGain(mix.tapeDust, -26));
   vinylGain.connect(textureBus);
   if (mix.tapeDust > 0) {
+    const vinylBuffer = makeBuffer(buildVinylNoise(spec.seed, sampleRate, 8), sampleRate);
     loops.push(startLoop(vinylBuffer, vinylGain, timeOffset));
   }
 
@@ -244,9 +449,14 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
     loops.push(startLoop(rainBuffer, rainGain, timeOffset));
   }
 
-  const crackleBuffers = buildCrackle(spec.seed, sampleRate, 6).map((c) => makeBuffer([c], sampleRate));
+  const crackleVariants = buildCrackle(spec.seed, sampleRate, 6);
   const crackleBus = new Tone.Gain(faderGain(mix.crackle, -20));
   crackleBus.connect(textureBus);
+
+  /* ---- the mixer ------------------------------------------------------ */
+
+  const windowSeconds = options.windowSeconds ?? 0;
+  const mixer = new OneShotMixer(sampleRate, windowSeconds, [melodicBus, drumBus, crackleBus]);
 
   const graph: Graph = {
     spec,
@@ -254,17 +464,24 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
     timeOffset,
     master,
     toneFilter,
-    duckNodes: [melodicDuck, bassDuck],
-    keys,
-    melody,
-    bass,
-    drumBus,
-    crackleBus,
-    drumBuffers,
-    crackleBuffers,
-    loops,
-    duckDepth,
+    duck,
+    mixer,
+    voices: {
+      keys: buildVoice(KEYS_VOICE),
+      melody: buildVoice(MELODY_VOICE),
+      bass: buildVoice(BASS_VOICE),
+    },
+    levels: {
+      keys: faderGain(mix.keys, -11),
+      melody: faderGain(mix.melody, -15),
+      bass: faderGain(mix.bass, -7),
+    },
+    drumVariants,
+    crackleVariants,
+    flushEveryBar: windowSeconds <= 0,
+    duckDepth: mix.duck / 100,
     dispose() {
+      mixer.dispose();
       for (const loop of loops) {
         try {
           loop.stop();
@@ -274,10 +491,9 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
         loop.disconnect();
       }
       for (const node of [
-        master, dcBlock, reverb, reverbSend, delay, delaySend, melodicDuck, bassDuck,
-        toneFilter, wow, wowLfo, flutter, flutterLfo, melodicBus, keys, keysGain, melody,
-        melodyTone, melodyGain, bass, bassTone, bassGain, bassDuck, drumBus, drumTone,
-        drumRoom, textureBus, vinylGain, crackleBus,
+        master, dcBlock, reverb, delay, sendFilter, reverbSend, delaySend, duck, toneFilter,
+        wow, wowLfo, flutter, flutterLfo, melodicBus, drumBus, drumTone, drumRoom,
+        textureBus, vinylGain, crackleBus,
       ]) {
         try {
           node.dispose();
@@ -291,15 +507,23 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   return graph;
 }
 
-/** Start a looping texture at the position it would be in at `timeOffset`. */
+/**
+ * Start a looping texture at the position it would be in at `timeOffset`.
+ *
+ * The offset is quantised to a whole sample. Noise is uncorrelated from one
+ * sample to the next, so starting the loop half a sample out gives a completely
+ * different waveform — which at a segment join is a click, however quiet the
+ * hiss is underneath everything else.
+ */
 function startLoop(buffer: AudioBuffer, destination: Tone.InputNode, timeOffset: number): AudioBufferSourceNode {
   const ctx = Tone.getContext();
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
   Tone.connect(source, destination);
-  const offset = ((timeOffset % buffer.duration) + buffer.duration) % buffer.duration;
-  source.start(0, offset);
+  const frames = buffer.length;
+  const offset = ((Math.round(timeOffset * buffer.sampleRate) % frames) + frames) % frames;
+  source.start(0, offset / buffer.sampleRate);
   return source;
 }
 
@@ -307,23 +531,19 @@ function startLoop(buffer: AudioBuffer, destination: Tone.InputNode, timeOffset:
 
 /**
  * Set every section-dependent parameter to the value it should already have at
- * `bar`, with no ramp. Call once before scheduling a chunk that starts in the
+ * `bar`, with no ramp. Call once before scheduling a segment that starts in the
  * middle of a section, otherwise the filter would open from the wrong place.
  */
 export function primeGraph(graph: Graph, bar: number, when = 0): void {
-  const section = sectionAtBar(graph.arrangement, bar);
-  applySection(graph, section, when, 0);
+  applySection(graph, sectionAtBar(graph.arrangement, bar), when, 0);
 }
 
 function applySection(graph: Graph, section: Section, when: number, rampSeconds: number): void {
   const mood = getMood(section.moodId);
   const cutoff = warmthToCutoff(graph.spec.mix.warmth) * (0.75 + mood.brightness * 0.5) * section.brightness;
   const clamped = Math.max(220, Math.min(16000, cutoff));
-  if (rampSeconds <= 0) {
-    graph.toneFilter.frequency.setValueAtTime(clamped, when);
-  } else {
-    graph.toneFilter.frequency.rampTo(clamped, rampSeconds, when);
-  }
+  if (rampSeconds <= 0) graph.toneFilter.frequency.setValueAtTime(clamped, when);
+  else graph.toneFilter.frequency.rampTo(clamped, rampSeconds, when);
 }
 
 /**
@@ -336,78 +556,54 @@ export function scheduleBar(graph: Graph, spec: TrackSpec, bar: number, when: nu
   const section = events.section;
 
   // A section change eases in over two seconds rather than switching hard.
-  if (bar === section.startBar && bar > 0) {
-    applySection(graph, section, when, 2);
-  }
+  if (bar === section.startBar && bar > 0) applySection(graph, section, when, 2);
 
   // Anticipated chords can sit slightly before their bar, which is negative
   // time at the very start of a render. Clamping only ever affects the first
   // bar of a segment, and in a real render that bar is pre-roll and discarded.
   const at = (offset: number) => Math.max(0, when + offset);
 
+  const { mixer, voices, levels } = graph;
+  mixer.openBar(Math.max(0, when), events.barSeconds);
+
   for (const note of events.keys) {
-    graph.keys.triggerAttackRelease(midiToFreq(note.midi), note.dur, at(note.t), note.vel);
-  }
-  for (const note of events.bass) {
-    graph.bass.triggerAttackRelease(midiToFreq(note.midi), note.dur, at(note.t), note.vel);
+    mixer.note(CH_MELODIC, voices.keys, midiToFreq(note.midi), note.dur, note.vel * levels.keys, at(note.t));
   }
   for (const note of events.melody) {
-    graph.melody.triggerAttackRelease(midiToFreq(note.midi), note.dur, at(note.t), note.vel);
+    mixer.note(CH_MELODIC, voices.melody, midiToFreq(note.midi), note.dur, note.vel * levels.melody, at(note.t));
+  }
+  for (const note of events.bass) {
+    mixer.note(CH_MELODIC, voices.bass, midiToFreq(note.midi), note.dur, note.vel * levels.bass, at(note.t));
   }
 
   for (const hit of events.drums) {
-    playDrum(graph, hit, at(hit.t));
-    if (hit.kind === "kick") duck(graph, at(hit.t));
+    const variants = graph.drumVariants[hit.kind];
+    mixer.add(CH_DRUMS, variants[hit.step % variants.length], at(hit.t), hit.vel);
+    if (hit.kind === "kick") duckAt(graph, at(hit.t));
   }
 
   for (let i = 0; i < events.crackle.length; i++) {
     const click = events.crackle[i];
-    const buffer = graph.crackleBuffers[(bar + i) % graph.crackleBuffers.length];
-    playBuffer(buffer, graph.crackleBus, at(click.t), click.vel, 1);
+    const variant = graph.crackleVariants[(bar + i) % graph.crackleVariants.length];
+    mixer.add(CH_TEXTURE, variant, at(click.t), click.vel);
   }
+
+  // Live playback must hand each window to the graph before its start time
+  // arrives, so it closes the window every bar. Offline lets it fill.
+  if (graph.flushEveryBar) mixer.flush();
 
   return events;
 }
 
-const DRUM_RATE: Record<DrumVoice, number> = {
-  kick: 1, snare: 1, ghost: 1, hat: 1, openhat: 1, rim: 1,
-};
-
-function playDrum(graph: Graph, hit: DrumHit, at: number): void {
-  const buffer = graph.drumBuffers[hit.kind];
-  // A touch of pitch variation stops repeated hits sounding stamped out.
-  const rate = DRUM_RATE[hit.kind] * (1 + ((hit.step % 5) - 2) * 0.004);
-  playBuffer(buffer, graph.drumBus, at, hit.vel, rate);
-}
-
-function playBuffer(
-  buffer: AudioBuffer,
-  destination: Tone.InputNode,
-  at: number,
-  gain: number,
-  rate: number,
-): void {
-  const ctx = Tone.getContext();
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  source.playbackRate.value = rate;
-  const amp = ctx.createGain();
-  amp.gain.value = gain;
-  source.connect(amp);
-  Tone.connect(amp, destination);
-  source.start(Math.max(0, at));
-  source.onended = () => {
-    source.disconnect();
-    amp.disconnect();
-  };
+/** Close the final window. The offline renderer calls this after the last bar. */
+export function finishScheduling(graph: Graph): void {
+  graph.mixer.flush();
 }
 
 /** Kick-triggered ducking: down by the duck depth, back up over 300 ms. */
-function duck(graph: Graph, at: number): void {
+function duckAt(graph: Graph, at: number): void {
   if (graph.duckDepth <= 0) return;
   const floor = 1 - graph.duckDepth;
-  for (const node of graph.duckNodes) {
-    node.gain.setValueAtTime(floor, Math.max(0, at));
-    node.gain.linearRampToValueAtTime(1, Math.max(0, at) + 0.3);
-  }
+  graph.duck.gain.setValueAtTime(floor, Math.max(0, at));
+  graph.duck.gain.linearRampToValueAtTime(1, Math.max(0, at) + 0.3);
 }

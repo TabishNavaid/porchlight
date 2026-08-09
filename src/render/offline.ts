@@ -7,29 +7,65 @@
  * straight to the writer, which keeps peak memory to roughly one segment.
  *
  * Seams are solved with pre-roll. To render the segment covering bars 60-100 we
- * actually render from bar 52 and throw away the first eight bars of samples;
- * the reverb and delay tails from those bars are baked into what we keep, so
- * the join is inaudible. Musical state needs no handling at all, because every
- * bar is a pure function of (spec, bar).
+ * actually start a few bars earlier and throw those samples away; the reverb and
+ * delay tails from them are baked into what we keep, so the join is inaudible.
+ * Musical state needs no handling at all, because every bar is a pure function
+ * of (spec, bar).
+ *
+ * Two things that are not obvious had to be got right, and both are silent in a
+ * single render and audible at every join in a chunked one: the modulators are
+ * phase locked to absolute track time (see `lfoPhaseAt`), and each segment's
+ * time origin is snapped to the track's sample grid so a note lands on the same
+ * sample whichever segment renders it.
  */
 
 import * as Tone from "tone";
 
-import { buildGraph, primeGraph, scheduleBar, TAIL_SECONDS } from "@/engine/graph";
-import { getArrangement, timeAtBar } from "@/engine/sections";
+import {
+  buildGraph, finishScheduling, primeGraph, scheduleBar, TAIL_SECONDS, type Graph,
+} from "@/engine/graph";
+import { barSecondsAtBpm, getArrangement, timeAtBar } from "@/engine/sections";
 import { SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
 
-/** Bars of pre-roll rendered and discarded before every segment. */
-export const PRE_ROLL_BARS = 8;
+import {
+  gainForTarget, LoudnessMeter, TARGET_LUFS, TRUE_PEAK_CEILING_DB, TruePeakLimiter, TruePeakMeter,
+  type LoudnessReport,
+} from "./loudness";
+import { floatToInt16Interleaved, int16ToPlanarFloat, type WavTarget } from "./wav";
 
 /**
- * Target segment length. Two minutes of stereo float32 is about 42 MB, which
- * with the PCM conversion buffer keeps a 60-minute render well under 100 MB.
+ * Pre-roll, in seconds.
+ *
+ * It only has to outlast the longest tail in the graph: a 2.9 second reverb
+ * plus a dotted-eighth delay at 0.32 feedback, which is inaudible after about
+ * four seconds. Nine seconds is comfortably past both. Expressing it in seconds
+ * rather than bars keeps the overhead constant across tempos — at a fixed eight
+ * bars, a slow track would re-render half a minute per segment for nothing.
  */
-export const DEFAULT_CHUNK_SECONDS = 120;
+export const PRE_ROLL_SECONDS = 9;
+
+/** Never use less than this, whatever the tempo. */
+export const MIN_PRE_ROLL_BARS = 3;
+
+/**
+ * Target segment length.
+ *
+ * A minute of stereo float32 is about 21 MB for the render itself, plus the
+ * three-channel pre-mix that feeds it and the PCM conversion buffer. Sixty
+ * seconds keeps the total near 70 MB whatever the track length, which is what
+ * makes a 90-minute render no heavier than a 20-minute one.
+ */
+export const DEFAULT_CHUNK_SECONDS = 60;
 
 /** Fade applied at each end of the finished track, at render time only. */
 export const FADE_SECONDS = 4;
+
+/**
+ * How much audio each pre-mixed buffer covers offline. Larger means fewer nodes
+ * and a faster render; smaller means less memory held in buffers, since a
+ * buffer stays alive as long as the node reading it does.
+ */
+const MIX_WINDOW_SECONDS = 8;
 
 export interface ChunkPlan {
   index: number;
@@ -70,9 +106,12 @@ export interface PlanOptions {
 export function planChunks(spec: TrackSpec, options: PlanOptions = {}): RenderPlan {
   const sampleRate = options.sampleRate ?? SAMPLE_RATE;
   const chunkSeconds = options.chunkSeconds ?? DEFAULT_CHUNK_SECONDS;
-  const preRoll = options.preRollBars ?? PRE_ROLL_BARS;
   const arrangement = getArrangement(spec);
   const totalBars = arrangement.totalBars;
+  const preRoll = options.preRollBars ?? Math.max(
+    MIN_PRE_ROLL_BARS,
+    Math.ceil(PRE_ROLL_SECONDS / barSecondsAtBpm(spec.bpm)),
+  );
 
   const sampleAtBar = (bar: number) => Math.round(timeAtBar(arrangement, bar) * sampleRate);
   const tailSamples = Math.round(TAIL_SECONDS * sampleRate);
@@ -134,15 +173,29 @@ export async function renderChunk(
   sampleRate = SAMPLE_RATE,
 ): Promise<Float32Array[]> {
   const arrangement = getArrangement(spec);
-  const fromTime = timeAtBar(arrangement, chunk.fromBar);
+  // Snap the segment's time origin to the track's sample grid, so a bar's local
+  // time converts to exactly the same sample offset in every segment that
+  // renders it.
+  const fromTime = Math.round(timeAtBar(arrangement, chunk.fromBar) * sampleRate) / sampleRate;
 
-  const rendered = await Tone.Offline(
+  const rendered = await renderOffline(
     () => {
-      const graph = buildGraph(spec, { timeOffset: fromTime });
+      const graph = buildGraph(spec, {
+        timeOffset: fromTime,
+        windowSeconds: MIX_WINDOW_SECONDS,
+      });
       primeGraph(graph, chunk.fromBar, 0);
-      for (let bar = chunk.fromBar; bar < chunk.endBar; bar++) {
+      // One bar past the end, except on the last segment. The keys part
+      // anticipates a chord by up to a sixteenth, so some of the next bar's
+      // notes begin before this segment finishes; without them, every join
+      // would be missing the front of a chord on its outgoing side. Everything
+      // else in that bar starts after the render ends and costs nothing.
+      const lastBar = chunk.isLast ? chunk.endBar : chunk.endBar + 1;
+      for (let bar = chunk.fromBar; bar < lastBar; bar++) {
         scheduleBar(graph, spec, bar, timeAtBar(arrangement, bar) - fromTime);
       }
+      finishScheduling(graph);
+      return graph;
     },
     chunk.renderSamples / sampleRate,
     2,
@@ -195,6 +248,251 @@ export function applyFades(
   }
 }
 
+/* ----------------------------------------------------- the whole pipeline */
+
+export interface RenderProgress {
+  phase: "render" | "normalise";
+  chunk: number;
+  chunks: number;
+  framesDone: number;
+  totalFrames: number;
+  /** 0-1 across both phases. */
+  fraction: number;
+  elapsedSeconds: number;
+}
+
+export interface RenderTrackOptions extends PlanOptions {
+  targetLufs?: number;
+  ceilingDb?: number;
+  fadeSeconds?: number;
+  signal?: AbortSignal;
+  onProgress?: (progress: RenderProgress) => void;
+  /**
+   * Resume a part-written file. Frames already on disk are read back through
+   * the loudness meter rather than re-synthesised, which is far cheaper.
+   */
+  resumeFromFrame?: number;
+  /** Let the host breathe between chunks. Defaults to a macrotask yield. */
+  yieldToHost?: () => Promise<void>;
+}
+
+/** Frames per block in the normalising pass. About 4 MB of PCM at a time. */
+const NORMALISE_BLOCK_FRAMES = 1 << 20;
+
+/**
+ * Render a callback's graph into a buffer.
+ *
+ * This is `Tone.Offline` with one change, and the change matters: Tone's
+ * version drives its clock asynchronously, yielding with `setTimeout(fn, 1)`
+ * once per second of rendered audio. Browsers clamp timers in a background tab
+ * to one per second, so an hour-long render would take an hour of wall clock —
+ * exactly the realtime dependency this whole module exists to remove. Rendering
+ * the clock synchronously costs a few thousand no-op iterations and nothing
+ * else, because the audio itself is rendered off-thread by `startRendering`.
+ */
+async function renderOffline(
+  build: () => Graph,
+  seconds: number,
+  channels: number,
+  sampleRate: number,
+): Promise<Tone.ToneAudioBuffer> {
+  const original = Tone.getContext();
+  const context = new Tone.OfflineContext(channels, seconds, sampleRate);
+  Tone.setContext(context);
+  let promise: Promise<Tone.ToneAudioBuffer>;
+  let graph: Graph;
+  try {
+    graph = build();
+    promise = context.render(false);
+  } finally {
+    Tone.setContext(original);
+  }
+  const buffer = await promise;
+  // Tear the graph down explicitly. Dropping the context would get there
+  // eventually, but a long queue should not depend on when the collector runs.
+  graph.dispose();
+  return buffer;
+}
+
+/**
+ * Render a whole track into a target, then normalise it to the loudness target.
+ *
+ * Rendering and measuring happen in one pass; the gain cannot be applied during
+ * it, because integrated loudness is not known until the last block has been
+ * seen and a gain that changed partway through would be compression. So the
+ * finished file is read back once, trimmed by a single static gain, peak
+ * limited and written in place. That second pass is disk-bound rather than
+ * CPU-bound and costs a small fraction of the synthesis time.
+ */
+export async function renderTrack(
+  spec: TrackSpec,
+  target: WavTarget,
+  options: RenderTrackOptions = {},
+): Promise<LoudnessReport> {
+  const sampleRate = options.sampleRate ?? SAMPLE_RATE;
+  const targetLufs = options.targetLufs ?? TARGET_LUFS;
+  const ceilingDb = options.ceilingDb ?? TRUE_PEAK_CEILING_DB;
+  const fadeSeconds = options.fadeSeconds ?? FADE_SECONDS;
+  const yieldToHost = options.yieldToHost ?? defaultYield;
+  const plan = planChunks(spec, options);
+  const started = Date.now();
+  const resumeFrom = options.resumeFromFrame ?? 0;
+
+  const abortIfCancelled = () => {
+    if (options.signal?.aborted) throw new DOMException("Render cancelled", "AbortError");
+  };
+
+  const report = (phase: RenderProgress["phase"], chunk: number, framesDone: number) => {
+    options.onProgress?.({
+      phase,
+      chunk,
+      chunks: plan.chunks.length,
+      framesDone,
+      totalFrames: plan.totalSamples,
+      // The normalising pass is roughly a tenth of the work of synthesis.
+      fraction: phase === "render"
+        ? (framesDone / plan.totalSamples) * 0.9
+        : 0.9 + (framesDone / plan.totalSamples) * 0.1,
+      elapsedSeconds: (Date.now() - started) / 1000,
+    });
+  };
+
+  const meter = new LoudnessMeter(sampleRate, 2);
+
+  if (resumeFrom > 0) {
+    await replayForMeasurement(target, meter, resumeFrom, abortIfCancelled, yieldToHost);
+  } else {
+    await target.begin();
+  }
+
+  for (const chunk of plan.chunks) {
+    abortIfCancelled();
+    if (chunk.endSample <= resumeFrom) continue;
+
+    const channels = await renderChunk(spec, chunk, sampleRate);
+    applyFades(channels, chunk.startSample, plan.totalSamples, sampleRate, fadeSeconds);
+    meter.push(channels);
+    await target.append(floatToInt16Interleaved(channels));
+
+    report("render", chunk.index, chunk.endSample);
+    await yieldToHost();
+  }
+
+  const measured = meter.integrated();
+  let gainDb = clampGain(gainForTarget(measured, targetLufs));
+
+  let result = await normalisePass(
+    target, plan.totalSamples, sampleRate, gainDb, ceilingDb,
+    (frames) => report("normalise", plan.chunks.length, frames),
+    abortIfCancelled, yieldToHost,
+  );
+
+  // The limiter is the only nonlinearity in the chain, so the prediction is
+  // almost always right. When it is not, one corrective pass settles it.
+  if (Math.abs(result.integratedLufs - targetLufs) > 0.4) {
+    const correction = clampGain(gainForTarget(result.integratedLufs, targetLufs));
+    gainDb += correction;
+    result = await normalisePass(
+      target, plan.totalSamples, sampleRate, correction, ceilingDb,
+      (frames) => report("normalise", plan.chunks.length, frames),
+      abortIfCancelled, yieldToHost,
+    );
+  }
+
+  await target.finish();
+
+  return {
+    integratedLufs: result.integratedLufs,
+    truePeakDb: result.truePeakDb,
+    gainAppliedDb: gainDb,
+    targetLufs,
+  };
+}
+
+/** Never move a track by more than this; something is wrong if we want to. */
+function clampGain(db: number): number {
+  return Math.max(-24, Math.min(24, db));
+}
+
+function defaultYield(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Feed already-written frames through the meter so a resumed render measures the whole track. */
+async function replayForMeasurement(
+  target: WavTarget,
+  meter: LoudnessMeter,
+  frames: number,
+  abortIfCancelled: () => void,
+  yieldToHost: () => Promise<void>,
+): Promise<void> {
+  for (let offset = 0; offset < frames; offset += NORMALISE_BLOCK_FRAMES) {
+    abortIfCancelled();
+    const count = Math.min(NORMALISE_BLOCK_FRAMES, frames - offset);
+    const pcm = await target.readFrames(offset, count);
+    if (pcm.length === 0) break;
+    meter.push(int16ToPlanarFloat(pcm, 2));
+    await yieldToHost();
+  }
+}
+
+/**
+ * Read the file back, apply one static gain, catch the peaks and write it down
+ * again. Measures the delivered result while it goes, so the number shown in
+ * the library is what is in the file rather than what we intended.
+ */
+async function normalisePass(
+  target: WavTarget,
+  totalFrames: number,
+  sampleRate: number,
+  gainDb: number,
+  ceilingDb: number,
+  report: (frames: number) => void,
+  abortIfCancelled: () => void,
+  yieldToHost: () => Promise<void>,
+): Promise<{ integratedLufs: number; truePeakDb: number }> {
+  const limiter = new TruePeakLimiter(sampleRate, 2, ceilingDb);
+  const outMeter = new LoudnessMeter(sampleRate, 2);
+  const peakMeter = new TruePeakMeter();
+  const gain = Math.pow(10, gainDb / 20);
+
+  let readCursor = 0;
+  let writeCursor = 0;
+  let dropRemaining = limiter.lookaheadSamples;
+
+  const emit = async (block: Float32Array[]) => {
+    let planar = block;
+    if (dropRemaining > 0) {
+      const drop = Math.min(dropRemaining, planar[0].length);
+      planar = planar.map((c) => c.subarray(drop));
+      dropRemaining -= drop;
+      if (planar[0].length === 0) return;
+    }
+    const room = totalFrames - writeCursor;
+    if (room <= 0) return;
+    if (planar[0].length > room) planar = planar.map((c) => c.subarray(0, room));
+    outMeter.push(planar);
+    peakMeter.push(planar);
+    await target.writeFrames(writeCursor, floatToInt16Interleaved(planar));
+    writeCursor += planar[0].length;
+  };
+
+  while (readCursor < totalFrames) {
+    abortIfCancelled();
+    const count = Math.min(NORMALISE_BLOCK_FRAMES, totalFrames - readCursor);
+    const pcm = await target.readFrames(readCursor, count);
+    if (pcm.length === 0) break;
+    readCursor += pcm.length / 2;
+    await emit(limiter.process(int16ToPlanarFloat(pcm, 2), gain));
+    report(writeCursor);
+    await yieldToHost();
+  }
+
+  await emit(limiter.flush());
+
+  return { integratedLufs: outMeter.integrated(), truePeakDb: peakMeter.db };
+}
+
 /**
  * Render an arbitrary bar range into one buffer. Used by tests and by the
  * eight-bar proof script; not used for long tracks, which must be chunked.
@@ -207,16 +505,21 @@ export async function renderBars(
   tailSeconds = TAIL_SECONDS,
 ): Promise<Float32Array[]> {
   const arrangement = getArrangement(spec);
-  const fromTime = timeAtBar(arrangement, fromBar);
+  const fromTime = Math.round(timeAtBar(arrangement, fromBar) * sampleRate) / sampleRate;
   const seconds = timeAtBar(arrangement, toBar) - fromTime + tailSeconds;
 
-  const rendered = await Tone.Offline(
+  const rendered = await renderOffline(
     () => {
-      const graph = buildGraph(spec, { timeOffset: fromTime });
+      const graph = buildGraph(spec, {
+        timeOffset: fromTime,
+        windowSeconds: MIX_WINDOW_SECONDS,
+      });
       primeGraph(graph, fromBar, 0);
       for (let bar = fromBar; bar < toBar; bar++) {
         scheduleBar(graph, spec, bar, timeAtBar(arrangement, bar) - fromTime);
       }
+      finishScheduling(graph);
+      return graph;
     },
     seconds,
     2,

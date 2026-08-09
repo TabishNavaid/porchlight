@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_SPEC, type TrackSpec } from "@/engine/spec";
-import { planChunks, renderBars, renderChunk } from "@/render/offline";
+import { MIN_PRE_ROLL_BARS, planChunks, PRE_ROLL_SECONDS, renderBars, renderChunk } from "@/render/offline";
 
 const spec: TrackSpec = { ...DEFAULT_SPEC, minutes: 30, arc: "wandering" };
 
@@ -70,14 +70,16 @@ describe("chunk planning", () => {
     }
   });
 
-  it("gives every chunk after the first a full pre-roll", () => {
+  it("gives every chunk after the first enough pre-roll to outlast the tails", () => {
     const plan = planChunks({ ...spec, minutes: 60 });
     expect(plan.chunks.length).toBeGreaterThan(20);
     expect(plan.chunks[0].fromBar).toBe(0);
     expect(plan.chunks[0].discardSamples).toBe(0);
     for (let i = 1; i < plan.chunks.length; i++) {
-      expect(plan.chunks[i].startBar - plan.chunks[i].fromBar).toBe(8);
-      expect(plan.chunks[i].discardSamples).toBeGreaterThan(0);
+      const chunk = plan.chunks[i];
+      expect(chunk.startBar - chunk.fromBar).toBeGreaterThanOrEqual(MIN_PRE_ROLL_BARS);
+      // The discarded head has to be longer than the longest tail in the graph.
+      expect(chunk.discardSamples / 44100).toBeGreaterThanOrEqual(PRE_ROLL_SECONDS);
     }
   });
 
