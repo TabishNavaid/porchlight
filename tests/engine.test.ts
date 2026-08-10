@@ -280,9 +280,14 @@ describe("composition determinism", () => {
     for (let bar = 0; bar < 200; bar++) {
       const events = composeBar(spec, bar);
       // Two ways the drums can be absent: a section-long rest, or a phrase
-      // dropout of four to eight bars.
+      // dropout of four to eight bars. A dropout's last bar is the exception —
+      // it plays the fill that brings the kit back, and nothing else.
       if (events.section.rest || events.phrase.phrase.dropout) {
-        expect(events.drums).toHaveLength(0);
+        if (events.phrase.phrase.dropout && events.phrase.isLastBar) {
+          expect(events.drums.every((d) => d.step >= 12)).toBe(true);
+        } else {
+          expect(events.drums).toHaveLength(0);
+        }
         dropoutBars++;
         continue;
       }

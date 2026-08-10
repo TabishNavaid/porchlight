@@ -388,8 +388,26 @@ export const GLOSSARY: GlossaryEntry[] = [
     label: "Bars and beats",
     short: "How the music is cut up in time.",
     plain:
-      "A beat is one tick of the pulse you would tap along to. A bar is four of them, and the music repeats and changes in whole bars — one chord per bar, all the way through. Beats per minute is exactly what it says: at 68 bpm you get 68 beats a minute, so a bar takes about three and a half seconds. Inside each bar the generator works on a grid of sixteen steps, four per beat, and that grid is where drum hits and melody notes are allowed to land before swing pushes half of them late.",
+      "A beat is one tick of the pulse you would tap along to. A bar is four of them, and the music repeats and changes in whole bars — one chord per bar, all the way through. Beats per minute is exactly what it says: at 68 bpm you get 68 beats a minute, so a bar takes about three and a half seconds. Inside each bar the generator works on a grid of sixteen steps, four per beat, and that grid is where drum hits and melody notes are allowed to land before swing pushes half of them late. Everything you can see counts from one: the first bar of a track is bar 1, the first beat of a bar is beat 1, its first section is section 1. The engine's own numbering starts at zero, so what the studio calls bar 848 is bar 847 in the code and in anything written about how the generator works.",
     hear: "Count one-two-three-four along with the track. Every time you get back to one, a new chord has started.",
+    group: "structure",
+  },
+  {
+    id: "phrase",
+    label: "Phrase",
+    short: "The four-to-eight bar unit the track breathes in.",
+    plain:
+      "Sections change every six to ten minutes, which is far too slow to stop an hour sounding the same. A phrase is the shorter unit underneath: four to eight bars, fifteen to thirty seconds, which is about as long as you can listen without something needing to happen. Each phrase ends with a fill, and some drop the drums for their whole length and bring them back at the next one. The filter also sits at its own brightness for the length of a phrase, drifting open and closed across the track rather than flickering bar to bar. The studio shows which phrase you are in and how far through it you are.",
+    hear: "Watch the phrase counter in the studio and listen to the last bar of each one. Something small happens there almost every time.",
+    group: "structure",
+  },
+  {
+    id: "fill",
+    label: "Fill",
+    short: "The small break in the drums at the end of a phrase.",
+    plain:
+      "A fill is what a drummer plays instead of the groove for a moment, to mark that one stretch has ended and another has started. Nearly all of Porchlight's are small — an open hi-hat where a closed one would have been, or one extra kick leaning into the next bar. Every sixteen to thirty-two bars a larger one clears the last beat and rebuilds it as a run of snare hits that get louder towards the bar line. Fills never take more than the last beat, because a break any longer than that stops sounding like a fill and starts sounding like the track dropping out. The one place a fill is guaranteed is the bar before the drums return from a dropout.",
+    hear: "Wait for the drums to disappear for a few bars. The beat before they come back is a fill, and it is there so their return is not a shock.",
     group: "structure",
   },
   {

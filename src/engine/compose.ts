@@ -12,7 +12,7 @@ import { getMood } from "./moods";
 import {
   barRng, chance, pick, pickWeighted, randInt, randRange, Stream, trackRng, type Rng,
 } from "./rng";
-import { phraseStateAt, type PhraseState } from "./phrases";
+import { FILL_CLEARS_ABOVE, phraseStateAt, type PhraseState } from "./phrases";
 import {
   barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement, type Section,
 } from "./sections";
@@ -125,7 +125,7 @@ function composeDrums(
   // A section-long rest is minutes of no drums; a phrase dropout is four to
   // eight bars of it. The second is the one you notice, because the drums come
   // back while you still remember them.
-  if (section.rest || phrase.phrase.dropout) return [];
+  if (section.rest) return [];
 
   const rng = barRng(spec.seed, bar, Stream.DRUMS);
   const ghostRng = barRng(spec.seed, bar, Stream.GHOST);
@@ -135,6 +135,18 @@ function composeDrums(
   const push = (step: number, kind: DrumKind, vel: number, drag = 0) => {
     hits.push({ t: swungTime(step, sixteenth, spec.swing) + drag, kind, vel, step });
   };
+
+  // A dropout plays nothing but the fill on its last bar. Coming back in is a
+  // twenty-decibel step in the top end, and a step that size wants a beat of
+  // warning; going out is the same step in reverse and needs none, because an
+  // ear forgives a drop and flinches at an entrance.
+  if (phrase.phrase.dropout) {
+    if (phrase.fill > 0) {
+      applyFill(hits, phrase.fill, spec, bar, sixteenth, push);
+      hits.sort((a, b) => a.t - b.t);
+    }
+    return hits;
+  }
 
   // Kick: the downbeat is a given; everything else is drawn fresh each bar.
   push(0, "kick", randRange(rng, 0.85, 1));
@@ -195,12 +207,22 @@ function composeDrums(
 }
 
 /**
- * Turn the end of a bar into a fill.
+ * The last beat of the bar, and never more than that. A fill that takes the
+ * second half of a bar stops reading as a fill: with the kick and the hats
+ * cleared out of it, two beats of snare rolls measure quieter than the groove
+ * they replaced, which is a hole rather than an event.
+ */
+const FILL_STEPS = 4;
+
+/**
+ * Turn the last beat of a bar into a fill.
  *
- * A fill is not extra hits on top of the groove, it is the groove getting out
- * of the way: the last beat or two is cleared and replaced with a run that
- * builds into the next downbeat. Clearing first is what makes it read as a fill
- * rather than as the drummer playing two things at once.
+ * There are two kinds. The small one adds — an open hat where a closed one was,
+ * or one extra kick leaning into the next bar — and that is what a fill in this
+ * music usually is. The larger one is the groove getting out of the way: the
+ * beat is cleared and rebuilt as a run that arrives somewhere. Clearing first
+ * is what makes the second kind read as a fill rather than as the drummer
+ * playing two things at once.
  */
 function applyFill(
   hits: DrumHit[],
@@ -211,25 +233,44 @@ function applyFill(
   push: (step: number, kind: DrumKind, vel: number, drag?: number) => void,
 ): void {
   const rng = barRng(spec.seed, bar, Stream.FILL);
-  const steps = size > 0.6 ? 8 : 4;
-  const from = STEPS - steps;
+  const from = STEPS - FILL_STEPS;
+
+  if (size <= FILL_CLEARS_ABOVE) {
+    const step = pickWeighted(rng, [12, 14, 15], [1, 3, 2]);
+    if (chance(rng, 0.55)) push(step, "openhat", randRange(rng, 0.34, 0.5));
+    else push(step, "kick", randRange(rng, 0.55, 0.8));
+    return;
+  }
 
   // Everything already scheduled in the fill window goes.
   for (let i = hits.length - 1; i >= 0; i--) {
     if (hits[i].step >= from) hits.splice(i, 1);
   }
 
+  // The kick on the beat mostly stays. Losing the bottom for a beat is the
+  // single thing that makes a fill sound like the track dropping out.
+  if (chance(rng, 0.7)) push(from, "kick", randRange(rng, 0.6, 0.85));
+
+  const density = 0.55 + 0.4 * size;
   for (let step = from; step < STEPS; step++) {
-    const through = (step - from) / steps;
-    if (!chance(rng, 0.6 + 0.3 * through)) continue;
-    const kind: DrumKind = chance(rng, 0.4 - 0.25 * through) ? "ghost" : "snare";
+    const through = (step - from + 1) / FILL_STEPS;
+    // The last two sixteenths always sound. A fill has to reach the bar line,
+    // and one that draws its way down to a single hit is not a fill, it is a
+    // missing hat.
+    const certain = step >= STEPS - 2;
+    if (!certain && !chance(rng, density * (0.7 + 0.5 * through))) continue;
+    const kind: DrumKind = chance(rng, 0.45 - 0.3 * through) ? "ghost" : "snare";
     // Velocity rises through the fill, which is most of why it feels like it
     // is going somewhere.
-    push(step, kind, (0.28 + 0.55 * through) * (0.6 + 0.4 * size), randRange(rng, 0, 0.01));
+    push(step, kind, (0.34 + 0.46 * through) * (0.7 + 0.3 * size), randRange(rng, 0, 0.01));
   }
 
-  // A big fill gets an open hat on the last sixteenth to hand over.
-  if (size > 0.6 && chance(rng, 0.7)) push(STEPS - 1, "openhat", randRange(rng, 0.4, 0.6));
+  // The biggest ones double up on the last sixteenth and hand over with an
+  // open hat, so the fill ends louder than the groove it interrupted.
+  if (size > 0.8) {
+    push(STEPS - 1, "snare", randRange(rng, 0.6, 0.8), sixteenth * 0.5);
+    if (chance(rng, 0.75)) push(STEPS - 1, "openhat", randRange(rng, 0.45, 0.62));
+  }
 }
 
 /* -------------------------------------------------------------------- keys */
@@ -335,16 +376,18 @@ function composeMelody(
   // The drift moves that likelihood slowly across tens of bars, so the melody
   // thins out for a while and then comes back rather than being uniformly
   // sparse for an hour.
-  const playChance = (0.35 + mood.density * 0.5) * phrase.density;
-  // The bar a fill lands on belongs to the drums.
-  if (phrase.fill > 0.6) return [];
+  // A fill belongs to the drums, but a drummer doing one does not make the
+  // pianist stop playing. Zeroing the melody here read as the arrangement
+  // obeying a rule; thinning it reads as the two parts making room.
+  const playChance = (0.35 + mood.density * 0.5) * phrase.density * (1 - 0.5 * phrase.fill);
   if (!chance(rng, playChance)) return [];
 
   // The register drifts slowly across the track so long stretches don't sit in
   // one place. Deterministic in `bar`, so no state is carried.
   const centre = 72 + Math.round(5 * Math.sin(bar / 6.5 + phase) + 2 * Math.sin(bar / 17 + phase * 2));
 
-  const noteCount = pickWeighted(rng, [2, 3, 4, 5], [3, 4, 3, 1.5]);
+  let noteCount = pickWeighted(rng, [2, 3, 4, 5], [3, 4, 3, 1.5]);
+  if (phrase.fill > FILL_CLEARS_ABOVE) noteCount = Math.min(noteCount, 2);
   const startStep = pickWeighted(rng, [0, 2, 4, 6, 8, 10], [3, 2, 3, 2, 3, 1.5]);
   const events: NoteEvent[] = [];
   let step = startStep;
