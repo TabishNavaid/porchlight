@@ -6,7 +6,8 @@ import { barSecondsAtBpm, getArrangement } from "@/engine/sections";
 import { DEFAULT_SPEC, SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
 import {
   BASS_VOICE, buildVoice, DEFAULT_INSTRUMENTS, FM_BELL, FM_GLASS, FM_HOLLOW, FM_WOODY,
-  KEYS_FM_VOICE, KEYS_VOICE, MELODY_VOICE, VOICE_LIBRARY, type NoteRequest, type VoiceSpec,
+  KEYS_FM_VOICE, KEYS_VOICE, MELODY_VOICE, PLUCK_HARP, PLUCK_MUTED, VOICE_LIBRARY,
+  type NoteRequest, type VoiceSpec,
 } from "@/engine/voices";
 
 function request(overrides: Partial<NoteRequest> = {}): NoteRequest {
@@ -198,5 +199,138 @@ describe("the mixer's window", () => {
     const long = overhangFor(arrangement, [harp, ...others]);
     expect(harp.tail).toBe(9);
     expect(long - short).toBeCloseTo(9 - KEYS_VOICE.envelope.release, 5);
+  });
+});
+
+/* ------------------------------------------------------------------ tuning */
+
+/**
+ * Frequency of a decaying tone, by phase slope.
+ *
+ * Correlate two windows a known distance apart against a reference frequency
+ * and measure how far the phase has drifted between them. Only the phase is
+ * used, so the note dying away over the measurement does not bias the answer
+ * the way an autocorrelation peak would. Two passes: a short baseline to get
+ * within a few hertz, then a long one for the precision.
+ */
+function measureF0(x: Float32Array, from: number, reference: number, sampleRate = SAMPLE_RATE): number {
+  const phaseAt = (start: number, width: number, frequency: number): number => {
+    let real = 0;
+    let imaginary = 0;
+    for (let i = 0; i < width; i++) {
+      const window = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (width - 1));
+      // Absolute index, so the phase is measured against a reference that has
+      // been running since sample zero. Against a per-window reference the
+      // drift would be the signal's own phase advance and would wrap.
+      const cycles = (frequency * (start + i)) / sampleRate;
+      const angle = 2 * Math.PI * (cycles - Math.floor(cycles));
+      real += x[start + i] * window * Math.cos(angle);
+      imaginary -= x[start + i] * window * Math.sin(angle);
+    }
+    return Math.atan2(imaginary, real);
+  };
+
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  let estimate = reference;
+  for (const gap of [441, 4410]) {
+    const width = 4096;
+    const drift = wrap(phaseAt(from + gap, width, estimate) - phaseAt(from, width, estimate));
+    estimate += (drift * sampleRate) / (2 * Math.PI * gap);
+  }
+  return estimate;
+}
+
+const cents = (measured: number, target: number) => 1200 * Math.log2(measured / target);
+
+describe("pluck tuning", () => {
+  const MIDI = Array.from({ length: 52 }, (_, i) => 33 + i); // A1 up to C6
+  const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
+
+  it("measures a known frequency accurately enough to judge the voice", () => {
+    // The instrument before the measurement: if this drifts, the assertion
+    // below stops meaning anything.
+    for (const midi of [33, 45, 60, 72, 84]) {
+      const target = hz(midi);
+      const x = new Float32Array(SAMPLE_RATE);
+      for (let i = 0; i < x.length; i++) {
+        x[i] = Math.sin((2 * Math.PI * target * i) / SAMPLE_RATE) * Math.exp(-i / (SAMPLE_RATE * 0.8));
+      }
+      expect(Math.abs(cents(measureF0(x, 2000, target), target))).toBeLessThan(0.5);
+    }
+  });
+
+  it("plays in tune across the range a pack would actually use", () => {
+    // An integer-length delay line quantises the pitch, and the error grows as
+    // the note falls — a low string comes out sharp by several cents, which
+    // reads as the pluck and the bass disagreeing rather than as a tuning
+    // problem. The fractional-delay allpass is what buys this test.
+    let worst = 0;
+    let worstMidi = 0;
+    for (const midi of MIDI) {
+      const target = hz(midi);
+      const note = request({ frequency: target, duration: 0.5, velocity: 1 });
+      const rendered = play(PLUCK_HARP, note, 3);
+      const error = cents(measureF0(rendered, Math.round(0.25 * SAMPLE_RATE), target), target);
+      if (Math.abs(error) > Math.abs(worst)) {
+        worst = error;
+        worstMidi = midi;
+      }
+    }
+    expect(Math.abs(worst), `worst was ${worst.toFixed(2)} cents at MIDI ${worstMidi}`).toBeLessThan(2);
+  });
+});
+
+describe("the pluck", () => {
+  const note = () => request({ frequency: 220, duration: 0.5, velocity: 1 });
+
+  it("rings on far longer when it is barely damped", () => {
+    const late = Math.round(0.9 * SAMPLE_RATE);
+    const span = Math.round(0.1 * SAMPLE_RATE);
+    const harp = rms(play(PLUCK_HARP, note(), 3), late, late + span);
+    const muted = rms(play(PLUCK_MUTED, note(), 3), late, late + span);
+    expect(harp).toBeGreaterThan(muted * 20);
+  });
+
+  it("notches the harmonic that has a node at the pick point", () => {
+    // A string plucked a fifth of the way along cannot excite its fifth
+    // harmonic. This is the geometry, and it is what makes pick position sound
+    // like a place on a string rather than like an EQ setting.
+    const f0 = 220;
+    const middle = { ...PLUCK_HARP, id: "test-mid", pickPosition: 0.5 };
+    const fifth = { ...PLUCK_HARP, id: "test-fifth", pickPosition: 0.2 };
+    const early = Math.round(0.02 * SAMPLE_RATE);
+
+    const ratio = (spec: typeof middle, harmonic: number) => {
+      const x = play(spec, note(), 2).subarray(early);
+      return energyAt(x, f0 * harmonic) / energyAt(x, f0);
+    };
+    // The fifth harmonic is suppressed at pick 0.2 and present at pick 0.5.
+    expect(ratio(fifth, 5)).toBeLessThan(ratio(middle, 5) * 0.5);
+  });
+
+  it("puts more top end in a brighter pluck", () => {
+    const dull = { ...PLUCK_HARP, id: "test-dull", brightness: 0.05 };
+    const sharp = { ...PLUCK_HARP, id: "test-sharp", brightness: 1 };
+    // Measured across the attack. The loop filter takes the top off within a
+    // few tens of milliseconds whatever the burst was, so brightness is a
+    // property of the pluck and has to be judged while the pluck is happening.
+    const top = (spec: typeof dull) => {
+      const x = play(spec, note(), 2).subarray(0, 2048);
+      return energyAt(x, 3300) + energyAt(x, 4400) + energyAt(x, 5500);
+    };
+    expect(top(sharp)).toBeGreaterThan(top(dull) * 2);
+  });
+
+  it("ends without a click when maxTail cuts the string short", () => {
+    const clipped = { ...PLUCK_HARP, id: "test-clipped", maxTail: 0.4 };
+    const x = play(clipped, note(), 2);
+    const end = Math.round(0.4 * SAMPLE_RATE);
+    let biggest = 0;
+    for (let i = end - 400; i < Math.min(x.length, end + 400); i++) {
+      biggest = Math.max(biggest, Math.abs(x[i] - x[i - 1]));
+    }
+    let typical = 0;
+    for (let i = 2000; i < 6000; i++) typical = Math.max(typical, Math.abs(x[i] - x[i - 1]));
+    expect(biggest).toBeLessThan(typical);
   });
 });
