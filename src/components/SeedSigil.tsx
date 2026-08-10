@@ -19,6 +19,40 @@ const RINGS = [44, 34, 24, 14];
 const WEIGHTS = [1.8, 2.6, 3.8, 5.4];
 const STEP = 15;
 
+/**
+ * The second dimension.
+ *
+ * Geometry alone puts some seeds near the middle of the design space, and
+ * average marks resemble each other — measured, the six closest pairs at row
+ * size were dominated by two such marks. Widening the geometry would fix that
+ * by breaking the family, so the separation comes from hue instead.
+ *
+ * Every tint sits in the warm band the lamp lives in, between about 12 and 54
+ * degrees, and they vary in lightness and chroma as much as in hue so the set
+ * still reads as one system under one light. The duskiest belongs to Night Bus
+ * and the ashiest to Overcast, which is not a coincidence.
+ *
+ * TODO: key these on the style pack. FRONTEND.md §3 says the pack tints the
+ * mark, and packs land in a later document; mood is the closest thing that
+ * exists today and it is what callers pass.
+ */
+export const SIGIL_TINTS: Record<string, string> = {
+  "slow-elevator": "#f0ab96",
+  "wet-pavement": "#e4a077",
+  "two-sugars": "#f5b671",
+  "night-bus": "#c9a878",
+  "late-library": "#f2ce7e",
+  "paper-cranes": "#f1e2b4",
+  "overcast": "#cdc7ae",
+  "chalk-dust": "#dcd694",
+};
+
+export const SIGIL_TINT_DEFAULT = "#f2ce7e";
+
+export function sigilTint(packId?: string): string {
+  return (packId && SIGIL_TINTS[packId]) || SIGIL_TINT_DEFAULT;
+}
+
 export interface SigilArc {
   r: number;
   from: number;
@@ -43,8 +77,41 @@ function quantise(value: number, span: number): number {
   return Math.round((value * span) / STEP) * STEP;
 }
 
-/** Pure in `seed`. This is the whole contract. */
-export function sigil(seed: number): SigilShape {
+/**
+ * Where an arc starts, avoiding the band that turns the mark into a face.
+ *
+ * A short arc sitting under the centre dot is a mouth and the dot above it
+ * becomes a nose; three of the first twenty seeds came out as smileys. The fix
+ * has to be a choice among the remaining positions, not a rotation applied to
+ * the offending ones — rotating them all by a quarter turn piles them at one
+ * angle, and measured, that cost more distinctness than the faces were worth
+ * (minimum pairwise distance at row size fell from 0.329 to 0.255).
+ *
+ * So: eighteen of the twenty-four positions instead of all of them, sampled
+ * evenly. Still on the fifteen-degree grid, because that grid is what makes a
+ * shrunk sigil as distinguishable as a large one.
+ */
+function startAngle(r: number, sweep: number, u: number): number {
+  const positions = 360 / STEP;
+  // Only the inner rings make mouths, and only when the arc is short enough to
+  // read as a discrete curve rather than as a ring with a notch in it.
+  if (r > 24 || sweep >= 210) return quantise(u, 360);
+  const allowed: number[] = [];
+  for (let i = 0; i < positions; i++) {
+    const from = i * STEP;
+    const mid = (((from + sweep / 2) % 360) + 360) % 360;
+    if (Math.abs(mid - 90) > 45) allowed.push(from);
+  }
+  return allowed[Math.min(allowed.length - 1, Math.floor(u * allowed.length))];
+}
+
+/**
+ * Pure in `seed`. This is the whole contract.
+ *
+ * `faceGuard` exists so the measurement script can price what the guard costs.
+ * Nothing in the app turns it off.
+ */
+export function sigil(seed: number, faceGuard = true): SigilShape {
   // Two throwaway draws: mulberry32 needs a moment to avalanche, and without
   // them neighbouring seeds make near-identical marks.
   const rng = mulberry32((seed >>> 0) ^ 0x9e3779b9);
@@ -55,10 +122,11 @@ export function sigil(seed: number): SigilShape {
   // dropping one cannot shift what the others look like.
   const drawn = RINGS.map((r) => {
     const keep = rng() > 0.22;
-    const from = quantise(rng(), 360);
     // Six steps is the floor. Below that an arc stops reading as a ring and
     // the whole mark can collapse to a few stray marks and a dot.
     const sweep = Math.max(STEP * 6, quantise(rng(), 300));
+    const u = rng();
+    const from = faceGuard ? startAngle(r, sweep, u) : quantise(u, 360);
     const weight = WEIGHTS[Math.floor(rng() * WEIGHTS.length)];
     const node = rng() > 0.35 ? at(r, from + sweep) : null;
     return { keep, arc: { r, from, sweep, weight, node } as SigilArc };
@@ -89,11 +157,14 @@ export function arcPath({ r, from, sweep }: SigilArc): string {
 export function SeedSigil({
   seed,
   size = 40,
+  tint,
   label,
   className,
 }: {
   seed: number;
   size?: number;
+  /** A colour from `SIGIL_TINTS`. Falls back to the lamp. */
+  tint?: string;
   /** Give it one where the mark is the track's identity; omit where it decorates. */
   label?: string;
   className?: string;
@@ -105,6 +176,7 @@ export function SeedSigil({
       width={size}
       height={size}
       className={className}
+      style={{ color: tint ?? SIGIL_TINT_DEFAULT }}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

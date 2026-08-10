@@ -11,7 +11,8 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 
-import { arcPath, sigil } from "@/components/SeedSigil";
+import { arcPath, sigil, sigilTint } from "@/components/SeedSigil";
+import { MOOD_IDS } from "@/engine/moods";
 import { hashString, seedToHex } from "@/engine/rng";
 
 const NAMES = [
@@ -23,7 +24,7 @@ const NAMES = [
 const CELL = 120;
 const COLS = 5;
 
-function cell(seed: number, x: number, y: number, caption: string): string {
+function cell(seed: number, x: number, y: number, caption: string, tint: string): string {
   const s = sigil(seed);
   const parts: string[] = [];
   if (s.spoke) {
@@ -35,7 +36,7 @@ function cell(seed: number, x: number, y: number, caption: string): string {
   });
   parts.push(`<circle cx="50" cy="50" r="${s.centre.toFixed(2)}" fill="currentColor" stroke="none"/>`);
 
-  return `<g transform="translate(${x} ${y})">
+  return `<g transform="translate(${x} ${y})" color="${tint}">
     <svg x="12" y="8" width="80" height="80" viewBox="0 0 100 100" fill="none" stroke="currentColor">${parts.join("")}</svg>
     <text x="52" y="104" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9" fill="#9f96b4" stroke="none">${caption}</text>
   </g>`;
@@ -46,12 +47,13 @@ async function main(): Promise<void> {
   const rows = Math.ceil(NAMES.length / COLS);
   const cells = NAMES.map((name, i) => {
     const seed = /^[0-9a-f]+$/i.test(name) && name.length <= 8 ? parseInt(name, 16) >>> 0 : hashString(name);
-    return cell(seed, (i % COLS) * CELL, Math.floor(i / COLS) * CELL, seedToHex(seed));
+    // TODO: the pack tints it. Cycling moods stands in until packs exist.
+    return cell(seed, (i % COLS) * CELL, Math.floor(i / COLS) * CELL, seedToHex(seed), sigilTint(MOOD_IDS[i % MOOD_IDS.length]));
   });
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${COLS * CELL}" height="${rows * CELL}" viewBox="0 0 ${COLS * CELL} ${rows * CELL}">
   <rect width="100%" height="100%" fill="#0d0a12"/>
-  <g color="#f2ce7e">${cells.join("")}</g>
+  <g>${cells.join("")}</g>
 </svg>`;
 
   await writeFile("out/shots/sigils.svg", svg);

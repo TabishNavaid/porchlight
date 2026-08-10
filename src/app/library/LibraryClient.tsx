@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { GlossaryTip } from "@/components/GlossaryTip";
-import { SeedSigil } from "@/components/SeedSigil";
+import { SeedSigil, sigilTint } from "@/components/SeedSigil";
 import { formatClock } from "@/components/TimeReadout";
 import { getMood } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
@@ -89,6 +89,7 @@ export function LibraryClient() {
                   <SeedSigil
                     seed={track.spec.seed}
                     size={44}
+                    tint={sigilTint(track.spec.moodId)}
                     label={`Seed ${seedToHex(track.spec.seed)}`}
                     className="mt-0.5 shrink-0 text-lamp"
                   />
