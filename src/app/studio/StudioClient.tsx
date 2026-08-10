@@ -6,8 +6,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Announcer } from "@/components/Announcer";
 import { Fader } from "@/components/Fader";
 import { GlossaryTip } from "@/components/GlossaryTip";
-import { SeedSigil, sigilTint } from "@/components/SeedSigil";
 import { LoopStrip } from "@/components/LoopStrip";
+import { Disc } from "@/components/studio/Disc";
+import { Scales } from "@/components/studio/Scales";
 import { TimeReadout } from "@/components/TimeReadout";
 import { progressionLabels } from "@/engine/compose";
 import { MOODS, MOOD_IDS } from "@/engine/moods";
@@ -28,7 +29,7 @@ const ARC_LABELS: Record<ArcIntensity, string> = {
 export function StudioClient() {
   const spec = useStudio((state) => state.spec);
   const store = useStudio();
-  const { running, loading, bar, events, audioError, toggle, seek, subscribeToFrames } = useStudioEngine();
+  const { running, loading, bar, events, audioError, bands, toggle, seek, subscribeToFrames } = useStudioEngine();
   const [copied, setCopied] = useState(false);
 
   const arrangement = useMemo(() => getArrangement(spec), [spec]);
@@ -62,110 +63,97 @@ export function StudioClient() {
   ].filter(Boolean).join(", ");
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl tracking-tight text-bone">Studio</h1>
-          <p className="mt-1 max-w-prose text-sm text-bone-dim">
-            Everything here is generated live from the seed. What you hear is what the file
-            will contain, note for note.
-          </p>
-        </div>
-        <Link
-          href={`/render?${store.shareQuery()}`}
-          className="flex min-h-[36px] items-center rounded-lg border border-sage-dim bg-sage/10 px-4 text-sm text-sage transition-colors hover:bg-sage/20"
-        >
-          Send to render queue
-        </Link>
-      </div>
-
+    <main className="flex-1 pb-24">
       {audioError ? (
-        <p role="alert" className="mb-4 rounded-lg border border-rust/50 bg-rust/10 px-4 py-3 text-sm text-bone">
+        <p role="alert" className="mx-auto mb-4 w-full max-w-6xl px-5 pt-6 text-sm text-rust">
           {audioError}
         </p>
       ) : null}
 
       <Announcer message={announcement} />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-5">
-          <LoopStrip
-            events={events}
-            labels={labels}
-            subscribeToFrames={subscribeToFrames}
-            onSeekSlot={(slot) => seek(events.section.startBar + slot)}
-          />
+      {/*
+        Three tiers, and the whole point of the page is that they do not look
+        alike. One: the loop strip, alone, lit, unbordered. Two: what is playing
+        and which track it is, grouped by a tonal shift and nothing else.
+        Three: the controls, as rows on the page surface with no container at
+        all. Five cards at one elevation is what made this read as a settings
+        panel, and the mood list — the tallest, densest thing here — outranked
+        the strip that is supposed to be the signature.
+      */}
 
-          <section
-            aria-label="Transport"
-            className="flex flex-wrap items-center gap-4 rounded-xl border border-edge bg-panel p-4"
-          >
-            <button
-              type="button"
-              onClick={toggle}
-              disabled={loading}
-              className={[
-                "flex min-h-[40px] min-w-[112px] items-center justify-center rounded-lg px-5 font-medium transition-colors",
-                running
-                  ? "bg-sage text-chassis hover:bg-sage/90"
-                  : "border border-edge-bright bg-panel-raised text-bone hover:border-lamp",
-                loading ? "opacity-70" : "",
-              ].join(" ")}
-            >
-              {loading ? "Loading…" : running ? "Stop" : "Play"}
-            </button>
+      <section className="relative mx-auto w-full max-w-6xl px-5 pb-14 pt-10">
+        {/* The lamp reaches the strip and nothing else. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -top-10 h-[420px]"
+          style={{
+            background:
+              "radial-gradient(70% 100% at 50% 0%, rgba(242,206,126,0.075), transparent 70%)",
+          }}
+        />
+        <LoopStrip
+          events={events}
+          labels={labels}
+          subscribeToFrames={subscribeToFrames}
+          onSeekSlot={(slot) => seek(events.section.startBar + slot)}
+        />
+      </section>
 
-            <TimeReadout subscribeToFrames={subscribeToFrames} totalSeconds={arrangement.totalSeconds} />
+      <section aria-label="Transport" className="border-y border-edge/60 bg-room/45">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-8 gap-y-6 px-5 py-8">
+          <Disc seed={spec.seed} packId={spec.moodId} running={running} bands={bands} />
 
-            <p className="font-mono text-xs text-bone-faint">
-              {arrangement.sections.length} section{arrangement.sections.length === 1 ? "" : "s"} ·{" "}
-              {arrangement.totalBars} bars
-            </p>
+          <div className="flex min-w-[240px] flex-1 flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={toggle}
+                disabled={loading}
+                className={[
+                  "flex min-h-[44px] min-w-[116px] items-center justify-center rounded-full px-6 font-medium transition-colors",
+                  running
+                    ? "bg-sage text-void hover:bg-sage/90"
+                    : "border border-edge-bright text-bone hover:border-lamp",
+                  loading ? "opacity-70" : "",
+                ].join(" ")}
+              >
+                {loading ? "Loading…" : running ? "Stop" : "Play"}
+              </button>
 
-            <span
-              className={[
-                "ml-auto flex items-center gap-2 font-mono text-xs uppercase tracking-wider",
-                running ? "text-sage" : "text-bone-faint",
-              ].join(" ")}
-            >
-              <span aria-hidden="true">{running ? "▶" : "■"}</span>
-              {running ? "Playing" : "Stopped"}
-            </span>
-          </section>
+              <TimeReadout subscribeToFrames={subscribeToFrames} totalSeconds={arrangement.totalSeconds} />
 
-          <section aria-labelledby="seed-heading" className="rounded-xl border border-edge bg-panel p-4">
-            <h2 id="seed-heading" className="mb-3 flex items-center gap-2 font-display text-lg">
-              Seed
-              <GlossaryTip id="seed" />
-            </h2>
-            <div className="flex flex-wrap items-end gap-3">
-              {/*
-                The mark comes from the same number the music does, so it is the
-                track's identity rather than decoration. Hidden from the reader:
-                the seed itself is right beside it and says the same thing.
-              */}
-              <SeedSigil seed={spec.seed} size={56} tint={sigilTint(spec.moodId, spec.seed)} className="shrink-0" />
-              <div className="flex-1 min-w-[200px]">
-                <label htmlFor="seed-input" className="mb-1 block text-sm text-bone-dim">
-                  Seed or phrase
-                </label>
-                {/* Keyed on the seed so rolling a new one refills the box,
-                    without an effect mirroring state that already exists. */}
-                <input
-                  id="seed-input"
-                  key={spec.seed}
-                  defaultValue={seedToHex(spec.seed)}
-                  onBlur={(event) => store.setSeed(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") store.setSeed(event.currentTarget.value);
-                  }}
-                  className="h-10 w-full rounded-lg border border-edge bg-panel-raised px-3 font-mono text-sm text-bone"
-                />
-              </div>
+              <span
+                className={[
+                  "flex items-center gap-2 font-mono text-xs uppercase tracking-wider",
+                  running ? "text-sage" : "text-bone-faint",
+                ].join(" ")}
+              >
+                <span aria-hidden="true">{running ? "▶" : "■"}</span>
+                {running ? "Playing" : "Stopped"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <label htmlFor="seed-input" className="font-mono text-xs uppercase tracking-[0.16em] text-dim">
+                Seed
+              </label>
+              {/* Keyed on the seed so rolling a new one refills the box,
+                  without an effect mirroring state that already exists. */}
+              <input
+                id="seed-input"
+                key={spec.seed}
+                defaultValue={seedToHex(spec.seed)}
+                onBlur={(event) => store.setSeed(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") store.setSeed(event.currentTarget.value);
+                }}
+                className="h-10 w-[15ch] rounded-sm border-b border-edge-bright bg-transparent px-1 font-mono text-base text-bone focus:border-lamp"
+              />
               <button
                 type="button"
                 onClick={store.rollSeed}
-                className="h-10 rounded-lg border border-edge-bright bg-panel-raised px-4 text-sm text-bone hover:border-lamp"
+                className="min-h-[44px] text-sm text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
               >
                 New seed
               </button>
@@ -176,144 +164,114 @@ export function StudioClient() {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2500);
                 }}
-                className="h-10 rounded-lg border border-edge bg-panel-raised px-4 text-sm text-bone-dim hover:border-edge-bright hover:text-bone"
+                className="min-h-[44px] text-sm text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
               >
                 {copied ? "Link copied" : "Copy link"}
               </button>
+              <GlossaryTip id="seed" />
+              <p className="font-mono text-xs text-bone-faint">
+                {arrangement.sections.length} section{arrangement.sections.length === 1 ? "" : "s"} ·{" "}
+                {arrangement.totalBars} bars
+              </p>
             </div>
-            <p className="mt-2 text-xs text-bone-faint">
-              Anyone who opens this link hears exactly this track. Type words instead of a
-              number if you prefer — they get turned into one.
-            </p>
-          </section>
+          </div>
+
+          <Scales
+            bands={bands}
+            running={running}
+            className={[
+              "hidden h-24 w-24 text-lamp/70 transition-opacity duration-500 xl:block",
+              running ? "opacity-100" : "opacity-0",
+            ].join(" ")}
+          />
+
+          <Link
+            href={`/render?${store.shareQuery()}`}
+            className="flex min-h-[44px] items-center rounded-full border border-sage-dim px-5 text-sm text-sage transition-colors hover:bg-sage/10"
+          >
+            Send to render queue
+          </Link>
         </div>
+      </section>
 
-        <div className="flex flex-col gap-5">
-          <Panel title="Mood" tip="mood">
-            <fieldset>
-              <legend className="sr-only">Mood bank</legend>
-              <div className="grid gap-1">
-                {MOOD_IDS.map((id) => {
-                  const mood = MOODS[id];
-                  const selected = spec.moodId === id;
-                  return (
-                    <label
-                      key={id}
-                      className={[
-                        "flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 transition-colors",
-                        selected
-                          ? "border-lamp/50 bg-panel-raised"
-                          : "border-transparent hover:bg-panel-raised/60",
-                      ].join(" ")}
-                    >
-                      <input
-                        type="radio"
-                        name="mood"
-                        value={id}
-                        checked={selected}
-                        onChange={() => store.setMood(id)}
-                        className="mt-1 accent-lamp"
-                      />
-                      <span>
-                        <span className="block text-sm text-bone">{mood.label}</span>
-                        <span className="block text-xs text-bone-faint">{mood.blurb}</span>
+      <div className="mx-auto grid w-full max-w-6xl gap-x-14 gap-y-12 px-5 pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <Group title="Mood" tip="mood">
+          <fieldset>
+            <legend className="sr-only">Mood bank</legend>
+            <div className="-mx-2 flex flex-col">
+              {MOOD_IDS.map((id) => {
+                const mood = MOODS[id];
+                const selected = spec.moodId === id;
+                return (
+                  <label
+                    key={id}
+                    className={[
+                      "flex cursor-pointer items-baseline gap-3 rounded-sm px-2 py-2 transition-colors",
+                      selected ? "bg-room" : "hover:bg-room/60",
+                    ].join(" ")}
+                  >
+                    <input
+                      type="radio"
+                      name="mood"
+                      value={id}
+                      checked={selected}
+                      onChange={() => store.setMood(id)}
+                      className="mt-1 accent-lamp"
+                    />
+                    <span>
+                      <span className={selected ? "block text-sm text-bone" : "block text-sm text-bone-dim"}>
+                        {mood.label}
                       </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          </Panel>
+                      <span className="block text-xs leading-relaxed text-bone-faint">{mood.blurb}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </Group>
 
-          <Panel title="Shape">
+        <div className="grid gap-x-14 gap-y-12 sm:grid-cols-2">
+          <Group title="Shape">
             <div className="grid gap-4">
-              <div>
-                <label htmlFor="key-select" className="mb-1 flex items-center gap-2 text-sm text-bone-dim">
-                  Key
+              <div className="grid grid-cols-[1fr_auto] items-center gap-x-3">
+                <label htmlFor="key-select" className="text-sm text-bone-dim">Key</label>
+                <span className="flex items-center gap-2">
+                  <select
+                    id="key-select"
+                    value={spec.key}
+                    onChange={(event) => store.setKey(event.target.value as (typeof KEYS)[number])}
+                    className="h-9 rounded-sm border-b border-edge-bright bg-transparent pr-6 font-mono text-sm text-bone focus:border-lamp"
+                  >
+                    {KEYS.map((key) => (
+                      <option key={key} value={key} className="bg-room">{key}</option>
+                    ))}
+                  </select>
                   <GlossaryTip id="key-signature" />
-                </label>
-                <select
-                  id="key-select"
-                  value={spec.key}
-                  onChange={(event) => store.setKey(event.target.value as (typeof KEYS)[number])}
-                  className="h-10 w-full rounded-lg border border-edge bg-panel-raised px-3 text-sm text-bone"
-                >
-                  {KEYS.map((key) => (
-                    <option key={key} value={key}>
-                      {key}
-                    </option>
-                  ))}
-                </select>
+                </span>
               </div>
 
-              <Fader
-                label="Tempo"
-                tip="tempo"
-                min={56}
-                max={92}
-                value={spec.bpm}
-                unit="bpm"
-                onChange={store.setBpm}
-              />
+              <Fader label="Tempo" tip="tempo" min={56} max={92} value={spec.bpm} unit="bpm" onChange={store.setBpm} />
               <Fader label="Swing" tip="swing" value={spec.swing} onChange={store.setSwing} />
 
-              <fieldset>
-                <legend className="mb-1 flex items-center gap-2 text-sm text-bone-dim">
-                  Arc intensity
-                  <GlossaryTip id="arc" />
-                </legend>
-                <div className="flex flex-wrap gap-1">
-                  {ARC_INTENSITIES.map((arc) => (
-                    <label
-                      key={arc}
-                      className={[
-                        "flex min-h-[32px] cursor-pointer items-center rounded-lg border px-3 text-xs transition-colors",
-                        spec.arc === arc
-                          ? "border-lamp/50 bg-panel-raised text-bone"
-                          : "border-edge text-bone-dim hover:border-edge-bright",
-                      ].join(" ")}
-                    >
-                      <input
-                        type="radio"
-                        name="arc"
-                        value={arc}
-                        checked={spec.arc === arc}
-                        onChange={() => store.setArc(arc)}
-                        className="sr-only"
-                      />
-                      {ARC_LABELS[arc]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <Chooser
+                legend="Arc intensity"
+                tip="arc"
+                name="arc"
+                options={ARC_INTENSITIES.map((arc) => ({ value: arc, label: ARC_LABELS[arc] }))}
+                value={spec.arc}
+                onChange={(value) => store.setArc(value as ArcIntensity)}
+              />
 
-              <fieldset>
-                <legend className="mb-1 flex items-center gap-2 text-sm text-bone-dim">
-                  Length
-                  <GlossaryTip id="length" />
-                </legend>
-                <div className="flex flex-wrap gap-1">
-                  {LENGTH_PRESETS.map((minutes) => (
-                    <label
-                      key={minutes}
-                      className={[
-                        "flex min-h-[32px] cursor-pointer items-center rounded-lg border px-3 font-mono text-xs transition-colors",
-                        spec.minutes === minutes
-                          ? "border-lamp/50 bg-panel-raised text-bone"
-                          : "border-edge text-bone-dim hover:border-edge-bright",
-                      ].join(" ")}
-                    >
-                      <input
-                        type="radio"
-                        name="length"
-                        value={minutes}
-                        checked={spec.minutes === minutes}
-                        onChange={() => store.setMinutes(minutes)}
-                        className="sr-only"
-                      />
-                      {minutes}m
-                    </label>
-                  ))}
+              <Chooser
+                legend="Length"
+                tip="length"
+                name="length"
+                mono
+                options={LENGTH_PRESETS.map((m) => ({ value: String(m), label: `${m}m` }))}
+                value={String(spec.minutes)}
+                onChange={(value) => store.setMinutes(Number(value))}
+                extra={
                   <label className="flex items-center gap-2">
                     <span className="sr-only">Custom length in minutes</span>
                     <input
@@ -322,52 +280,54 @@ export function StudioClient() {
                       max={180}
                       value={spec.minutes}
                       onChange={(event) => store.setMinutes(Number(event.target.value))}
-                      className="h-8 w-20 rounded-lg border border-edge bg-panel-raised px-2 font-mono text-xs text-bone"
+                      className="h-8 w-20 rounded-sm border-b border-edge-bright bg-transparent px-1 font-mono text-xs text-bone focus:border-lamp"
                     />
                   </label>
-                </div>
-              </fieldset>
-            </div>
-          </Panel>
-
-          <Panel title="Balance">
-            <div className="grid gap-3">
-              <Fader label="Keys" tip="keys" value={spec.mix.keys} onChange={(v) => store.setMix("keys", v)} />
-              <Fader label="Bass" tip="bass" value={spec.mix.bass} onChange={(v) => store.setMix("bass", v)} />
-              <Fader label="Melody" tip="melody" value={spec.mix.melody} onChange={(v) => store.setMix("melody", v)} />
-              <Fader label="Drums" tip="drums" value={spec.mix.drums} onChange={(v) => store.setMix("drums", v)} />
-              <Fader label="Duck" tip="duck" value={spec.mix.duck} onChange={(v) => store.setMix("duck", v)} />
-            </div>
-          </Panel>
-
-          <Panel title="Air">
-            <div className="grid gap-3">
-              <Fader
-                label="Tape dust"
-                tip="tapeDust"
-                value={spec.mix.tapeDust}
-                onChange={(v) => store.setMix("tapeDust", v)}
+                }
               />
-              <Fader label="Crackle" tip="crackle" value={spec.mix.crackle} onChange={(v) => store.setMix("crackle", v)} />
-              <Fader
-                label="Rain"
-                tip="rain"
-                value={spec.mix.rain}
-                format={(v) => (v === 0 ? "off" : String(v))}
-                onChange={(v) => store.setMix("rain", v)}
-              />
-              <Fader label="Warmth" tip="warmth" value={spec.mix.warmth} onChange={(v) => store.setMix("warmth", v)} />
-              <Fader label="Space" tip="space" value={spec.mix.space} onChange={(v) => store.setMix("space", v)} />
-              <Fader label="Wobble" tip="wobble" value={spec.mix.wobble} onChange={(v) => store.setMix("wobble", v)} />
             </div>
-          </Panel>
+          </Group>
+
+          <div className="grid gap-12">
+            <Group title="Balance">
+              <div className="grid gap-3">
+                <Fader label="Keys" tip="keys" value={spec.mix.keys} onChange={(v) => store.setMix("keys", v)} />
+                <Fader label="Bass" tip="bass" value={spec.mix.bass} onChange={(v) => store.setMix("bass", v)} />
+                <Fader label="Melody" tip="melody" value={spec.mix.melody} onChange={(v) => store.setMix("melody", v)} />
+                <Fader label="Drums" tip="drums" value={spec.mix.drums} onChange={(v) => store.setMix("drums", v)} />
+                <Fader label="Duck" tip="duck" value={spec.mix.duck} onChange={(v) => store.setMix("duck", v)} />
+              </div>
+            </Group>
+
+            <Group title="Air">
+              <div className="grid gap-3">
+                <Fader label="Tape dust" tip="tapeDust" value={spec.mix.tapeDust} onChange={(v) => store.setMix("tapeDust", v)} />
+                <Fader label="Crackle" tip="crackle" value={spec.mix.crackle} onChange={(v) => store.setMix("crackle", v)} />
+                <Fader
+                  label="Rain"
+                  tip="rain"
+                  value={spec.mix.rain}
+                  format={(v) => (v === 0 ? "off" : String(v))}
+                  onChange={(v) => store.setMix("rain", v)}
+                />
+                <Fader label="Warmth" tip="warmth" value={spec.mix.warmth} onChange={(v) => store.setMix("warmth", v)} />
+                <Fader label="Space" tip="space" value={spec.mix.space} onChange={(v) => store.setMix("space", v)} />
+                <Fader label="Wobble" tip="wobble" value={spec.mix.wobble} onChange={(v) => store.setMix("wobble", v)} />
+              </div>
+            </Group>
+          </div>
         </div>
       </div>
     </main>
   );
 }
 
-function Panel({
+/**
+ * Tier three: a label and its rows, sitting on the page. No border, no fill, no
+ * padding of its own — the grid gap is the only thing separating one group from
+ * the next.
+ */
+function Group({
   title,
   tip,
   children,
@@ -377,8 +337,8 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-edge bg-panel p-4">
-      <h2 className="mb-3 flex items-center gap-2 font-display text-lg text-bone">
+    <section>
+      <h2 className="mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-dim">
         {title}
         {tip ? <GlossaryTip id={tip} /> : null}
       </h2>
@@ -386,3 +346,59 @@ function Panel({
     </section>
   );
 }
+
+/** A row of mutually exclusive choices, as real radios with the chrome removed. */
+function Chooser({
+  legend,
+  tip,
+  name,
+  options,
+  value,
+  onChange,
+  mono,
+  extra,
+}: {
+  legend: string;
+  tip?: string;
+  name: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  mono?: boolean;
+  extra?: React.ReactNode;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-2 flex items-center gap-2 text-sm text-bone-dim">
+        {legend}
+        {tip ? <GlossaryTip id={tip} /> : null}
+      </legend>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className={[
+              "flex min-h-[32px] cursor-pointer items-center border-b text-xs transition-colors",
+              mono ? "font-mono" : "",
+              value === option.value
+                ? "border-lamp text-bone"
+                : "border-transparent text-bone-faint hover:text-bone",
+            ].join(" ")}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              className="sr-only"
+            />
+            {option.label}
+          </label>
+        ))}
+        {extra}
+      </div>
+    </fieldset>
+  );
+}
+

@@ -46,9 +46,15 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
   }, [subscribeToFrames, slots, sectionStart, reducedMotion]);
 
   return (
-    <section aria-labelledby="loop-heading" className="rounded-xl border border-edge bg-panel p-4">
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 id="loop-heading" className="font-display text-lg text-bone">
+    /*
+      Tier one, and the only thing on the page at this elevation. No border: at
+      this size the strip does not need a line drawn round it to be read as one
+      object, and a border here is what put it at the same rank as the seed
+      input it used to sit above.
+    */
+    <section aria-labelledby="loop-heading" className="relative">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="loop-heading" className="font-mono text-xs uppercase tracking-[0.2em] text-dim">
           Loop
         </h2>
         <p className="font-mono text-xs text-bone-faint">
@@ -67,7 +73,7 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
       </div>
 
       <div className="relative isolate" style={{ containerType: "inline-size" }}>
-        <ul className="grid gap-1" style={{ gridTemplateColumns: `repeat(${slots}, minmax(0, 1fr))` }}>
+        <ul className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${slots}, minmax(0, 1fr))` }}>
           {labels.map((label, index) => {
             const active = ((events.bar - sectionStart) % slots + slots) % slots === index;
             return (
@@ -77,16 +83,16 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
                   onClick={() => onSeekSlot?.(index)}
                   aria-current={active ? "true" : undefined}
                   className={[
-                    "flex h-20 w-full flex-col items-start justify-end rounded-lg border px-3 py-2 text-left transition-colors",
+                    "flex h-32 w-full flex-col items-start justify-end rounded-sm px-4 py-3 text-left transition-colors sm:h-40",
                     active
-                      ? "border-lamp/60 bg-panel-raised text-bone"
-                      : "border-edge bg-panel-raised/40 text-bone-dim hover:border-edge-bright",
+                      ? "bg-room text-bone shadow-[inset_0_1px_0_rgba(242,206,126,0.18)]"
+                      : "bg-room/45 text-bone-dim hover:bg-room/80",
                   ].join(" ")}
                 >
                   <span className="font-mono text-[10px] uppercase tracking-wider text-bone-faint">
                     {index + 1}
                   </span>
-                  <span className="font-display text-xl leading-tight">{label}</span>
+                  <span className="font-display text-3xl leading-none tracking-tight sm:text-4xl">{label}</span>
                 </button>
               </li>
             );
@@ -132,14 +138,25 @@ function describe(events: BarEvents): string {
   return parts.length === 0 ? "No drums in this bar." : `${parts.join("; ")}.`;
 }
 
+/**
+ * Horizontal spread per sixteenth.
+ *
+ * The viewBox's aspect decides how the grid lands in its box, because
+ * preserveAspectRatio fits without distorting — at twelve per step the drawing
+ * is four times wider than tall and gets letterboxed into the middle third of
+ * a strip that is fifteen times wider than tall. Forty-two puts the natural
+ * aspect near the box's own, so it fills it, and nothing is stretched.
+ */
+const STEP_WIDTH = 42;
+
 function DrumGrid({ events }: { events: BarEvents }) {
-  const width = STEPS * 12;
+  const width = STEPS * STEP_WIDTH;
 
   return (
-    <figure className="mt-4">
+    <figure className="mt-5">
       <svg
         viewBox={`0 0 ${width} 44`}
-        className="h-24 w-full"
+        className="h-28 w-full sm:h-32"
         role="img"
         aria-label={`Drum pattern for bar ${events.bar + 1}. ${describe(events)}`}
       >
@@ -147,13 +164,13 @@ function DrumGrid({ events }: { events: BarEvents }) {
         {Array.from({ length: 4 }, (_, beat) => (
           <line
             key={beat}
-            x1={beat * 48}
-            x2={beat * 48}
+            x1={beat * 4 * STEP_WIDTH}
+            x2={beat * 4 * STEP_WIDTH}
             y1={0}
             y2={44}
             stroke="currentColor"
             className="text-edge"
-            strokeWidth={beat === 0 ? 1.5 : 0.75}
+            strokeWidth={beat === 0 ? 2 : 1}
           />
         ))}
         {LANES.map((lane) => (
@@ -165,14 +182,14 @@ function DrumGrid({ events }: { events: BarEvents }) {
             y2={lane.y}
             stroke="currentColor"
             className="text-edge/60"
-            strokeWidth={0.5}
+            strokeWidth={1}
           />
         ))}
 
         {events.drums.map((hit, index) => {
           const lane = LANES.find((candidate) => candidate.kinds.includes(hit.kind));
           if (!lane) return null;
-          const x = hit.step * 12 + 6;
+          const x = hit.step * STEP_WIDTH + STEP_WIDTH / 2;
           const opacity = 0.35 + hit.vel * 0.65;
           const key = `${hit.kind}-${hit.step}-${index}`;
 
@@ -181,16 +198,16 @@ function DrumGrid({ events }: { events: BarEvents }) {
           switch (hit.kind) {
             case "kick":
               return (
-                <circle key={key} cx={x} cy={lane.y} r={4.2} className="fill-rose" opacity={opacity} />
+                <circle key={key} cx={x} cy={lane.y} r={9} className="fill-rose" opacity={opacity} />
               );
             case "snare":
               return (
                 <rect
                   key={key}
-                  x={x - 3.6}
-                  y={lane.y - 3.6}
-                  width={7.2}
-                  height={7.2}
+                  x={x - 7.5}
+                  y={lane.y - 7.5}
+                  width={15}
+                  height={15}
                   className="fill-sage"
                   opacity={opacity}
                 />
@@ -199,12 +216,12 @@ function DrumGrid({ events }: { events: BarEvents }) {
               return (
                 <rect
                   key={key}
-                  x={x - 2.4}
-                  y={lane.y - 2.4}
-                  width={4.8}
-                  height={4.8}
+                  x={x - 5}
+                  y={lane.y - 5}
+                  width={10}
+                  height={10}
                   className="fill-none stroke-sage-dim"
-                  strokeWidth={1.2}
+                  strokeWidth={2.2}
                   opacity={Math.max(0.45, opacity)}
                 />
               );
@@ -214,10 +231,10 @@ function DrumGrid({ events }: { events: BarEvents }) {
                   key={key}
                   x1={x}
                   x2={x}
-                  y1={lane.y - 5}
-                  y2={lane.y + 5}
+                  y1={lane.y - 10}
+                  y2={lane.y + 10}
                   className="stroke-rose"
-                  strokeWidth={1.6}
+                  strokeWidth={3}
                   opacity={opacity}
                 />
               );
@@ -225,9 +242,9 @@ function DrumGrid({ events }: { events: BarEvents }) {
               return (
                 <path
                   key={key}
-                  d={`M ${x} ${lane.y - 5} L ${x + 5} ${lane.y} L ${x} ${lane.y + 5} L ${x - 5} ${lane.y} Z`}
+                  d={`M ${x} ${lane.y - 9} L ${x + 9} ${lane.y} L ${x} ${lane.y + 9} L ${x - 9} ${lane.y} Z`}
                   className="fill-none stroke-bone-dim"
-                  strokeWidth={1.2}
+                  strokeWidth={2.2}
                   opacity={opacity}
                 />
               );
@@ -235,7 +252,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
               return (
                 <path
                   key={key}
-                  d={`M ${x} ${lane.y - 3} L ${x + 3} ${lane.y} L ${x} ${lane.y + 3} L ${x - 3} ${lane.y} Z`}
+                  d={`M ${x} ${lane.y - 6} L ${x + 6} ${lane.y} L ${x} ${lane.y + 6} L ${x - 6} ${lane.y} Z`}
                   className="fill-bone-faint"
                   opacity={opacity}
                 />

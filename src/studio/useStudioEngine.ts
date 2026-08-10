@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { composeBar, type BarEvents } from "@/engine/compose";
+import { BAND_COUNT, readBands, type BandSource } from "@/lib/bands";
 import { getArrangement, sectionAtBar, timeAtBar } from "@/engine/sections";
 import { useStudio } from "@/studio/store";
 import type { LivePlayer } from "@/studio/player";
@@ -57,11 +58,30 @@ export function useStudioEngine() {
   /** Subscribers that want the raw playhead every frame. */
   const frameListeners = useRef(new Set<(position: PlayheadTarget) => void>());
 
+  /**
+   * Band energies off the destination, for the disc and the spectrum. Written
+   * once a frame into a ref: sixty renders a second would cost the audio thread
+   * exactly what the playhead ref exists to avoid.
+   */
+  const bands = useRef<Float32Array>(new Float32Array(BAND_COUNT));
+  const bandsSmoothed = useRef<Float32Array>(new Float32Array(BAND_COUNT));
+  const analyser = useRef<BandSource | null>(null);
+
   const ensurePlayer = useCallback(async (): Promise<LivePlayer> => {
     if (playerRef.current) return playerRef.current;
     const { LivePlayer: Player } = await import("@/studio/player");
     const player = new Player(useStudio.getState().spec, { onRunningChange: setRunning });
     playerRef.current = player;
+
+    // The analyser taps the destination rather than a media element: there is
+    // no media element here, and `createMediaElementSource` could only be
+    // called once against one anyway.
+    if (!analyser.current) {
+      const Tone = await import("tone");
+      const node = new Tone.Analyser("fft", 512);
+      Tone.getDestination().connect(node);
+      analyser.current = node;
+    }
     return player;
   }, []);
 
@@ -90,6 +110,8 @@ export function useStudioEngine() {
       const section = sectionAtBar(arrangement, current);
       const length = (60 / section.bpm) * 4;
       const fraction = Math.min(1, Math.max(0, (position - barStart) / length));
+
+      readBands(player?.isRunning ? analyser.current : null, bands.current, bandsSmoothed.current);
 
       const payload: PlayheadTarget = { bar: current, barFraction: fraction, seconds: position };
       for (const listener of frameListeners.current) listener(payload);
@@ -147,5 +169,5 @@ export function useStudioEngine() {
     };
   }, []);
 
-  return { running, loading, bar, events, audioError, toggle, seek, subscribeToFrames };
+  return { running, loading, bar, events, audioError, bands, toggle, seek, subscribeToFrames };
 }
