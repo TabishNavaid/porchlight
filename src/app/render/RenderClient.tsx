@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { GlossaryTip } from "@/components/GlossaryTip";
+import { SigilProgress } from "@/components/render/SigilProgress";
+import { TrackShape } from "@/components/render/TrackShape";
 import { getMood } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
 import {
@@ -179,69 +181,166 @@ export function RenderClient() {
   const mood = getMood(spec.moodId);
   const folderReady = directory !== null;
 
+  /**
+   * What the stage shows. While something is rendering it is that job; when the
+   * queue is idle it is whatever is next, or the track the link describes. The
+   * page never has nothing on it, which is what made it end at two fifths of
+   * the viewport with a void underneath.
+   */
+  const active = snapshot.jobs.find((job) => job.id === snapshot.activeId) ?? null;
+  const next = snapshot.jobs.find((job) => job.status === "queued" || job.status === "interrupted") ?? null;
+  const lastDone = [...snapshot.jobs].reverse().find((job) => job.status === "done") ?? null;
+  const onStage = active ?? next ?? lastDone;
+  const stageSpec = onStage?.spec ?? spec;
+  const stageProgress = active
+    ? snapshot.progress
+    : onStage?.status === "done"
+      ? 1
+      : onStage && onStage.totalFrames > 0
+        ? onStage.framesWritten / onStage.totalFrames
+        : 0;
+  const stageStatus = active
+    ? (snapshot.message ?? "Starting…")
+    : onStage
+      ? onStage.status === "done"
+        ? `${onStage.name} is written`
+        : `${onStage.name} is waiting`
+      : "Nothing queued yet";
+
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-8">
-      <h1 className="font-display text-3xl tracking-tight">Render queue</h1>
-      <p className="mt-1 max-w-prose text-sm text-bone-dim">
-        Set it going and leave it. Each track is written straight into your folder as a WAV
-        with a JSON file beside it, and nothing needs clicking after the first time.
-      </p>
+    <main className="flex-1 pb-24">
+      <h1 className="sr-only">Render queue</h1>
 
-      {/* ---- output folder ------------------------------------------------ */}
-      <section aria-labelledby="folder-heading" className="mt-6 rounded-xl border border-edge bg-panel p-4">
-        <h2 id="folder-heading" className="mb-2 flex items-center gap-2 font-display text-lg">
-          Output folder
-          <GlossaryTip id="output-folder" />
-        </h2>
+      {/*
+        Three tiers, same as the studio. One: the render itself, at full width,
+        with no container — someone waits three minutes here and this is what
+        they watch. Two: the folder and the add controls, grouped by tone.
+        Three: the queue as rows on the page.
+      */}
 
-        {supported ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={chooseFolder}
-              className="flex min-h-[36px] items-center rounded-lg border border-edge-bright bg-panel-raised px-4 text-sm hover:border-lamp"
-            >
-              {directory ? "Choose a different folder" : "Choose folder"}
-            </button>
-            {directory ? (
-              <>
-                <span className="font-mono text-sm text-sage">{directory.name}</span>
-                <button
-                  type="button"
-                  onClick={reconnectFolder}
-                  className={needsReconnect
-                    ? "text-xs text-lamp underline"
-                    : "text-xs text-bone-faint underline hover:text-bone"}
-                >
-                  {needsReconnect ? "Reconnect to allow writing" : "Reconnect"}
-                </button>
-                <button
-                  type="button"
-                  onClick={forgetFolder}
-                  className="text-xs text-bone-faint underline hover:text-bone"
-                >
-                  Forget
-                </button>
-              </>
-            ) : (
-              <span className="text-sm text-bone-dim">No folder chosen yet.</span>
-            )}
-          </div>
-        ) : (
-          <p className="rounded-lg border border-lamp/40 bg-lamp/10 p-3 text-sm text-bone">
-            Your browser cannot write directly to a folder — that part only works in Chrome
-            and Edge at the moment. Tracks will be built up in memory and downloaded when
-            they finish instead. That works, but a long render can run the tab out of
-            memory: keep to about 30 minutes a track here, or use Chrome for the long ones.
+      <section aria-labelledby="stage-heading" className="relative mx-auto w-full max-w-6xl px-5 pb-12 pt-10">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -top-10 h-[380px]"
+          style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(242,206,126,0.07), transparent 70%)" }}
+        />
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="stage-heading" className="font-mono text-xs uppercase tracking-[0.2em] text-dim">
+            {active ? "Writing" : onStage?.status === "done" ? "Written" : "Up next"}
+          </h2>
+          <p aria-live="polite" className="font-mono text-xs text-bone-faint">
+            {stageStatus}
+            {active ? ` — ${Math.round(snapshot.progress * 100)}%` : ""}
           </p>
-        )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-8">
+          <SigilProgress
+            seed={stageSpec.seed}
+            packId={stageSpec.moodId}
+            progress={stageProgress}
+            size={104}
+            label={`${onStage?.name ?? "This track"}, ${Math.round(stageProgress * 100)} per cent written`}
+          />
+
+          <div className="min-w-[260px] flex-1">
+            <TrackShape
+              spec={stageSpec}
+              progress={stageProgress}
+              active={Boolean(active)}
+              className="h-28 w-full sm:h-36"
+            />
+            <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.14em] text-bone-faint">
+              {getMood(stageSpec.moodId).label} · {stageSpec.key} · {stageSpec.bpm} bpm ·{" "}
+              {stageSpec.minutes} min · {seedToHex(stageSpec.seed)}
+            </p>
+          </div>
+
+          <dl className="grid min-w-[168px] gap-3">
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Loudness</dt>
+              <dd className="font-mono text-lg text-bone">
+                &#8722;14.0 <span className="text-sm text-bone-faint">LUFS</span>
+              </dd>
+              <dd className="font-mono text-[11px] text-bone-faint">
+                {onStage?.status === "done" ? "measured in the finished file" : "target"}
+              </dd>
+            </div>
+            <div>
+              {/* Audio written, not wall-clock time. Calling it elapsed would
+                  be wrong by a factor of nineteen. */}
+              <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Written</dt>
+              <dd className="font-mono text-lg text-bone">
+                {active ? `${Math.round(snapshot.progress * stageSpec.minutes * 10) / 10} of ${stageSpec.minutes} min` : "—"}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <p className="mt-6 max-w-[64ch] text-sm text-dim">
+          The outline is the whole track — its sections, and where the drums drop out — worked
+          out from the same arithmetic that makes the audio. It lights up as the file is
+          written. Set it going and leave it; nothing needs clicking after the first time.
+        </p>
       </section>
 
-      {/* ---- add ---------------------------------------------------------- */}
-      <section aria-labelledby="add-heading" className="mt-4 rounded-xl border border-edge bg-panel p-4">
-        <h2 id="add-heading" className="mb-3 font-display text-lg">Add to the queue</h2>
+      <div className="border-y border-edge/60 bg-room/45">
+        <div className="mx-auto grid w-full max-w-6xl gap-x-14 gap-y-10 px-5 py-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+          <section aria-labelledby="folder-heading">
+          <h2 id="folder-heading" className="mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-dim">
+            Output folder
+            <GlossaryTip id="output-folder" />
+          </h2>
 
-        <dl className="mb-4 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
+          {supported ? (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <button
+                type="button"
+                onClick={chooseFolder}
+                className="flex min-h-[40px] items-center rounded-full border border-edge-bright px-5 text-sm hover:border-lamp"
+              >
+                {directory ? "Choose a different folder" : "Choose folder"}
+              </button>
+              {directory ? (
+                <>
+                  <span className="font-mono text-sm text-sage">{directory.name}</span>
+                  <button
+                    type="button"
+                    onClick={reconnectFolder}
+                    className={needsReconnect
+                      ? "min-h-[24px] text-xs text-lamp underline"
+                      : "min-h-[24px] text-xs text-bone-faint underline hover:text-bone"}
+                  >
+                    {needsReconnect ? "Reconnect to allow writing" : "Reconnect"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={forgetFolder}
+                    className="min-h-[24px] text-xs text-bone-faint underline hover:text-bone"
+                  >
+                    Forget
+                  </button>
+                </>
+              ) : (
+                <span className="text-sm text-bone-dim">No folder chosen yet.</span>
+              )}
+            </div>
+          ) : (
+            <p className="max-w-[68ch] text-sm text-bone">
+              Your browser cannot write directly to a folder — that part only works in Chrome
+              and Edge at the moment. Tracks will be built up in memory and downloaded when
+              they finish instead. That works, but a long render can run the tab out of
+              memory: keep to about 30 minutes a track here, or use Chrome for the long ones.
+            </p>
+          )}
+          </section>
+
+          <section aria-labelledby="add-heading">
+        <h2 id="add-heading" className="mb-4 font-mono text-xs uppercase tracking-[0.2em] text-dim">
+          Add to the queue
+        </h2>
+
+        <dl className="mb-5 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
           <div>
             <dt className="text-bone-faint">Mood</dt>
             <dd className="text-bone">{mood.label}</dd>
@@ -270,7 +369,7 @@ export function RenderClient() {
               id="length"
               value={minutes}
               onChange={(event) => setChosenMinutes(Number(event.target.value))}
-              className="h-10 rounded-lg border border-edge bg-panel-raised px-3 text-sm"
+              className="h-10 rounded-sm border-b border-edge-bright bg-transparent pr-6 text-sm focus:border-lamp"
             >
               {LENGTH_PRESETS.map((preset) => (
                 <option key={preset} value={preset}>{preset} minutes</option>
@@ -292,7 +391,7 @@ export function RenderClient() {
               max={50}
               value={copies}
               onChange={(event) => setCopies(Math.max(1, Math.min(50, Number(event.target.value))))}
-              className="h-10 w-24 rounded-lg border border-edge bg-panel-raised px-3 font-mono text-sm"
+              className="h-10 w-20 rounded-sm border-b border-edge-bright bg-transparent px-1 font-mono text-sm focus:border-lamp"
             />
           </div>
 
@@ -300,7 +399,7 @@ export function RenderClient() {
             type="button"
             onClick={addToQueue}
             disabled={busy}
-            className="flex h-10 items-center rounded-lg bg-sage px-5 text-sm font-medium text-chassis hover:bg-sage/90 disabled:opacity-70"
+            className="flex h-11 items-center rounded-full bg-sage px-6 text-sm font-medium text-void hover:bg-sage/90 disabled:opacity-70"
           >
             Add {copies > 1 ? `${copies} tracks` : "track"}
           </button>
@@ -315,14 +414,16 @@ export function RenderClient() {
             settings rather than {copies} of the same one.
           </p>
         ) : null}
-      </section>
+          </section>
+        </div>
+      </div>
 
       {/* ---- the queue ---------------------------------------------------- */}
-      <section aria-labelledby="queue-heading" className="mt-4 rounded-xl border border-edge bg-panel p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="queue-heading" className="font-display text-lg">
+      <section aria-labelledby="queue-heading" className="mx-auto w-full max-w-6xl px-5 pt-12">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="queue-heading" className="font-mono text-xs uppercase tracking-[0.2em] text-dim">
             Queue
-            <span className="ml-2 font-mono text-sm text-bone-faint">
+            <span className="ml-3 normal-case tracking-normal text-bone-faint">
               {snapshot.jobs.filter((job) => job.status === "queued" || job.status === "interrupted").length} waiting
               {totalMinutes > 0 ? ` · ${totalMinutes} min of audio` : ""}
             </span>
@@ -333,14 +434,14 @@ export function RenderClient() {
                 <button
                   type="button"
                   onClick={stopQueue}
-                  className="flex min-h-[36px] items-center rounded-lg border border-edge px-4 text-sm hover:border-edge-bright"
+                  className="flex min-h-[40px] items-center rounded-full border border-edge-bright px-4 text-sm hover:border-lamp"
                 >
                   Stop after this one
                 </button>
                 <button
                   type="button"
                   onClick={cancelCurrent}
-                  className="flex min-h-[36px] items-center rounded-lg border border-rust/60 px-4 text-sm text-rust hover:bg-rust/10"
+                  className="flex min-h-[40px] items-center rounded-full border border-rust/60 px-4 text-sm text-rust hover:bg-rust/10"
                 >
                   Cancel current
                 </button>
@@ -350,7 +451,7 @@ export function RenderClient() {
                 type="button"
                 onClick={startQueue}
                 disabled={snapshot.jobs.every((job) => job.status !== "queued" && job.status !== "interrupted")}
-                className="flex min-h-[36px] items-center rounded-lg bg-sage px-5 text-sm font-medium text-chassis hover:bg-sage/90 disabled:cursor-not-allowed disabled:bg-edge disabled:text-bone-faint"
+                className="flex min-h-[40px] items-center rounded-full bg-sage px-6 text-sm font-medium text-void hover:bg-sage/90 disabled:cursor-not-allowed disabled:bg-edge disabled:text-bone-faint"
               >
                 Start rendering
               </button>
@@ -358,7 +459,7 @@ export function RenderClient() {
             <button
               type="button"
               onClick={clearFinished}
-              className="flex min-h-[36px] items-center rounded-lg border border-edge px-3 text-sm text-bone-dim hover:border-edge-bright hover:text-bone"
+              className="flex min-h-[40px] items-center text-sm text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
             >
               Clear finished
             </button>
@@ -366,7 +467,7 @@ export function RenderClient() {
         </div>
 
         {!folderReady && supported ? (
-          <p className="mb-3 rounded-lg border border-lamp/40 bg-lamp/10 px-3 py-2 text-sm">
+          <p className="mb-4 max-w-[62ch] text-sm text-lamp">
             Choose a folder first, or the files will be downloaded one at a time instead.
           </p>
         ) : null}
@@ -383,14 +484,19 @@ export function RenderClient() {
         {snapshot.jobs.length === 0 ? (
           <p className="text-sm text-bone-faint">Nothing queued yet.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="-mx-3 flex flex-col">
             {snapshot.jobs.map((job) => {
               const active = job.id === snapshot.activeId;
               const percent = active ? Math.round(snapshot.progress * 100) : job.status === "done" ? 100 : 0;
               return (
                 <li
                   key={job.id}
-                  className="rounded-lg border border-edge bg-panel-raised/50 p-3"
+                  className={[
+                    "px-3 py-4 transition-colors",
+                    // Tonal separation instead of a rule between rows, and the
+                    // one being written is lifted rather than outlined.
+                    active ? "bg-room" : "odd:bg-room/30",
+                  ].join(" ")}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="font-mono text-sm text-bone">{job.name}</span>
@@ -401,16 +507,12 @@ export function RenderClient() {
                   </div>
 
                   {active ? (
-                    <div
-                      role="progressbar"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={percent}
-                      aria-label={`Rendering ${job.name}`}
-                      className="mt-2 h-1.5 overflow-hidden rounded-full bg-edge"
-                    >
-                      <div className="h-full bg-sage transition-[width]" style={{ width: `${percent}%` }} />
-                    </div>
+                    <TrackShape
+                      spec={job.spec}
+                      progress={snapshot.progress}
+                      active
+                      className="mt-3 h-10 w-full"
+                    />
                   ) : null}
 
                   {job.error ? (

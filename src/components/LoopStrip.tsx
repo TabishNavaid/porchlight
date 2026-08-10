@@ -19,14 +19,20 @@ import type { BarEvents, DrumKind } from "@/engine/compose";
 import { STEPS } from "@/engine/compose";
 import { usePrefersReducedMotion, type PlayheadTarget } from "@/studio/useStudioEngine";
 
+/** Lowest and highest note the marks are laid out against. */
+const PITCH_LOW = 33;
+const PITCH_HIGH = 84;
+
 interface LoopStripProps {
   events: BarEvents;
   labels: string[];
+  /** Notes sounding in each slot: the chord voicing, then the bass under it. */
+  voicings: { keys: number[]; bass: number[] }[];
   subscribeToFrames: (listener: (position: PlayheadTarget) => void) => () => void;
   onSeekSlot?: (slot: number) => void;
 }
 
-export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: LoopStripProps) {
+export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekSlot }: LoopStripProps) {
   const playheadRef = useRef<HTMLDivElement>(null);
   const reducedMotion = usePrefersReducedMotion();
 
@@ -83,12 +89,16 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
                   onClick={() => onSeekSlot?.(index)}
                   aria-current={active ? "true" : undefined}
                   className={[
-                    "flex h-32 w-full flex-col items-start justify-end rounded-sm px-4 py-3 text-left transition-colors sm:h-40",
+                    // No edge of any kind. At this size the tonal step is
+                    // enough to separate one slot from the next, and a line
+                    // round it puts the strip back at the rank of a card.
+                    "flex h-32 w-full flex-col items-stretch justify-end rounded-sm px-4 py-3 text-left transition-colors sm:h-40",
                     active
-                      ? "bg-room text-bone shadow-[inset_0_1px_0_rgba(242,206,126,0.18)]"
-                      : "bg-room/45 text-bone-dim hover:bg-room/80",
+                      ? "bg-room text-bone"
+                      : "bg-room/40 text-bone-dim hover:bg-room/70",
                   ].join(" ")}
                 >
+                  <Voicing notes={voicings[index]} active={active} />
                   <span className="font-mono text-[10px] uppercase tracking-wider text-bone-faint">
                     {index + 1}
                   </span>
@@ -109,6 +119,41 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
 
       <DrumGrid events={events} />
     </section>
+  );
+}
+
+/**
+ * The notes the engine is actually playing for this chord, as marks placed by
+ * pitch.
+ *
+ * The chord name says which chord; this says where it sits and how it is
+ * spaced, which is the thing a chord symbol leaves out and the reason two
+ * moods with the same symbol do not sound alike. It also puts the empty top
+ * two-thirds of each slot to work — at this height it read as unfinished
+ * rather than as breathing room.
+ */
+function Voicing({ notes, active }: { notes?: { keys: number[]; bass: number[] }; active: boolean }) {
+  if (!notes) return <span className="flex-1" aria-hidden />;
+  const place = (midi: number) =>
+    `${(1 - (Math.max(PITCH_LOW, Math.min(PITCH_HIGH, midi)) - PITCH_LOW) / (PITCH_HIGH - PITCH_LOW)) * 100}%`;
+
+  return (
+    <span className="relative mb-2 flex-1" aria-hidden>
+      {notes.keys.map((midi, i) => (
+        <span
+          key={`k${midi}-${i}`}
+          className={active ? "absolute h-px bg-lamp/70" : "absolute h-px bg-bone-faint/45"}
+          style={{ top: place(midi), left: 0, right: "38%" }}
+        />
+      ))}
+      {notes.bass.map((midi, i) => (
+        <span
+          key={`b${midi}-${i}`}
+          className={active ? "absolute h-[2px] bg-rose/70" : "absolute h-[2px] bg-rose/25"}
+          style={{ top: place(midi), left: 0, right: "62%" }}
+        />
+      ))}
+    </span>
   );
 }
 

@@ -50,7 +50,11 @@ function draw(
    * take more height and the mark quietly gets smaller.
    */
   const room = Math.max(80, contentTop);
-  const radius = Math.min(width * 0.3, room * 0.42);
+  // Nodes sit outside the outer ring, so the ring cannot be as large as the
+  // space — sized to the ring alone the mark lost its top edge to the nav,
+  // which reads as an overflow bug rather than as a deliberate bleed.
+  const CLEARANCE = 1.28;
+  const radius = Math.min(width * 0.3, room * 0.46) / CLEARANCE;
   const scale = radius / 50;
   const cx = width * (width < 900 ? 0.5 : 0.7);
   const cy = room * 0.5;

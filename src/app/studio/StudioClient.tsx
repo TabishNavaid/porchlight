@@ -10,7 +10,7 @@ import { LoopStrip } from "@/components/LoopStrip";
 import { Disc } from "@/components/studio/Disc";
 import { Scales } from "@/components/studio/Scales";
 import { TimeReadout } from "@/components/TimeReadout";
-import { progressionLabels } from "@/engine/compose";
+import { composeBar, progressionLabels } from "@/engine/compose";
 import { MOODS, MOOD_IDS } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
 import { getArrangement } from "@/engine/sections";
@@ -34,6 +34,18 @@ export function StudioClient() {
 
   const arrangement = useMemo(() => getArrangement(spec), [spec]);
   const labels = useMemo(() => progressionLabels(spec, bar), [spec, bar]);
+
+  // One composeBar per slot, on bar changes only. It is arithmetic with no
+  // audio in it, and it is the same call the strip is already drawn from.
+  const voicings = useMemo(() => {
+    const slots = labels.length || 1;
+    const active = ((bar - events.section.startBar) % slots + slots) % slots;
+    return Array.from({ length: slots }, (_, i) => {
+      const slotBar = Math.max(0, bar - active + i);
+      const at = composeBar(spec, slotBar, arrangement);
+      return { keys: at.voicing, bass: at.bass.map((note) => note.midi) };
+    });
+  }, [spec, bar, labels.length, events.section.startBar, arrangement]);
 
   // Load a shared link once, on mount.
   useEffect(() => {
@@ -103,6 +115,7 @@ export function StudioClient() {
         <LoopStrip
           events={events}
           labels={labels}
+          voicings={voicings}
           subscribeToFrames={subscribeToFrames}
           onSeekSlot={(slot) => seek(events.section.startBar + slot)}
         />
