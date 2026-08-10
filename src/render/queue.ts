@@ -27,6 +27,13 @@ export interface QueueSnapshot {
   progress: number;
   activeId: string | null;
   message: string | null;
+  /**
+   * The written audio so far, as an envelope. Grows a segment at a time and
+   * resets when the next job starts. Empty when nothing is rendering.
+   */
+  peaks: Float32Array;
+  /** Integrated loudness of what has been written, LUFS, or null before it gates. */
+  runningLufs: number | null;
 }
 
 export interface QueueOptions {
@@ -48,6 +55,9 @@ export class RenderQueue {
   private running = false;
   private activeId: string | null = null;
   private progress = 0;
+  /** Envelope of the active job, one segment appended at a time. */
+  private peaks: Float32Array = new Float32Array(0);
+  private runningLufs = -Infinity;
   private message: string | null = null;
   private abort: AbortController | null = null;
   private stopRequested = false;
@@ -80,6 +90,8 @@ export class RenderQueue {
       progress: this.progress,
       activeId: this.activeId,
       message: this.message,
+      peaks: this.peaks,
+      runningLufs: Number.isFinite(this.runningLufs) ? this.runningLufs : null,
     };
   }
 
@@ -153,12 +165,16 @@ export class RenderQueue {
       this.running = false;
       this.activeId = null;
       this.progress = 0;
+      this.peaks = new Float32Array(0);
+      this.runningLufs = -Infinity;
       this.emit();
     }
   }
 
   private async run(job: RenderJob): Promise<void> {
     this.activeId = job.id;
+    this.peaks = new Float32Array(0);
+    this.runningLufs = -Infinity;
     this.abort = new AbortController();
     job.status = "rendering";
     job.startedAt = Date.now();
@@ -187,6 +203,15 @@ export class RenderQueue {
         resumeFromFrame: resumeFrom,
         onProgress: (progress: RenderProgress) => {
           this.progress = progress.fraction;
+          if (progress.peaks.length > 0) {
+            // A new array each time rather than a growing buffer, so a consumer
+            // that keeps a reference cannot see it change underneath them.
+            const merged = new Float32Array(this.peaks.length + progress.peaks.length);
+            merged.set(this.peaks, 0);
+            merged.set(progress.peaks, this.peaks.length);
+            this.peaks = merged;
+          }
+          this.runningLufs = progress.runningLufs;
           const phase: JobPhase = progress.phase === "render" ? "render" : "normalise";
           if (job.phase !== phase) job.phase = phase;
           if (phase === "render") job.framesWritten = progress.framesDone;

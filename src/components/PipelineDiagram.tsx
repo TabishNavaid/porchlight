@@ -1,3 +1,6 @@
+import { arcPath, sigil, sigilTint } from "@/components/SeedSigil";
+import { hashString } from "@/engine/rng";
+
 /**
  * The pipeline, drawn.
  *
@@ -17,13 +20,20 @@ export function PipelineDiagram() {
     { label: "File", detail: "a WAV on disk" },
   ];
 
+  // The mark at the head of it is the same function the studio and the library
+  // draw, from a seed of its own. The diagram's whole claim is that everything
+  // downstream comes from one number, and the mark is that claim made visible
+  // before you have read a word of it.
+  const seed = hashString("porchlight");
+  const mark = sigil(seed);
+
   return (
-    <figure className="mt-6">
+    <figure className="mt-8">
       <svg
-        viewBox="0 0 700 120"
+        viewBox="-84 0 784 120"
         className="w-full"
         role="img"
-        aria-label="A diagram of the pipeline: a seed becomes chords, then notes, then synthesised voices, then effects, then one-minute segments, then a WAV file on disk. The seed feeds every stage that makes a choice."
+        aria-label="A diagram of the pipeline: a seed, drawn as its own mark, becomes chords, then notes, then synthesised voices, then effects, then one-minute segments, then a WAV file on disk. The seed feeds every stage that makes a choice."
       >
         {stages.map((stage, index) => {
           const x = 8 + index * 99;
@@ -67,6 +77,27 @@ export function PipelineDiagram() {
             </g>
           );
         })}
+
+        {/* The seed's own mark, at the left end. */}
+        <g transform="translate(-78 8) scale(0.9)" color={sigilTint("late-library", seed)} fill="none" stroke="currentColor">
+          {mark.arcs.map((arc, i) => (
+            <path
+              key={arc.r}
+              d={arcPath(arc)}
+              strokeWidth={arc.weight}
+              strokeLinecap="round"
+              opacity={0.45 + i * 0.16}
+            />
+          ))}
+          <circle cx={50} cy={50} r={mark.centre} fill="currentColor" stroke="none" />
+        </g>
+        <path
+          d="M 14 53 L 4 53"
+          className="stroke-[var(--color-edge-bright)]"
+          strokeWidth={1.5}
+          markerEnd="url(#arrow)"
+          transform="translate(-6 0)"
+        />
 
         {/* The seed reaches past the first box: every decision comes from it. */}
         <path

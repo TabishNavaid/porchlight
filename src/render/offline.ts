@@ -254,6 +254,9 @@ export function applyFades(
 
 /* ----------------------------------------------------- the whole pipeline */
 
+/** Envelope points reported per chunk. A peak per chunk is too coarse to plot. */
+export const PEAKS_PER_CHUNK = 128;
+
 export interface RenderProgress {
   phase: "render" | "normalise";
   chunk: number;
@@ -263,7 +266,43 @@ export interface RenderProgress {
   /** 0-1 across both phases. */
   fraction: number;
   elapsedSeconds: number;
+  /**
+   * Max-abs envelope of the segment just written, `PEAKS_PER_CHUNK` values.
+   * A reduction over a buffer that is already in hand, not a second pass.
+   * Empty during the normalising phase, which rewrites rather than adds.
+   */
+  peaks: Float32Array;
+  /**
+   * Integrated loudness of everything written so far, LUFS, or -Infinity
+   * before there is enough audio to gate. Read off the same gated blocks the
+   * final measurement uses — the meter accumulates them as it ingests, so this
+   * is the running value of the real number rather than an approximation of it.
+   */
+  runningLufs: number;
 }
+
+/** Reduce a rendered segment to an envelope. Cheap: one pass, no allocation per point. */
+function envelopeOf(channels: Float32Array[], points: number): Float32Array {
+  const out = new Float32Array(points);
+  const frames = channels[0]?.length ?? 0;
+  if (frames === 0) return out;
+  const per = frames / points;
+  for (let i = 0; i < points; i++) {
+    const from = Math.floor(i * per);
+    const to = Math.min(frames, Math.floor((i + 1) * per));
+    let peak = 0;
+    for (const channel of channels) {
+      for (let j = from; j < to; j++) {
+        const value = channel[j] < 0 ? -channel[j] : channel[j];
+        if (value > peak) peak = value;
+      }
+    }
+    out[i] = peak;
+  }
+  return out;
+}
+
+const NO_PEAKS = new Float32Array(0);
 
 export interface RenderTrackOptions extends PlanOptions {
   targetLufs?: number;
@@ -366,7 +405,14 @@ export async function renderTrack(
     if (options.signal?.aborted) throw new DOMException("Render cancelled", "AbortError");
   };
 
-  const report = (phase: RenderProgress["phase"], chunk: number, framesDone: number) => {
+  let runningLufs = -Infinity;
+
+  const report = (
+    phase: RenderProgress["phase"],
+    chunk: number,
+    framesDone: number,
+    peaks: Float32Array = NO_PEAKS,
+  ) => {
     options.onProgress?.({
       phase,
       chunk,
@@ -378,6 +424,8 @@ export async function renderTrack(
         ? (framesDone / plan.totalSamples) * 0.9
         : 0.9 + (framesDone / plan.totalSamples) * 0.1,
       elapsedSeconds: (Date.now() - started) / 1000,
+      peaks,
+      runningLufs,
     });
   };
 
@@ -394,9 +442,14 @@ export async function renderTrack(
 
       const channels = await renderChunk(spec, chunk, sampleRate);
       applyFades(channels, chunk.startSample, plan.totalSamples, sampleRate, fadeSeconds);
+      // Measured before ingest. The Worker-backed processor copies rather than
+      // transfers today, but reading a buffer after handing it away is the kind
+      // of thing that works until someone optimises the copy out.
+      const peaks = envelopeOf(channels, PEAKS_PER_CHUNK);
       await target.append(await processor.ingest(channels));
+      runningLufs = await processor.integrated();
 
-      report("render", chunk.index, chunk.endSample);
+      report("render", chunk.index, chunk.endSample, peaks);
       await yieldToHost();
     }
 

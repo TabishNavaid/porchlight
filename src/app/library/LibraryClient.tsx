@@ -57,21 +57,21 @@ export function LibraryClient() {
   }, []);
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-8">
-      <h1 className="font-display text-3xl tracking-tight">Library</h1>
-      <p className="mt-1 max-w-prose text-sm text-bone-dim">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pb-16 pt-14">
+      <h1 className="font-display text-title tracking-tight">Library</h1>
+      <p className="mt-4 max-w-[68ch] text-lg leading-[1.7] text-bone-dim">
         Everything you have rendered, with the loudness we actually measured in the finished
         file. The audio lives in your folder — this is the index, not a copy.
       </p>
 
-      <p aria-live="polite" className="mt-3 min-h-[1.25rem] text-sm text-lamp">
+      <p aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm text-lamp">
         {notice}
       </p>
 
       {!loaded ? (
-        <p className="text-bone-dim">Loading…</p>
+        <p className="mt-8 text-bone-dim">Loading…</p>
       ) : tracks.length === 0 ? (
-        <p className="mt-6 rounded-xl border border-edge bg-panel p-6 text-sm text-bone-dim">
+        <p className="mt-10 max-w-[56ch] text-bone-dim">
           Nothing here yet.{" "}
           <Link href="/studio" className="text-sage underline">
             Make something in the studio
@@ -79,106 +79,167 @@ export function LibraryClient() {
           and send it to the render queue.
         </p>
       ) : (
-        <ul className="mt-6 flex flex-col gap-3">
+        /*
+          Rows, not cards. Five things at a glance — the mark, the name, the
+          mood, how long it is and when it was made — and the reference numbers
+          behind an expand, because loudness, true peak, seed and path are
+          checked once and never again. Tonal separation instead of borders.
+        */
+        <ul className="-mx-4 mt-10 flex flex-col">
           {tracks.map((track) => {
             const mood = getMood(track.spec.moodId);
             const onTarget = Math.abs(track.integratedLufs - track.sidecar.loudness.targetLufs) <= 0.5;
             return (
-              <li key={track.id} className="rounded-xl border border-edge bg-panel p-4">
-                <div className="flex items-start gap-4">
-                  <SeedSigil
-                    seed={track.spec.seed}
-                    size={44}
-                    tint={sigilTint(track.spec.moodId, track.spec.seed)}
-                    label={`Seed ${seedToHex(track.spec.seed)}`}
-                    className="mt-0.5 shrink-0 text-lamp"
-                  />
-                  <div className="flex flex-1 flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="font-display text-xl">{track.name}</h2>
-                    <span className="font-mono text-xs text-bone-faint">
-                      {new Date(track.renderedAt).toLocaleString()}
+              <li key={track.id} className="px-4 odd:bg-room/35">
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-6 gap-y-2 py-4">
+                    <SeedSigil
+                      seed={track.spec.seed}
+                      size={36}
+                      tint={sigilTint(track.spec.moodId, track.spec.seed)}
+                      label={`Seed ${seedToHex(track.spec.seed)}`}
+                      className="shrink-0"
+                    />
+                    <span className="min-w-[14ch] flex-1 font-display text-xl text-bone">
+                      {track.name}
                     </span>
-                  </div>
-                </div>
+                    <span className="w-[13ch] text-sm text-bone-dim">{mood.label}</span>
+                    <span className="w-[7ch] font-mono text-sm text-bone-dim">
+                      {formatClock(track.durationSeconds)}
+                    </span>
+                    <span className="w-[13ch] font-mono text-xs text-bone-faint">
+                      {new Date(track.renderedAt).toLocaleDateString()}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="font-mono text-xs text-dim transition-transform group-open:rotate-90"
+                    >
+                      ›
+                    </span>
+                    <span className="sr-only">Show the numbers for {track.name}</span>
+                  </summary>
 
-                <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
-                  <div>
-                    <dt className="text-bone-faint">Mood</dt>
-                    <dd>{mood.label}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-bone-faint">Key and tempo</dt>
-                    <dd className="font-mono">{track.spec.key} · {track.spec.bpm} bpm</dd>
-                  </div>
-                  <div>
-                    <dt className="text-bone-faint">Seed</dt>
-                    <dd className="font-mono">{seedToHex(track.spec.seed)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-bone-faint">Length</dt>
-                    <dd className="font-mono">{formatClock(track.durationSeconds)}</dd>
-                  </div>
-                  <div>
-                    <dt className="flex items-center gap-1 text-bone-faint">
-                      Loudness
-                      <GlossaryTip id="lufs" />
-                    </dt>
-                    <dd className={`font-mono ${onTarget ? "text-sage" : "text-lamp"}`}>
-                      {track.integratedLufs.toFixed(2)} LUFS
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="flex items-center gap-1 text-bone-faint">
-                      True peak
-                      <GlossaryTip id="true-peak" />
-                    </dt>
-                    <dd className="font-mono">{track.truePeakDb.toFixed(2)} dBTP</dd>
-                  </div>
-                  <div className="col-span-2">
-                    <dt className="text-bone-faint">File</dt>
-                    <dd className="truncate font-mono text-xs">
-                      {track.folderName ? `${track.folderName}/` : ""}{track.fileName}
-                    </dd>
-                  </div>
-                </dl>
+                  <div className="pb-5 pl-[3.75rem]">
+                    <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-4">
+                      <div>
+                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-dim">
+                          Loudness
+                          <GlossaryTip id="lufs" />
+                        </dt>
+                        <dd className={`font-mono ${onTarget ? "text-sage" : "text-lamp"}`}>
+                          {track.integratedLufs.toFixed(2)} LUFS
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-dim">
+                          True peak
+                          <GlossaryTip id="true-peak" />
+                        </dt>
+                        <dd className="font-mono">{track.truePeakDb.toFixed(2)} dBTP</dd>
+                      </div>
+                      <div>
+                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Seed</dt>
+                        <dd className="font-mono">{seedToHex(track.spec.seed)}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Key and tempo</dt>
+                        <dd className="font-mono">{track.spec.key} · {track.spec.bpm} bpm</dd>
+                      </div>
+                      <div className="col-span-2 sm:col-span-4">
+                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">File</dt>
+                        <dd className="truncate font-mono text-xs">
+                          {track.folderName ? `${track.folderName}/` : ""}{track.fileName}
+                        </dd>
+                      </div>
+                    </dl>
 
-                {playing?.id === track.id ? (
-                  <audio src={playing.url} controls autoPlay className="mt-3 w-full" />
-                ) : null}
+                    {playing?.id === track.id ? (
+                      <audio src={playing.url} controls autoPlay className="mt-4 w-full" />
+                    ) : null}
 
-                <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-                  <button
-                    type="button"
-                    onClick={() => play(track)}
-                    className="min-h-[24px] text-sage underline hover:text-bone"
-                  >
-                    Play the file
-                  </button>
-                  <Link
-                    href={`/studio?${specToQuery(track.spec)}`}
-                    className="min-h-[24px] text-sage underline hover:text-bone"
-                  >
-                    Open in the studio
-                  </Link>
-                  <span className="flex items-center gap-2">
-                    <label htmlFor={`rerender-${track.id}`} className="text-bone-dim">
-                      Render again at
-                    </label>
-                    <RerenderLink track={track} id={`rerender-${track.id}`} />
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => remove(track)}
-                    className="ml-auto min-h-[24px] text-bone-faint underline hover:text-bone"
-                  >
-                    Remove from library
-                  </button>
-                </div>
+                    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+                      <button
+                        type="button"
+                        onClick={() => play(track)}
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                      >
+                        Play the file
+                      </button>
+                      <Link
+                        href={`/studio?${specToQuery(track.spec)}`}
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                      >
+                        Open in the studio
+                      </Link>
+                      <span className="flex items-center gap-2">
+                        <label htmlFor={`rerender-${track.id}`} className="text-bone-dim">
+                          Render again at
+                        </label>
+                        <RerenderLink track={track} id={`rerender-${track.id}`} />
+                      </span>
+
+                      {/*
+                        Removing is the one action here that cannot be undone by
+                        pressing something else, so it does not sit in a row with
+                        four that can.
+                      */}
+                      <span className="ml-auto flex items-center gap-3 border-l border-edge pl-5">
+                        <button
+                          type="button"
+                          onClick={() => remove(track)}
+                          className="min-h-[24px] text-rust underline decoration-dotted underline-offset-4 hover:text-bone"
+                        >
+                          Remove from library
+                        </button>
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-bone-faint">
+                      Removing takes it out of this index. The file in your folder is untouched.
+                    </p>
+                  </div>
+                </details>
               </li>
             );
           })}
         </ul>
       )}
+
+      {/*
+        The list is short and the page is tall, and four rows above an empty
+        two thirds reads as broken rather than as roomy. This is the bottom of
+        the composition: what is actually in the folder, totalled.
+      */}
+      {loaded && tracks.length > 0 ? (
+        <footer className="mt-auto border-t border-edge/60 pt-6">
+          <dl className="flex flex-wrap gap-x-12 gap-y-3 font-mono text-xs uppercase tracking-[0.14em]">
+            <div>
+              <dt className="text-dim">Tracks</dt>
+              <dd className="mt-1 text-base normal-case tracking-normal text-bone">{tracks.length}</dd>
+            </div>
+            <div>
+              <dt className="text-dim">Audio</dt>
+              <dd className="mt-1 text-base normal-case tracking-normal text-bone">
+                {formatClock(tracks.reduce((sum, track) => sum + track.durationSeconds, 0))}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-dim">On target</dt>
+              <dd className="mt-1 text-base normal-case tracking-normal text-bone">
+                {tracks.filter((track) =>
+                  Math.abs(track.integratedLufs - track.sidecar.loudness.targetLufs) <= 0.5).length}
+                {" of "}{tracks.length}
+                <span className="ml-2 text-sm text-bone-faint">within 0.5 LUFS</span>
+              </dd>
+            </div>
+            <div className="min-w-[16ch]">
+              <dt className="text-dim">Folder</dt>
+              <dd className="mt-1 truncate text-base normal-case tracking-normal text-bone">
+                {directory?.name ?? tracks[0]?.folderName ?? "not connected"}
+              </dd>
+            </div>
+          </dl>
+        </footer>
+      ) : null}
     </main>
   );
 }
@@ -197,7 +258,7 @@ function RerenderLink({ track, id }: { track: LibraryTrack; id: string }) {
         id={id}
         value={minutes}
         onChange={(event) => setMinutes(Number(event.target.value))}
-        className="h-8 rounded border border-edge bg-panel-raised px-2 font-mono text-xs"
+        className="h-8 rounded-sm border-b border-edge-bright bg-transparent px-1 font-mono text-xs focus:border-lamp"
       >
         {LENGTH_PRESETS.map((preset) => (
           <option key={preset} value={preset}>{preset}m</option>

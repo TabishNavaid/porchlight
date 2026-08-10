@@ -1,18 +1,17 @@
 "use client";
 
 /**
- * The shape of the track, filling in as the render passes through it.
+ * Two waveforms, one over the other: what the track will be, and what has been
+ * written so far.
  *
- * Not the rendered waveform. `RenderProgress` reports phase, chunk, frames and
- * elapsed time and nothing about the audio itself, so there is no amplitude
- * coming back from the renderer to draw — a real waveform needs one additive
- * field on that interface, which is an engine change and out of scope here.
+ * The outline underneath is `composeBar` over every sampled bar, summed over
+ * what is sounding in it — the whole shape of the track, available before a
+ * single sample exists. The solid one on top is the real thing: max-abs
+ * envelopes off the renderer, a hundred and twenty-eight points per segment,
+ * appended as each segment lands.
  *
- * What this draws instead is real and comes from the same arithmetic the audio
- * does: `composeBar` for every sampled bar, summed over what is actually
- * sounding in it. Dropouts show as notches, resting sections as long gaps, a
- * section change as a step in density. It corresponds to what you will hear
- * because it is computed from the thing that decides what you will hear.
+ * Showing both is better than either. The outline alone is a promise; the
+ * written audio alone gives you no idea how much is left or what is coming.
  */
 
 import { useMemo } from "react";
@@ -63,12 +62,15 @@ export function TrackShape({
   spec,
   progress,
   active,
+  peaks,
   className,
 }: {
   spec: TrackSpec;
   /** 0-1. How much of the track has been written. */
   progress: number;
   active: boolean;
+  /** Real envelope of the written audio. Empty before anything is on disk. */
+  peaks?: Float32Array;
   className?: string;
 }) {
   const shape = useMemo(() => buildShape(spec), [spec]);
@@ -82,6 +84,22 @@ export function TrackShape({
   const bottom = [...shape.energy].reverse().map((v, i) =>
     `${(width - i * step).toFixed(1)},${(mid + v * 44).toFixed(1)}`);
   const path = `M${top.join(" L")} L${bottom.join(" L")} Z`;
+
+  // The written envelope spans only the part of the track that exists, so it
+  // is laid out against `progress` rather than across the whole width.
+  const written = peaks && peaks.length > 1
+    ? (() => {
+      let peak = 0;
+      for (const v of peaks) if (v > peak) peak = v;
+      const scale = peak > 0 ? 1 / peak : 0;
+      const span = width * Math.max(0, Math.min(1, progress));
+      const dx = span / (peaks.length - 1);
+      const up = Array.from(peaks, (v, i) => `${(i * dx).toFixed(1)},${(mid - v * scale * 44).toFixed(1)}`);
+      const down = Array.from(peaks, (v, i) =>
+        `${(span - i * dx).toFixed(1)},${(mid + peaks[peaks.length - 1 - i] * scale * 44).toFixed(1)}`);
+      return `M${up.join(" L")} L${down.join(" L")} Z`;
+    })()
+    : null;
 
   const clipId = `shape-fill-${spec.seed >>> 0}`;
 
@@ -109,9 +127,14 @@ export function TrackShape({
         ))}
 
         {/* The whole track, dim: you can see what is coming, not just what is done. */}
-        <path d={path} className="fill-bone-faint" opacity={0.16} />
-        {/* And the part that exists on disk, lit. */}
-        <path d={path} className={active ? "fill-sage" : "fill-lamp"} opacity={0.75} clipPath={`url(#${clipId})`} />
+        <path d={path} className="fill-bone-faint" opacity={written ? 0.2 : 0.16} />
+        {/* What is actually on disk. Falls back to the outline before the first
+            segment lands, so the stage is never blank. */}
+        {written ? (
+          <path d={written} className={active ? "fill-sage" : "fill-lamp"} opacity={0.85} />
+        ) : (
+          <path d={path} className={active ? "fill-sage" : "fill-lamp"} opacity={0.75} clipPath={`url(#${clipId})`} />
+        )}
 
         {progress > 0 && progress < 1 ? (
           <line

@@ -37,6 +37,7 @@ export function RenderClient() {
   const [spec, setSpec] = useState<TrackSpec>(DEFAULT_SPEC);
   const [snapshot, setSnapshot] = useState<QueueSnapshot>({
     jobs: [], running: false, progress: 0, activeId: null, message: null,
+    peaks: new Float32Array(0), runningLufs: null,
   });
   const [directory, setDirectory] = useState<FileSystemDirectoryHandle | null>(null);
   const [copies, setCopies] = useState(1);
@@ -45,6 +46,7 @@ export function RenderClient() {
   const [supported, setSupported] = useState(true);
   const [busy, setBusy] = useState(false);
   const [needsReconnect, setNeedsReconnect] = useState(false);
+  const [noFolderNotice, setNoFolderNotice] = useState(false);
   const queueRef = useRef<RenderQueue | null>(null);
   const directoryRef = useRef<FileSystemDirectoryHandle | null>(null);
 
@@ -130,6 +132,7 @@ export function RenderClient() {
     directoryRef.current = handle;
     setDirectory(handle);
     setNeedsReconnect(false);
+    setNoFolderNotice(false);
     queueRef.current?.setDirectory(handle);
   }, []);
 
@@ -153,6 +156,7 @@ export function RenderClient() {
 
   const startQueue = useCallback(async () => {
     setBusy(true);
+    setNoFolderNotice(directoryRef.current === null && supportsFileSystemAccess());
     try {
       const queue = await ensureQueue();
       await queue.start();
@@ -179,7 +183,6 @@ export function RenderClient() {
   );
 
   const mood = getMood(spec.moodId);
-  const folderReady = directory !== null;
 
   /**
    * What the stage shows. While something is rendering it is that job; when the
@@ -199,6 +202,13 @@ export function RenderClient() {
       : onStage && onStage.totalFrames > 0
         ? onStage.framesWritten / onStage.totalFrames
         : 0;
+  /** What the loudness readout shows: running while writing, final once done. */
+  const measuredLufs = active
+    ? snapshot.runningLufs
+    : onStage?.status === "done"
+      ? null
+      : null;
+
   const stageStatus = active
     ? (snapshot.message ?? "Starting…")
     : onStage
@@ -248,6 +258,7 @@ export function RenderClient() {
               spec={stageSpec}
               progress={stageProgress}
               active={Boolean(active)}
+              peaks={active ? snapshot.peaks : undefined}
               className="h-28 w-full sm:h-36"
             />
             <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.14em] text-bone-faint">
@@ -260,10 +271,27 @@ export function RenderClient() {
             <div>
               <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Loudness</dt>
               <dd className="font-mono text-lg text-bone">
-                &#8722;14.0 <span className="text-sm text-bone-faint">LUFS</span>
+                {measuredLufs === null ? "\u2212\u2212.\u2212" : measuredLufs.toFixed(1)}{" "}
+                <span className="text-sm text-bone-faint">LUFS</span>
               </dd>
-              <dd className="font-mono text-[11px] text-bone-faint">
-                {onStage?.status === "done" ? "measured in the finished file" : "target"}
+              {/* Settling toward the target rather than stating it: the bar is
+                  how far the running measurement is from -14, and it shortens. */}
+              <dd className="mt-1 h-[3px] w-full max-w-[140px] bg-edge">
+                <span
+                  className="block h-full bg-lamp transition-[width] duration-500"
+                  style={{
+                    width: measuredLufs === null
+                      ? "0%"
+                      : `${Math.max(2, 100 - Math.min(100, Math.abs(measuredLufs + 14) * 20))}%`,
+                  }}
+                />
+              </dd>
+              <dd className="mt-1 font-mono text-[11px] text-bone-faint">
+                {onStage?.status === "done"
+                  ? "measured in the finished file"
+                  : measuredLufs === null
+                    ? "target \u221214.0"
+                    : `settling toward \u221214.0`}
               </dd>
             </div>
             <div>
@@ -466,9 +494,13 @@ export function RenderClient() {
           </div>
         </div>
 
-        {!folderReady && supported ? (
-          <p className="mb-4 max-w-[62ch] text-sm text-lamp">
-            Choose a folder first, or the files will be downloaded one at a time instead.
+        {/* Raised when Start is pressed with nowhere to write, not while a
+            render is already at twenty-three per cent — by then it is advice
+            about a decision that has been made. */}
+        {noFolderNotice ? (
+          <p role="alert" className="mb-4 max-w-[62ch] text-sm text-lamp">
+            No folder chosen, so these will be downloaded one at a time instead. Choose a
+            folder above if you would rather they were written straight to disk.
           </p>
         ) : null}
 

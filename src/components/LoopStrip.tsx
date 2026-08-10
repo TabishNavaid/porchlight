@@ -19,15 +19,26 @@ import type { BarEvents, DrumKind } from "@/engine/compose";
 import { STEPS } from "@/engine/compose";
 import { usePrefersReducedMotion, type PlayheadTarget } from "@/studio/useStudioEngine";
 
-/** Lowest and highest note the marks are laid out against. */
-const PITCH_LOW = 33;
-const PITCH_HIGH = 84;
+/**
+ * Lowest and highest note the marks are laid out against. Tighter than the
+ * engine's full range, because the parts only ever occupy the middle of it and
+ * a wider scale squeezes every mark into a third of the card.
+ */
+const PITCH_LOW = 38;
+const PITCH_HIGH = 80;
+
+export interface Note {
+  midi: number;
+  /** Seconds from the start of the bar. */
+  t: number;
+  dur: number;
+}
 
 interface LoopStripProps {
   events: BarEvents;
   labels: string[];
-  /** Notes sounding in each slot: the chord voicing, then the bass under it. */
-  voicings: { keys: number[]; bass: number[] }[];
+  /** Notes sounding in each slot, with their onset within the bar. */
+  voicings: { keys: Note[]; bass: Note[]; seconds: number }[];
   subscribeToFrames: (listener: (position: PlayheadTarget) => void) => () => void;
   onSeekSlot?: (slot: number) => void;
 }
@@ -123,36 +134,71 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
 }
 
 /**
- * The notes the engine is actually playing for this chord, as marks placed by
- * pitch.
+ * The notes the engine is playing for this chord, as a small piano roll.
  *
- * The chord name says which chord; this says where it sits and how it is
- * spaced, which is the thing a chord symbol leaves out and the reason two
- * moods with the same symbol do not sound alike. It also puts the empty top
- * two-thirds of each slot to work — at this height it read as unfinished
- * rather than as breathing room.
+ * Placed by onset across the bar and by pitch up it, which is the difference
+ * between notation and a loading skeleton. The first version put every mark at
+ * the left edge and varied only its width, and rows of ragged bars stacked at
+ * the top of a card is exactly the visual language of content that has not
+ * arrived — right information, borrowed form.
+ *
+ * The chord name says which chord; this says where it sits, how it is spaced
+ * and when it lands, which is what a chord symbol leaves out and the reason two
+ * moods with the same symbol do not sound alike.
  */
-function Voicing({ notes, active }: { notes?: { keys: number[]; bass: number[] }; active: boolean }) {
-  if (!notes) return <span className="flex-1" aria-hidden />;
-  const place = (midi: number) =>
-    `${(1 - (Math.max(PITCH_LOW, Math.min(PITCH_HIGH, midi)) - PITCH_LOW) / (PITCH_HIGH - PITCH_LOW)) * 100}%`;
+function Voicing({
+  notes,
+  active,
+}: {
+  notes?: { keys: Note[]; bass: Note[]; seconds: number };
+  active: boolean;
+}) {
+  if (!notes || notes.seconds <= 0) return <span className="flex-1" aria-hidden />;
+
+  const y = (midi: number) =>
+    (1 - (Math.max(PITCH_LOW, Math.min(PITCH_HIGH, midi)) - PITCH_LOW) / (PITCH_HIGH - PITCH_LOW)) * 100;
+  const x = (t: number) => Math.max(0, Math.min(97, (t / notes.seconds) * 100));
+  const tail = (note: Note) =>
+    Math.max(0, Math.min(100 - x(note.t), (note.dur / notes.seconds) * 100));
+
+  /*
+   * A head and a tail rather than one long bar.
+   *
+   * A held chord genuinely is four long notes, and drawing them at their true
+   * length is honest and reads as a loading skeleton — four ragged bars stacked
+   * at the top of a card is that pattern exactly. The attack is the part the
+   * eye should find first, so it gets a short solid mark and the sustain gets a
+   * hairline behind it.
+   */
+  const mark = (note: Note, key: string, head: string, line: string, thickness: string) => (
+    <span key={key}>
+      <span
+        className={`absolute ${line} ${thickness}`}
+        style={{ top: `${y(note.midi)}%`, left: `${x(note.t)}%`, width: `${tail(note)}%` }}
+      />
+      <span
+        className={`absolute rounded-full ${head} ${thickness}`}
+        style={{ top: `${y(note.midi)}%`, left: `${x(note.t)}%`, width: "5%" }}
+      />
+    </span>
+  );
 
   return (
     <span className="relative mb-2 flex-1" aria-hidden>
-      {notes.keys.map((midi, i) => (
-        <span
-          key={`k${midi}-${i}`}
-          className={active ? "absolute h-px bg-lamp/70" : "absolute h-px bg-bone-faint/45"}
-          style={{ top: place(midi), left: 0, right: "38%" }}
-        />
-      ))}
-      {notes.bass.map((midi, i) => (
-        <span
-          key={`b${midi}-${i}`}
-          className={active ? "absolute h-[2px] bg-rose/70" : "absolute h-[2px] bg-rose/25"}
-          style={{ top: place(midi), left: 0, right: "62%" }}
-        />
-      ))}
+      {notes.keys.map((note, i) =>
+        mark(
+          note, `k${i}`,
+          active ? "bg-lamp" : "bg-bone-faint/70",
+          active ? "bg-lamp/25" : "bg-bone-faint/15",
+          "h-[2px]",
+        ))}
+      {notes.bass.map((note, i) =>
+        mark(
+          note, `b${i}`,
+          active ? "bg-rose" : "bg-rose/50",
+          active ? "bg-rose/25" : "bg-rose/12",
+          "h-[3px]",
+        ))}
     </span>
   );
 }

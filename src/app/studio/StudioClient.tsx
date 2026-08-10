@@ -43,7 +43,13 @@ export function StudioClient() {
     return Array.from({ length: slots }, (_, i) => {
       const slotBar = Math.max(0, bar - active + i);
       const at = composeBar(spec, slotBar, arrangement);
-      return { keys: at.voicing, bass: at.bass.map((note) => note.midi) };
+      // Onsets as well as pitches: the keys part rolls its chord and often
+      // plays a second stab late in the bar, and neither shows without them.
+      return {
+        keys: at.keys.map((note) => ({ midi: note.midi, t: note.t, dur: note.dur })),
+        bass: at.bass.map((note) => ({ midi: note.midi, t: note.t, dur: note.dur })),
+        seconds: at.barSeconds,
+      };
     });
   }, [spec, bar, labels.length, events.section.startBar, arrangement]);
 
