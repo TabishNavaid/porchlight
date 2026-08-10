@@ -36,16 +36,26 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${fraunces.variable} ${karla.variable} ${spaceMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-chassis text-bone">
+      <body className="min-h-full flex flex-col bg-void text-bone">
+        {/*
+          The material layer: one lamp, one grain, both fixed to the viewport
+          and inert. Every surface in the app sits under these, which is why no
+          component needs its own texture or its own gradient.
+        */}
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-0 lamp-falloff" />
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-0 grain" />
+
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-panel-raised focus:px-4 focus:py-2 focus:text-bone"
         >
           Skip to content
         </a>
-        <SiteNav />
-        <div id="main" className="flex flex-1 flex-col">
-          {children}
+        <div className="relative z-10 flex min-h-full flex-1 flex-col">
+          <SiteNav />
+          <div id="main" className="flex flex-1 flex-col">
+            {children}
+          </div>
         </div>
       </body>
     </html>

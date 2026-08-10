@@ -14,7 +14,7 @@ export function SiteNav() {
   const pathname = usePathname();
 
   return (
-    <header className="border-b border-edge/60 bg-panel/40">
+    <header className="border-b border-edge/70 bg-room/50">
       <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3">
         <Link
           href="/"

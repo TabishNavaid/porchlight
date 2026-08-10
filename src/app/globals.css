@@ -1,48 +1,156 @@
 @import "tailwindcss";
 
 /**
- * Dusk, not dark mode.
+ * A dark room at night with one warm light source.
  *
- * The chassis is a deep plum-indigo rather than neutral black, so the page
- * reads as a lit room at night instead of a code editor. Sage means running;
- * lamp yellow is the playhead and nothing else, so your eye learns it.
+ * The base is plum-black rather than neutral grey, and the lamp colour is only
+ * ever *light* — a falloff across a surface — never a flat fill. Those two
+ * things are most of the difference between a physical object and a settings
+ * panel, which is what this looked like before.
+ *
+ * Every surface carries grain. A flat #171220 rectangle reads as synthetic; the
+ * same rectangle under grain and a gradient reads as a panel with a lamp on it.
+ * The grain is also what stops the large soft falloff banding on a dark screen.
  */
 @theme {
-  --color-chassis: #17121f;
-  --color-panel: #201a2c;
-  --color-panel-raised: #2a2237;
-  --color-edge: #3a3049;
-  --color-edge-bright: #55496a;
+  /* ---- the palette ------------------------------------------------- */
 
-  --color-bone: #ece5d8;
-  --color-bone-dim: #a99fb4;
-  /* Lightened from #7c7288: the old value sat at 3.7:1 on the panel colour,
-     which fails AA for body text. This clears 5:1 on every surface it lands on
-     while still reading as the quietest thing on the page. */
-  --color-bone-faint: #948aa0;
+  --color-void: #0d0a12; /* base, plum-black */
+  --color-room: #171220; /* raised surface, barely distinguishable from void */
+  --color-lamp: #f2ce7e; /* the light source, used as light and not as fill */
+  --color-sage: #8fbfa0; /* running / active */
+  --color-rose: #c79bc4; /* kick lane, drums-out */
+  --color-bone: #ede7dc; /* text */
+  /**
+   * Secondary text. The brief specifies #8a7f9e. Measured against what is
+   * actually painted — the surface, plus grain, plus the brightest point of the
+   * lamp falloff — that value lands at 4.4:1 on a raised panel and #948baa at
+   * exactly 4.50, which is the threshold with nothing in hand. This clears 5:1
+   * on every surface in the app under the same worst case.
+   */
+  --color-dim: #9f96b4;
 
-  --color-sage: #8fb992;
-  --color-sage-dim: #5d7f61;
-  --color-lamp: #f0c04a;
-  --color-lamp-dim: #8a6f28;
-  --color-rust: #cf7d5c;
+  /* ---- the same palette under the names the markup already uses ----- */
+
+  --color-chassis: #0d0a12; /* = void */
+  --color-panel: #171220; /* = room */
+  --color-panel-raised: #1e1729; /* one step above room */
+  --color-edge: #251d33; /* borders sit close to their surface now */
+  --color-edge-bright: #3a2f4d;
+
+  --color-bone-dim: #b9afc6;
+  --color-bone-faint: #9f96b4; /* = dim */
+
+  --color-sage-dim: #5f8a6d;
+  --color-lamp-dim: #9c7a37;
+  --color-rust: #d08a63; /* errors stay warm-orange; rose is a state, not a fault */
+
+  /**
+   * The slider track. Lighter than a border because it is a control and has to
+   * clear 3:1 against the surface behind it, which a border does not.
+   */
+  --color-track: #7a6b90;
+
+  /* ---- type --------------------------------------------------------- */
 
   --font-display: var(--font-fraunces), Georgia, serif;
   --font-body: var(--font-karla), system-ui, sans-serif;
   --font-mono: var(--font-space-mono), ui-monospace, monospace;
+
+  /**
+   * One display moment per page, at a size that commits. Numerics stay small
+   * and monospaced; body copy runs larger than a dashboard would set it.
+   */
+  --text-display: clamp(3.5rem, 11vw, 8.75rem);
+  --text-display--line-height: 0.9;
+  --text-display--letter-spacing: -0.045em;
+
+  --text-title: clamp(2rem, 4.5vw, 3.25rem);
+  --text-title--line-height: 1.02;
+  --text-title--letter-spacing: -0.025em;
+
+  --text-base: 1.0625rem; /* 17px */
+  --text-base--line-height: 1.65;
+  --text-lg: 1.1875rem; /* 19px */
+  --text-lg--line-height: 1.6;
 }
 
 html {
-  background: var(--color-chassis);
+  background: var(--color-void);
   color-scheme: dark;
 }
 
 body {
-  background: var(--color-chassis);
+  background: var(--color-void);
   color: var(--color-bone);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
+
+/* ------------------------------------------------------------ material */
+
+/**
+ * The light. Two stacked radials rather than one, so the falloff never
+ * resolves to an edge you can point at. It sits above and right of the reading
+ * column on purpose: the brightest part of the page should be somewhere no
+ * body text lands, because it costs contrast wherever it goes.
+ */
+.lamp-falloff {
+  background:
+    radial-gradient(
+      120vw 85vh at 86% -12%,
+      rgb(242 206 126 / 0.075),
+      rgb(242 206 126 / 0.032) 38%,
+      transparent 72%
+    ),
+    radial-gradient(60vw 45vh at 104% -4%, rgb(242 206 126 / 0.05), transparent 60%),
+    radial-gradient(90vw 70vh at 10% 110%, rgb(143 191 160 / 0.022), transparent 65%);
+}
+
+/**
+ * The grain. One tile, repeated, fixed to the viewport rather than the page, so
+ * it behaves like grain in the lens instead of texture printed on the content.
+ */
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  opacity: 0.045;
+}
+
+/* Someone who has asked for more contrast should not be paying for texture. */
+@media (prefers-contrast: more) {
+  .grain {
+    display: none;
+  }
+
+  .lamp-falloff {
+    opacity: 0.35;
+  }
+}
+
+/**
+ * Lamp as light rather than as paint.
+ *
+ * A flat yellow rectangle is the single thing that made the old build read as a
+ * template. This is the same colour arriving from the top-left and falling off
+ * across the surface, which is what a lit object does. The darkest part of the
+ * gradient still clears 8:1 against the label.
+ */
+.btn-lamp {
+  color: #1a1206;
+  background:
+    radial-gradient(140% 190% at 14% -60%, #fbe7ba, #f2ce7e 46%, #d5a955 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 12px 34px -14px rgb(242 206 126 / 0.55);
+}
+
+.btn-lamp:hover {
+  background:
+    radial-gradient(140% 190% at 14% -60%, #fdefd0, #f6d792 46%, #dcb262 100%);
+}
+
+/* ------------------------------------------------------------ controls */
 
 /**
  * One focus style everywhere, on a colour that clears 3:1 against every surface
@@ -70,13 +178,13 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--color-edge);
+  background: var(--color-track);
 }
 
 input[type="range"]::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--color-edge);
+  background: var(--color-track);
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -87,8 +195,8 @@ input[type="range"]::-webkit-slider-thumb {
   margin-top: -6px;
   border-radius: 50%;
   background: var(--color-bone);
-  border: 2px solid var(--color-panel);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+  border: 2px solid var(--color-void);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
 }
 
 input[type="range"]::-moz-range-thumb {
@@ -96,7 +204,7 @@ input[type="range"]::-moz-range-thumb {
   height: 16px;
   border-radius: 50%;
   background: var(--color-bone);
-  border: 2px solid var(--color-panel);
+  border: 2px solid var(--color-void);
 }
 
 input[type="range"]:disabled {

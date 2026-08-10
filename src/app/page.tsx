@@ -32,19 +32,20 @@ export default function LandingPage() {
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-lamp">
           Generative lofi · renders to disk
         </p>
-        <h1 className="mt-4 max-w-3xl font-display text-5xl leading-[1.05] tracking-tight sm:text-6xl">
-          Lofi study music, made from scratch, that you get to keep.
+        <h1 className="mt-6 max-w-[14ch] font-display text-display">
+          Lofi you can keep.
         </h1>
         <p className="mt-5 max-w-prose text-lg leading-relaxed text-bone-dim">
-          Pick a mood, move a few faders, and walk away with a sixty-minute track written to
-          your own hard drive. No samples, no loops, no AI audio model — every note is
-          synthesized in your browser from a seed you can share.
+          Lofi study music, made from scratch. Pick a mood, move a few faders, and walk away
+          with a sixty-minute track written to your own hard drive. No samples, no loops,
+          no AI audio model — every note is synthesized in your browser from a seed you
+          can share.
         </p>
 
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             href="/studio"
-            className="flex min-h-[44px] items-center rounded-lg bg-lamp px-6 font-medium text-chassis transition-colors hover:bg-lamp/90"
+            className="btn-lamp flex min-h-[44px] items-center rounded-md px-7 font-medium transition-colors"
           >
             Open the studio
           </Link>

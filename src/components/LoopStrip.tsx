@@ -56,7 +56,7 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
           {Math.round(events.section.bpm)} bpm
           {events.section.rest ? " · resting" : ""}
           {" · "}
-          <span className={events.phrase.phrase.dropout ? "text-rust" : events.phrase.fill > 0 ? "text-lamp" : ""}>
+          <span className={events.phrase.phrase.dropout ? "text-rose" : events.phrase.fill > 0 ? "text-lamp" : ""}>
             phrase {events.phrase.phrase.index + 1}, bar{" "}
             {events.bar - events.phrase.phrase.startBar + 1} of{" "}
             {events.phrase.phrase.endBar - events.phrase.phrase.startBar}
@@ -96,7 +96,7 @@ export function LoopStrip({ events, labels, subscribeToFrames, onSeekSlot }: Loo
         <div
           ref={playheadRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-lamp shadow-[0_0_12px_2px_rgba(240,192,74,0.45)]"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-lamp shadow-[0_0_14px_3px_rgba(242,206,126,0.5)]"
           style={{ willChange: "transform" }}
         />
       </div>
@@ -181,7 +181,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
           switch (hit.kind) {
             case "kick":
               return (
-                <circle key={key} cx={x} cy={lane.y} r={4.2} className="fill-rust" opacity={opacity} />
+                <circle key={key} cx={x} cy={lane.y} r={4.2} className="fill-rose" opacity={opacity} />
               );
             case "snare":
               return (
@@ -216,7 +216,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
                   x2={x}
                   y1={lane.y - 5}
                   y2={lane.y + 5}
-                  className="stroke-rust"
+                  className="stroke-rose"
                   strokeWidth={1.6}
                   opacity={opacity}
                 />
