@@ -56,6 +56,20 @@ export function barRng(seed: number, bar: number, stream: StreamId = Stream.BASE
   return mulberry32((base ^ Math.imul(stream + 1, 0x9e3779b1)) >>> 0);
 }
 
+/**
+ * A stream for one note inside a bar, for voices that need noise — a plucked
+ * string's excitation burst, a struck bar's exciter.
+ *
+ * Derived from the note's index rather than drawn in sequence, deliberately. A
+ * note that the mixer discards because it anticipated the very start of a
+ * render must not shift the noise every later note gets, or two renders of the
+ * same bar stop matching at the one place a chunked render is most fragile.
+ */
+export function noteRng(seed: number, bar: number, stream: StreamId, index: number): Rng {
+  const base = barSeed(seed, bar) ^ Math.imul(stream + 1, 0x9e3779b1);
+  return mulberry32((base ^ Math.imul(index + 1, 0x85ebca6b)) >>> 0);
+}
+
 /** A stream tied to the whole track rather than a bar (sections, noise buffers). */
 export function trackRng(seed: number, stream: StreamId | number): Rng {
   return mulberry32((Math.imul(seed >>> 0, 0x85ebca6b) ^ Math.imul(stream + 1, 0xc2b2ae35)) >>> 0);

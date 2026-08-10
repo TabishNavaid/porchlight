@@ -22,12 +22,11 @@ import { composeBar, type BarEvents } from "./compose";
 import { getMood } from "./moods";
 import { buildCrackle, buildDrumKit, buildImpulse, buildRain, buildVinylNoise, type DrumVoice } from "./samples";
 import { phraseAt } from "./phrases";
-import { getArrangement, sectionAtBar, type Arrangement } from "./sections";
+import { noteRng, Stream, type Rng } from "./rng";
+import { barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement } from "./sections";
 import type { MixSpec, TrackSpec } from "./spec";
 import { midiToFreq } from "./theory";
-import {
-  BASS_VOICE, buildVoice, KEYS_FM_VOICE, KEYS_VOICE, MELODY_VOICE, renderNote, type Voice,
-} from "./voices";
+import { buildVoice, DEFAULT_INSTRUMENTS, type InstrumentSpec, type Voice } from "./voices";
 
 /** Seconds of reverb and delay tail to let ring out past the last note. */
 export const TAIL_SECONDS = 6;
@@ -39,12 +38,26 @@ const MASTER_TRIM_DB = 0;
 const DRUM_RATES = [0.985, 1, 1.017];
 
 /**
- * Room kept past the end of a mixing window for tails that run over it. A chord
- * at the slowest tempo can last about four seconds and takes another second to
- * release, so six is comfortably clear. This is working space only: the
- * overhang is carried into the next window, not written twice.
+ * Slack added to the computed overhang. Covers rounding and the odd note held
+ * fractionally past its bar; it is working space, not a guess at a tail.
  */
-const OVERHANG_SECONDS = 6;
+const OVERHANG_MARGIN_SECONDS = 0.5;
+
+/**
+ * Room the mixer has to keep past the end of a window for notes ringing into it.
+ *
+ * The worst case is a note starting at the very end of the window's last bar,
+ * held for a whole bar of the slowest section, and then ringing for as long as
+ * its voice says it does. This was a constant of six seconds, chosen for the
+ * electric piano; a plucked string or a struck bar rings for longer than that,
+ * and a note cut off at a window edge is cut off at a different sample either
+ * side of a segment join, which is a click rather than a shortened note.
+ */
+export function overhangFor(arrangement: Arrangement, voices: readonly Voice[]): number {
+  const slowestBpm = Math.min(...arrangement.sections.map((section) => section.bpm));
+  const longestTail = Math.max(...voices.map((voice) => voice.tail));
+  return barSecondsAtBpm(slowestBpm) + longestTail + OVERHANG_MARGIN_SECONDS;
+}
 
 /**
  * Room kept *before* the first bar of a window. The keys part anticipates a
@@ -82,10 +95,11 @@ export interface GraphOptions {
    */
   preallocateTextures?: boolean;
   /**
-   * Which electric piano to use. Temporary, for comparing the two by ear before
-   * style packs make the choice properly.
+   * Which voice plays which part. Defaults to `DEFAULT_INSTRUMENTS`; a style
+   * pack will supply its own. Partial, so a caller can swap one part — the
+   * electric piano, usually — without restating the rest.
    */
-  keysTimbre?: "wavetable" | "fm";
+  instruments?: Partial<InstrumentSpec>;
 }
 
 export interface Graph {
@@ -97,6 +111,13 @@ export interface Graph {
   duck: Tone.Gain;
   mixer: OneShotMixer;
   voices: { keys: Voice; melody: Voice; bass: Voice };
+  /**
+   * Room the mixer keeps past a window for notes still ringing. Derived from
+   * the slowest bar in the arrangement and the longest tail among the voices,
+   * so a pack with a sustaining instrument gets a bigger window rather than a
+   * quietly clipped one. Exposed so the contract can be checked.
+   */
+  overhangSeconds: number;
   levels: { keys: number; melody: number; bass: number };
   drumVariants: Record<DrumVoice, Float32Array[]>;
   crackleVariants: Float32Array[];
@@ -215,6 +236,13 @@ export class OneShotMixer {
   constructor(
     private readonly sampleRate: number,
     private readonly windowSeconds: number,
+    /**
+     * Room kept past the end of a window for notes that ring over it. Must be
+     * at least the longest a note can be held plus the longest tail any voice
+     * in the graph declares, or the ring-out is silently cut — and cut in a
+     * different place either side of a segment join, which is a click.
+     */
+    private readonly overhangSeconds: number,
     destinations: Tone.InputNode[],
   ) {
     this.leadSamples = Math.round(LEAD_SECONDS * sampleRate);
@@ -243,7 +271,7 @@ export class OneShotMixer {
     // written at a negative offset and silently dropped — which is audible at
     // every segment join, because the two sides tile their windows differently.
     const lead = Math.min(this.leadSamples, Math.round(start * this.sampleRate));
-    const frames = Math.ceil((span + OVERHANG_SECONDS) * this.sampleRate) + this.leadSamples;
+    const frames = Math.ceil((span + this.overhangSeconds) * this.sampleRate) + this.leadSamples;
     this.windowStart = start;
     // Snap the buffer's start to a whole sample. Everything written into it is
     // then addressed in absolute samples, so a note lands on exactly the same
@@ -284,12 +312,13 @@ export class OneShotMixer {
     duration: number,
     velocity: number,
     at: number,
+    rng: Rng,
   ): void {
     const destination = this.data?.[channel];
     if (!destination) return;
     const offset = this.offsetOf(at);
     if (offset < 0 || offset >= destination.length) return;
-    renderNote(destination, offset, voice, frequency, duration, velocity, this.sampleRate);
+    voice.render(destination, offset, { frequency, duration, velocity, sampleRate: this.sampleRate }, rng);
   }
 
   /**
@@ -486,7 +515,15 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   /* ---- the mixer ------------------------------------------------------ */
 
   const windowSeconds = options.windowSeconds ?? 0;
-  const mixer = new OneShotMixer(sampleRate, windowSeconds, [melodicBus, drumBus, crackleBus]);
+  const instruments: InstrumentSpec = { ...DEFAULT_INSTRUMENTS, ...options.instruments };
+  const voices = {
+    keys: buildVoice(instruments.keys),
+    melody: buildVoice(instruments.melody),
+    bass: buildVoice(instruments.bass),
+  };
+
+  const overhang = overhangFor(arrangement, [voices.keys, voices.melody, voices.bass]);
+  const mixer = new OneShotMixer(sampleRate, windowSeconds, overhang, [melodicBus, drumBus, crackleBus]);
 
   const graph: Graph = {
     spec,
@@ -496,11 +533,8 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
     toneFilter,
     duck,
     mixer,
-    voices: {
-      keys: buildVoice(options.keysTimbre === "fm" ? KEYS_FM_VOICE : KEYS_VOICE),
-      melody: buildVoice(MELODY_VOICE),
-      bass: buildVoice(BASS_VOICE),
-    },
+    voices,
+    overhangSeconds: overhang,
     levels: {
       keys: faderGain(mix.keys, -11),
       melody: faderGain(mix.melody, -15),
@@ -666,14 +700,23 @@ export function scheduleBar(graph: Graph, spec: TrackSpec, bar: number, when: nu
   const { mixer, voices, levels } = graph;
   mixer.openBar(Math.max(0, when), events.barSeconds);
 
-  for (const note of events.keys) {
-    mixer.note(CH_MELODIC, voices.keys, midiToFreq(note.midi), note.dur, note.vel * levels.keys, at(note.t));
-  }
-  for (const note of events.melody) {
-    mixer.note(CH_MELODIC, voices.melody, midiToFreq(note.midi), note.dur, note.vel * levels.melody, at(note.t));
-  }
-  for (const note of events.bass) {
-    mixer.note(CH_MELODIC, voices.bass, midiToFreq(note.midi), note.dur, note.vel * levels.bass, at(note.t));
+  // Each note gets an rng keyed to its own index, not drawn from a running
+  // stream, so a voice that needs noise gets the same noise for the same note
+  // however many of its neighbours were scheduled first.
+  const parts = [
+    { notes: events.keys, voice: voices.keys, level: levels.keys, stream: Stream.KEYS },
+    { notes: events.melody, voice: voices.melody, level: levels.melody, stream: Stream.MELODY },
+    { notes: events.bass, voice: voices.bass, level: levels.bass, stream: Stream.BASS },
+  ] as const;
+
+  for (const part of parts) {
+    for (let i = 0; i < part.notes.length; i++) {
+      const note = part.notes[i];
+      mixer.note(
+        CH_MELODIC, part.voice, midiToFreq(note.midi), note.dur, note.vel * part.level,
+        at(note.t), noteRng(spec.seed, bar, part.stream, i),
+      );
+    }
   }
 
   for (const hit of events.drums) {

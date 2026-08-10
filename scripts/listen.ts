@@ -27,6 +27,7 @@ import { getArrangement } from "@/engine/sections";
 import { normalizeSpec, DEFAULT_SPEC, SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
 import { renderBars, renderTrack } from "@/render/offline";
 import { floatToInt16Interleaved, wavHeader } from "@/render/wav";
+import { KEYS_FM_VOICE, KEYS_VOICE } from "@/engine/voices";
 
 import { NodeWavTarget } from "./node-wav-target";
 
@@ -96,15 +97,15 @@ async function main(): Promise<void> {
   });
 
   const written: string[] = [];
-  for (const timbre of ["wavetable", "fm"] as const) {
-    const full = await renderBars(base, 0, 4, SAMPLE_RATE, 4, { keysTimbre: timbre });
-    written.push(await writeWav(`ab-mix-${timbre}.wav`, full));
+  for (const keys of [KEYS_VOICE, KEYS_FM_VOICE]) {
+    const full = await renderBars(base, 0, 4, SAMPLE_RATE, 4, { instruments: { keys } });
+    written.push(await writeWav(`ab-mix-${keys.id}.wav`, full));
 
-    const solo = await renderBars(soloKeys, 0, 4, SAMPLE_RATE, 4, { keysTimbre: timbre });
-    written.push(await writeWav(`ab-keys-only-${timbre}.wav`, solo));
+    const solo = await renderBars(soloKeys, 0, 4, SAMPLE_RATE, 4, { instruments: { keys } });
+    written.push(await writeWav(`ab-keys-only-${keys.id}.wav`, solo));
 
     const { centroidHz, bands } = spectrum(solo[0]);
-    console.log(`  ${timbre.padEnd(10)} centroid ${centroidHz.toFixed(0).padStart(5)} Hz   ` +
+    console.log(`  ${keys.id.padEnd(14)} centroid ${centroidHz.toFixed(0).padStart(5)} Hz   ` +
       bands.map((value) => value.toFixed(0).padStart(4)).join(" "));
   }
   console.log("  bands are 110 220 440 880 1.7k 3.5k 7k 14k Hz, in dB\n");
