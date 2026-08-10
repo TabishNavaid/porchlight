@@ -73,6 +73,14 @@ export function StudioClient() {
       <Announcer message={announcement} />
 
       {/*
+        The page needs a level-one heading and the design does not need a title
+        above the strip — the nav marks which page this is and the loop strip is
+        the one thing allowed to be loud here. Removing the old "Studio" header
+        took the h1 with it, which axe caught.
+      */}
+      <h1 className="sr-only">Studio</h1>
+
+      {/*
         Three tiers, and the whole point of the page is that they do not look
         alike. One: the loop strip, alone, lit, unbordered. Two: what is playing
         and which track it is, grouped by a tonal shift and nothing else.
