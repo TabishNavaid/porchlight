@@ -1,99 +1,73 @@
 import Link from "next/link";
 
-import { MOODS, MOOD_IDS } from "@/engine/moods";
+import { HeroStage } from "@/components/hero/HeroStage";
+import { LICENSING } from "@/content/glossary";
 
-const FACTS = [
-  {
-    title: "Faster than realtime",
-    body:
-      "An hour-long track takes a few minutes, not an hour, and does not need the tab in front. The music is built segment by segment and written straight to disk.",
-  },
-  {
-    title: "Nothing is sampled",
-    body:
-      "Every sound is computed from arithmetic in your browser — the piano, the drums, the room, the tape hiss. There is no recording anywhere in it, so there is nothing to match against.",
-  },
-  {
-    title: "You own the output",
-    body:
-      "Upload it, monetize it, loop it for eight hours. No attribution, no license to read, and no account to make — there is no account to make.",
-  },
-  {
-    title: "The same seed is the same song",
-    body:
-      "A track is a number and a handful of settings. Send someone the link and they hear exactly what you heard, note for note, without a file changing hands.",
-  },
-];
-
+/**
+ * Four things, in this order: the engine running, what it is in one sentence,
+ * what you are allowed to do with the output, and the door into the studio.
+ *
+ * The feature grid and the mood list that used to sit here are gone. The moods
+ * are described where you choose one and in the guide; a grid of them on the
+ * front page was three columns of the same rhythm as everything else, which is
+ * the shape this rebuild is trying to get out of.
+ */
 export default function LandingPage() {
   return (
     <main className="flex-1">
-      <section className="mx-auto w-full max-w-4xl px-5 pb-14 pt-20">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-lamp">
-          Generative lofi · renders to disk
-        </p>
-        <h1 className="mt-6 max-w-[14ch] font-display text-display">
-          Lofi you can keep.
-        </h1>
-        <p className="mt-5 max-w-prose text-lg leading-relaxed text-bone-dim">
-          Lofi study music, made from scratch. Pick a mood, move a few faders, and walk away
-          with a sixty-minute track written to your own hard drive. No samples, no loops,
-          no AI audio model — every note is synthesized in your browser from a seed you
-          can share.
-        </p>
+      <HeroStage />
 
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link
-            href="/studio"
-            className="btn-lamp flex min-h-[44px] items-center rounded-md px-7 font-medium transition-colors"
-          >
-            Open the studio
-          </Link>
-          <Link
-            href="/guide"
-            className="flex min-h-[44px] items-center rounded-lg border border-edge-bright px-6 text-bone transition-colors hover:border-lamp"
-          >
-            Read the guide first
-          </Link>
+      <section aria-labelledby="what" className="mx-auto w-full max-w-6xl px-5 pb-24 pt-16">
+        <h2 id="what" className="sr-only">What this is</h2>
+        <p className="max-w-[38ch] font-display text-title text-bone">
+          A machine that writes lofi from arithmetic and hands you the file.
+        </p>
+        <p className="mt-6 max-w-[62ch] text-lg text-bone-dim">
+          Pick a mood, move a few faders, and walk away with a sixty-minute track written to
+          your own hard drive — in about three minutes, because it renders far faster than it
+          plays. Nothing is uploaded and there is no account to make.
+        </p>
+      </section>
+
+      {/*
+        The licence position is the product's advantage, so it is stated at
+        length and in the same words the guide uses rather than compressed into
+        a badge. One continuous surface, separated from the page by tone.
+      */}
+      <section aria-labelledby="licence" className="border-y border-edge/70 bg-room/40">
+        <div className="mx-auto w-full max-w-6xl px-5 py-20">
+          <h2 id="licence" className="max-w-[20ch] font-display text-title text-bone">
+            You own what comes out.
+          </h2>
+          <dl className="mt-12 grid gap-x-16 gap-y-10 sm:grid-cols-2">
+            {LICENSING.map((item) => (
+              <div key={item.question}>
+                <dt className="font-mono text-xs uppercase tracking-[0.14em] text-lamp">
+                  {item.question}
+                </dt>
+                <dd className="mt-3 max-w-[52ch] text-bone-dim">{item.answer}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <p className="mt-3 text-sm text-bone-faint">
-          Nothing is uploaded, and there is nothing to sign up for. It all runs on your
-          machine.
+      </section>
+
+      <section className="mx-auto w-full max-w-6xl px-5 py-24">
+        <Link
+          href="/studio"
+          className="btn-lamp inline-flex min-h-[52px] items-center rounded-md px-8 text-lg font-medium"
+        >
+          Open the studio
+        </Link>
+        <p className="mt-4 max-w-[46ch] text-sm text-dim">
+          It starts silent. Press play and it begins working out a track from a seed you can
+          change, share, or type a sentence into.
         </p>
       </section>
 
-      <section aria-labelledby="facts" className="border-y border-edge/60 bg-panel/30">
-        <h2 id="facts" className="sr-only">What this is</h2>
-        <ul className="mx-auto grid w-full max-w-4xl gap-8 px-5 py-12 sm:grid-cols-2">
-          {FACTS.map((fact) => (
-            <li key={fact.title}>
-              <h3 className="font-display text-xl text-bone">{fact.title}</h3>
-              <p className="mt-2 max-w-prose leading-relaxed text-bone-dim">{fact.body}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-labelledby="moods" className="mx-auto w-full max-w-4xl px-5 py-14">
-        <h2 id="moods" className="font-display text-2xl">Eight moods</h2>
-        <p className="mt-2 max-w-prose text-bone-dim">
-          Each one is a different idea about how chords can move, chosen so that none of them
-          is the progression every lofi generator reaches for. The guide explains what each
-          sounds like without assuming you know what a chord is.
-        </p>
-        <ul className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2">
-          {MOOD_IDS.map((id) => (
-            <li key={id}>
-              <h3 className="font-display text-lg text-bone">{MOODS[id].label}</h3>
-              <p className="text-sm leading-relaxed text-bone-dim">{MOODS[id].blurb}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <footer className="border-t border-edge/60">
-        <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-8 text-sm text-bone-faint">
-          <span>Porchlight</span>
+      <footer className="border-t border-edge/70">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-10 text-sm text-dim">
+          <span className="text-bone">Porchlight</span>
           <Link href="/studio" className="hover:text-bone">Studio</Link>
           <Link href="/render" className="hover:text-bone">Render</Link>
           <Link href="/library" className="hover:text-bone">Library</Link>

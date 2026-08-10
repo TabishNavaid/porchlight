@@ -111,8 +111,9 @@ async function main(): Promise<void> {
       await seedLibrary(tab);
       await tab.reload({ waitUntil: "networkidle" });
     }
-    // Fonts and the lazy client work settle a beat after networkidle.
-    await tab.waitForTimeout(900);
+    // Fonts and the lazy client work settle a beat after networkidle. The
+    // landing page renders a passage on idle before it has anything to draw.
+    await tab.waitForTimeout(page.path === "/" ? 5000 : 900);
     const path = `${out}/${page.name}.png`;
     await tab.screenshot({ path, fullPage: full });
     console.log(`  ${path}`);
