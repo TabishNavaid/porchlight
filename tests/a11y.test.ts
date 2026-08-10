@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { startServer, stopServer } from "./server";
+import { baseUrl } from "./server";
 
 /**
  * WCAG 2.2 AA as a gate, not a nice-to-have.
@@ -14,7 +14,7 @@ import { startServer, stopServer } from "./server";
 
 let browser: Browser;
 let context: BrowserContext;
-let baseUrl = "";
+let url = "";
 
 const PAGES = [
   { path: "/", name: "landing" },
@@ -25,7 +25,7 @@ const PAGES = [
 ];
 
 beforeAll(async () => {
-  baseUrl = await startServer();
+  url = baseUrl();
   browser = await chromium.launch();
   // axe-core needs a context it can inject into every frame of.
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -34,12 +34,11 @@ beforeAll(async () => {
 afterAll(async () => {
   await context?.close();
   await browser?.close();
-  await stopServer();
 });
 
 async function open(path: string): Promise<Page> {
   const page = await context.newPage();
-  await page.goto(`${baseUrl}${path}`, { waitUntil: "networkidle", timeout: 60_000 });
+  await page.goto(`${url}${path}`, { waitUntil: "networkidle", timeout: 60_000 });
   return page;
 }
 

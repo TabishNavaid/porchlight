@@ -24,7 +24,9 @@ Then open <http://localhost:3000>. There is no backend, no database and nothing 
 in to; everything happens on the machine it is running on.
 
 ```bash
-npm test                                  # engine, render pipeline, loudness, accessibility
+npm test                                  # everything: unit run, then the browser run
+npm run test:unit                         # engine, render pipeline, loudness
+npm run test:browser                      # accessibility and the batch path, in Chromium
 npm run render:bars -- --bars 8           # render eight bars to out/eight-bars.wav
 npm run render:track -- --minutes 20      # render a whole track, with a JSON sidecar
 npx tsx scripts/analyse.ts out/x.wav      # level over time, and a seam scan

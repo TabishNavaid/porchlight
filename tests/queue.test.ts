@@ -1,7 +1,7 @@
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { startServer, stopServer } from "./server";
+import { baseUrl } from "./server";
 
 /**
  * The batch path, checked against what is actually on disk.
@@ -18,10 +18,10 @@ import { startServer, stopServer } from "./server";
 
 let browser: Browser;
 let context: BrowserContext;
-let baseUrl = "";
+let url = "";
 
 beforeAll(async () => {
-  baseUrl = await startServer();
+  url = baseUrl();
   browser = await chromium.launch();
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 }, 300_000);
@@ -29,7 +29,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await context?.close();
   await browser?.close();
-  await stopServer();
 });
 
 describe("render queue", () => {
@@ -39,7 +38,7 @@ describe("render queue", () => {
     page.on("pageerror", (error) => failures.push(error.message));
 
     try {
-      await page.goto(`${baseUrl}/bench?mode=queue&count=3&minutes=1`, {
+      await page.goto(`${url}/bench?mode=queue&count=3&minutes=1`, {
         waitUntil: "networkidle",
         timeout: 60_000,
       });

@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 
 import { chromium } from "playwright";
 
-import { startServer, stopServer } from "../tests/server";
+import { startServer, stopServer } from "../tests/app-server";
 
 const LIMIT_MB = 100;
 

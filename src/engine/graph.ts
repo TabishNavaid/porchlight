@@ -215,6 +215,14 @@ function resample(data: Float32Array, rate: number): Float32Array {
  * into the past. The events and their sample positions are identical either
  * way — only the order in which some already-identical numbers get added
  * together differs, which is a question of the last bit of a float.
+ *
+ * That last sentence is true in Chrome and false under `node-web-audio-api`,
+ * which mis-renders one particular node layout and lands about 49 dB below
+ * signal at window boundaries. The buffers this class emits are identical
+ * either way; it is the polyfill's playback of them that is not. Measured, with
+ * the isolation that proves it is not our arithmetic, in ENGINEERING.md. The
+ * practical consequence is that no test may compare two window sizes and assert
+ * sample equality, because that fails in CI and passes in the browser.
  */
 export class OneShotMixer {
   private readonly splitter: ChannelSplitterNode;

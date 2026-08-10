@@ -62,8 +62,10 @@ export default function BenchPage() {
   const [mode, setMode] = useState<"speed" | "memory" | "queue">("speed");
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // Reading the address bar is a subscription to something outside React, and
+    // can only happen once the page is in a browser.
     const requested = new URLSearchParams(window.location.search).get("mode");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMode(requested === "memory" || requested === "queue" ? requested : "speed");
   }, []);
 

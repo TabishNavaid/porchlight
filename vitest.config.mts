@@ -11,6 +11,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    // The browser suites live in vitest.browser.config.mts. They build the app
+    // and drive Chromium, and running that beside these made both flaky.
+    exclude: ["node_modules/**", "tests/a11y.test.ts", "tests/queue.test.ts", "tests/**/*.browser.test.ts"],
     setupFiles: ["tests/setup-audio.ts"],
     testTimeout: 120_000,
     hookTimeout: 120_000,

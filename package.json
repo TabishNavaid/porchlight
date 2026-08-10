@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.browser.config.mts",
+    "test:unit": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.mts",
     "test:watch": "vitest",
     "render:bars": "tsx scripts/render-bars.ts",
     "render:track": "tsx scripts/render-track.ts"
