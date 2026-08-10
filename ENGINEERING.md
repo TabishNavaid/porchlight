@@ -61,3 +61,39 @@ If the polyfill is upgraded, re-run the check before assuming this note is
 still true: a temporary page that calls `renderBars` twice with different
 `windowSeconds` and diffs the output is about forty lines and answers it in a
 minute.
+
+## A verification path that cannot fail is not verification
+
+**Found 2026-08-10, on the landing hero.** The hero renders a passage offline to
+drive its visual. The `catch` around that render set the same status as the
+success path, so a dead engine and a working one produced identical UI, and the
+canvas sat still while the status text said everything was fine. It took a
+detour through the wrong hypothesis — that the animation loop was broken — to
+notice that the two outcomes were indistinguishable by construction.
+
+The rule: if a fallback renders the same thing as success, it is not a fallback,
+it is a way to lose information. Either surface the failure or log it. The same
+mistake shows up as a test that passes whether or not the code under it works —
+the fill-window test that read identically at one beat and sixteen, and the
+first seam test written for the mixer overhang, which passed with the bug
+deliberately reinstated.
+
+A related trap, from measuring the sigils: a measurement taken in a hidden
+browser tab reports no animation, because `requestAnimationFrame` does not run
+there at all. Check `document.visibilityState` before concluding that something
+static is broken.
+
+## Draw every random number, even the ones you throw away
+
+**Found 2026-08-10, in the seed sigil.** Each of the mark's four rings decides
+whether to appear and then draws its angle, sweep and weight from a shared
+stream. Skipping the draws for a ring that is not kept means the next ring reads
+the numbers that belonged to it, so adding or removing one ring silently changes
+every ring after it — two seeds that differ only in whether their second ring
+appears come out with completely different third and fourth rings, and no
+parameter you can point at explains why.
+
+Draw unconditionally, then filter. It costs nothing and it makes each decision
+independent of the ones before it. The same reasoning is why a note's randomness
+is keyed to its index rather than pulled from a running stream: a note the mixer
+discards must not shift the noise every later note gets.

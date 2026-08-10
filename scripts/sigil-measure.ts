@@ -22,6 +22,7 @@ import { chromium } from "playwright";
 import { arcPath, sigil, sigilTint } from "@/components/SeedSigil";
 import { MOOD_IDS } from "@/engine/moods";
 import { hashString, seedToHex } from "@/engine/rng";
+import { deltaE00, hexToLab } from "@/lib/colour";
 
 const NAMES = [
   "3f2a91c", "porchlight", "late library", "two sugars", "night bus",
@@ -46,22 +47,18 @@ function svgFor(seed: number, tint: string, faceGuard = true): string {
 
 /* --------------------------------------------------------------- colour */
 
-function toLab(hex: string): [number, number, number] {
-  const n = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const lin = n.map((v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
-  const [r, g, b] = lin;
-  const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
-  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
-  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
-}
+/**
+ * How different two tints are, as a factor to discount geometric similarity by.
+ *
+ * CIEDE2000 rather than a cosine, because the separation now lives in lightness
+ * as well as hue and a cosine through the origin is nearly blind to lightness.
+ * Normalised against 30, which is a large colour difference — the reference is
+ * arbitrary, so the raw dE is reported alongside every number that uses it.
+ */
+const DE_REFERENCE = 30;
 
-/** Angle between two tints in the chroma plane, as a cosine. */
-function chromaCos(a: string, b: string): number {
-  const [, a1, b1] = toLab(a);
-  const [, a2, b2] = toLab(b);
-  return (a1 * a2 + b1 * b2) / (Math.hypot(a1, b1) * Math.hypot(a2, b2));
+function colourFactor(a: string, b: string): number {
+  return Math.max(0, 1 - deltaE00(hexToLab(a), hexToLab(b)) / DE_REFERENCE);
 }
 
 function summary(values: number[]) {
@@ -73,16 +70,22 @@ function summary(values: number[]) {
 const fmt = (n: number) => n.toFixed(3).padStart(6);
 
 async function main(): Promise<void> {
-  const marks = NAMES.map((name, i) => {
-    const seed = /^[0-9a-f]+$/i.test(name) && name.length <= 8 ? parseInt(name, 16) >>> 0 : hashString(name);
-    const tint = sigilTint(MOOD_IDS[i % MOOD_IDS.length]);
-    const guard = process.env.NO_FACE_GUARD !== "1";
-    return { hex: seedToHex(seed), tint, svg: svgFor(seed, tint, guard) };
-  });
-
   const browser = await chromium.launch();
   const page = await browser.newPage();
   await page.goto("about:blank");
+
+  // Two conditions. The second is the one that matters: batch-rendering twenty
+  // tracks of one style is what this product is for, and there every mark
+  // shares a hue.
+  for (const condition of ["different packs", "one pack"] as const) {
+    const marks = NAMES.map((name, i) => {
+      const seed = /^[0-9a-f]+$/i.test(name) && name.length <= 8 ? parseInt(name, 16) >>> 0 : hashString(name);
+      const pack = condition === "one pack" ? MOOD_IDS[0] : MOOD_IDS[i % MOOD_IDS.length];
+      const tint = sigilTint(pack, seed);
+      const guard = process.env.NO_FACE_GUARD !== "1";
+      return { hex: seedToHex(seed), tint, svg: svgFor(seed, tint, guard) };
+    });
+    console.log(`\n########## ${condition} ##########`);
 
   for (const size of SIZES) {
     // Alpha and premultiplied colour for every mark, rasterised by the browser
@@ -127,17 +130,20 @@ async function main(): Promise<void> {
     const geometry: number[] = [];
     const rgb: number[] = [];
     const combined: number[] = [];
-    const pairs: { a: number; b: number; geom: number; comb: number }[] = [];
+    const pairs: { a: number; b: number; geom: number; comb: number; de: number }[] = [];
 
     for (let i = 0; i < marks.length; i++) {
       for (let j = i + 1; j < marks.length; j++) {
         const g = cos(raster[i].alpha, raster[j].alpha);
         const c = cos(raster[i].rgb, raster[j].rgb);
-        const hue = chromaCos(marks[i].tint, marks[j].tint);
+        const factor = colourFactor(marks[i].tint, marks[j].tint);
         geometry.push(1 - g);
         rgb.push(1 - c);
-        combined.push(1 - g * Math.max(0, hue));
-        pairs.push({ a: i, b: j, geom: 1 - g, comb: 1 - g * Math.max(0, hue) });
+        combined.push(1 - g * factor);
+        pairs.push({
+          a: i, b: j, geom: 1 - g, comb: 1 - g * factor,
+          de: deltaE00(hexToLab(marks[i].tint), hexToLab(marks[j].tint)),
+        });
       }
     }
 
@@ -152,17 +158,22 @@ async function main(): Promise<void> {
     if (size === 24) {
       console.log("\n  six closest by geometry, and what the tint does to them:");
       for (const p of [...pairs].sort((x, y) => x.geom - y.geom).slice(0, 6)) {
-        const same = marks[p.a].tint === marks[p.b].tint;
         console.log(
           `    ${marks[p.a].hex} / ${marks[p.b].hex}  geometry ${(100 * (1 - p.geom)).toFixed(0)}% similar` +
-          `  ->  combined ${(100 * (1 - p.comb)).toFixed(0)}%  ${same ? "SAME TINT" : "different tint"}`,
+          `  ->  combined ${(100 * (1 - p.comb)).toFixed(0)}%   dE ${p.de.toFixed(1)}`,
         );
       }
-      const distinct = new Set(marks.map((m) => m.tint)).size;
-      console.log(`\n  ${distinct} tints across ${marks.length} marks`);
+      const des = pairs.map((p) => p.de).sort((x, y) => x - y);
+      const identical = des.filter((d) => d < 0.5).length;
+      console.log(
+        `\n  ${new Set(marks.map((m) => m.tint)).size} tints across ${marks.length} marks;` +
+        ` dE min ${des[0].toFixed(1)}, median ${des[Math.floor(des.length / 2)].toFixed(1)};` +
+        ` ${identical} of ${des.length} pairs share a tint exactly`,
+      );
     }
   }
 
+  }
   await browser.close();
 }
 

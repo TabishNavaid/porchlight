@@ -89,7 +89,7 @@ export function LibraryClient() {
                   <SeedSigil
                     seed={track.spec.seed}
                     size={44}
-                    tint={sigilTint(track.spec.moodId)}
+                    tint={sigilTint(track.spec.moodId, track.spec.seed)}
                     label={`Seed ${seedToHex(track.spec.seed)}`}
                     className="mt-0.5 shrink-0 text-lamp"
                   />

@@ -48,7 +48,7 @@ async function main(): Promise<void> {
   const cells = NAMES.map((name, i) => {
     const seed = /^[0-9a-f]+$/i.test(name) && name.length <= 8 ? parseInt(name, 16) >>> 0 : hashString(name);
     // TODO: the pack tints it. Cycling moods stands in until packs exist.
-    return cell(seed, (i % COLS) * CELL, Math.floor(i / COLS) * CELL, seedToHex(seed), sigilTint(MOOD_IDS[i % MOOD_IDS.length]));
+    return cell(seed, (i % COLS) * CELL, Math.floor(i / COLS) * CELL, seedToHex(seed), sigilTint(MOOD_IDS[i % MOOD_IDS.length], seed));
   });
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${COLS * CELL}" height="${rows * CELL}" viewBox="0 0 ${COLS * CELL} ${rows * CELL}">

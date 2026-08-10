@@ -144,7 +144,7 @@ export function StudioClient() {
                 track's identity rather than decoration. Hidden from the reader:
                 the seed itself is right beside it and says the same thing.
               */}
-              <SeedSigil seed={spec.seed} size={56} tint={sigilTint(spec.moodId)} className="shrink-0" />
+              <SeedSigil seed={spec.seed} size={56} tint={sigilTint(spec.moodId, spec.seed)} className="shrink-0" />
               <div className="flex-1 min-w-[200px]">
                 <label htmlFor="seed-input" className="mb-1 block text-sm text-bone-dim">
                   Seed or phrase

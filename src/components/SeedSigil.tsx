@@ -1,4 +1,5 @@
 import { mulberry32 } from "@/engine/rng";
+import { hexToLab, labToHex } from "@/lib/colour";
 
 /**
  * The mark a seed makes.
@@ -49,8 +50,35 @@ export const SIGIL_TINTS: Record<string, string> = {
 
 export const SIGIL_TINT_DEFAULT = "#f2ce7e";
 
-export function sigilTint(packId?: string): string {
-  return (packId && SIGIL_TINTS[packId]) || SIGIL_TINT_DEFAULT;
+/**
+ * Lightness steps within a pack.
+ *
+ * Hue alone leaves the common case unimproved: rendering twenty tracks of one
+ * style is what this product is for, and in that batch every mark shares a hue
+ * and the separation falls back to geometry. Four steps of L* inside the pack's
+ * own hue give tracks somewhere else to differ without touching the geometry
+ * floor or the family the hues establish.
+ */
+const LIGHTNESS_STEPS = [-8, -2.7, 2.7, 8];
+
+const tintCache = new Map<string, string>();
+
+export function sigilTint(packId?: string, seed?: number): string {
+  const base = (packId && SIGIL_TINTS[packId]) || SIGIL_TINT_DEFAULT;
+  if (seed === undefined) return base;
+
+  // A hash of its own, so which step a track lands on is independent of every
+  // geometry draw — two marks that came out similar are not also pushed to the
+  // same lightness by sharing a prefix of the same stream.
+  const step = LIGHTNESS_STEPS[(Math.imul(seed >>> 0, 0x2545f491) >>> 28) & 3];
+  const key = `${base}:${step}`;
+  const hit = tintCache.get(key);
+  if (hit) return hit;
+
+  const [l, a, b] = hexToLab(base);
+  const shifted = labToHex([l + step, a, b]);
+  tintCache.set(key, shifted);
+  return shifted;
 }
 
 export interface SigilArc {
