@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Announcer } from "@/components/Announcer";
 import { Fader } from "@/components/Fader";
 import { GlossaryTip } from "@/components/GlossaryTip";
+import { SeedSigil } from "@/components/SeedSigil";
 import { LoopStrip } from "@/components/LoopStrip";
 import { TimeReadout } from "@/components/TimeReadout";
 import { progressionLabels } from "@/engine/compose";
@@ -138,6 +139,12 @@ export function StudioClient() {
               <GlossaryTip id="seed" />
             </h2>
             <div className="flex flex-wrap items-end gap-3">
+              {/*
+                The mark comes from the same number the music does, so it is the
+                track's identity rather than decoration. Hidden from the reader:
+                the seed itself is right beside it and says the same thing.
+              */}
+              <SeedSigil seed={spec.seed} size={56} className="shrink-0 text-lamp" />
               <div className="flex-1 min-w-[200px]">
                 <label htmlFor="seed-input" className="mb-1 block text-sm text-bone-dim">
                   Seed or phrase

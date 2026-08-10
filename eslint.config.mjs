@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored reference, kept verbatim so it can be read against. Never built.
+    "src/components/ui/music-player-widget.tsx",
   ]),
 ]);
 

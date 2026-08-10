@@ -9,7 +9,75 @@
 
 import { mkdir } from "node:fs/promises";
 
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
+
+import { getMood, MOOD_IDS } from "@/engine/moods";
+import { hashString } from "@/engine/rng";
+import { buildSidecar, defaultTrackName, normalizeSpec, DEFAULT_SPEC } from "@/engine/spec";
+
+/**
+ * A library with nothing in it tells you nothing about how the library looks.
+ * These are the records a real render would have written, built through the
+ * same `buildSidecar` the renderer uses so the shapes cannot drift.
+ */
+function fakeLibrary() {
+  const names = ["night shift", "second coffee", "the long way round", "reading week"];
+  return names.map((title, i) => {
+    const spec = normalizeSpec({
+      ...DEFAULT_SPEC,
+      seed: hashString(title),
+      moodId: MOOD_IDS[(i * 3) % MOOD_IDS.length],
+      bpm: getMood(MOOD_IDS[(i * 3) % MOOD_IDS.length]).bpm[0] + 2,
+      minutes: [60, 30, 45, 20][i],
+    });
+    const renderedAt = Date.UTC(2026, 7, 4 + i, 9 + i * 3, 12);
+    const durationSeconds = spec.minutes * 60 + 8;
+    return {
+      id: `demo-${i}`,
+      name: title,
+      spec,
+      sidecar: buildSidecar({
+        name: defaultTrackName(spec),
+        spec,
+        renderedAt: new Date(renderedAt).toISOString(),
+        durationSeconds,
+        integratedLufs: -14.18 + i * 0.03,
+        truePeakDb: -1.24 - i * 0.05,
+        gainAppliedDb: 3.1,
+        targetLufs: -14,
+      }),
+      renderedAt,
+      durationSeconds,
+      integratedLufs: -14.18 + i * 0.03,
+      truePeakDb: -1.24 - i * 0.05,
+      fileName: `${defaultTrackName(spec)}.wav`,
+      folderName: "Porchlight",
+    };
+  });
+}
+
+async function seedLibrary(page: Page): Promise<void> {
+  await page.evaluate(async (tracks) => {
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open("porchlight", 1);
+      open.onupgradeneeded = () => {
+        const dbi = open.result;
+        if (!dbi.objectStoreNames.contains("jobs")) dbi.createObjectStore("jobs", { keyPath: "id" });
+        if (!dbi.objectStoreNames.contains("tracks")) {
+          dbi.createObjectStore("tracks", { keyPath: "id" }).createIndex("by-date", "renderedAt");
+        }
+        if (!dbi.objectStoreNames.contains("settings")) dbi.createObjectStore("settings");
+      };
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("tracks", "readwrite");
+        for (const track of tracks) tx.objectStore("tracks").put(track);
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }, fakeLibrary());
+}
 
 const PAGES = [
   { path: "/", name: "landing" },
@@ -39,6 +107,10 @@ async function main(): Promise<void> {
   for (const page of PAGES) {
     const tab = await context.newPage();
     await tab.goto(`${base}${page.path}`, { waitUntil: "networkidle", timeout: 60_000 });
+    if (page.path === "/library") {
+      await seedLibrary(tab);
+      await tab.reload({ waitUntil: "networkidle" });
+    }
     // Fonts and the lazy client work settle a beat after networkidle.
     await tab.waitForTimeout(900);
     const path = `${out}/${page.name}.png`;

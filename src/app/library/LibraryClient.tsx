@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { GlossaryTip } from "@/components/GlossaryTip";
+import { SeedSigil } from "@/components/SeedSigil";
 import { formatClock } from "@/components/TimeReadout";
 import { getMood } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
@@ -84,11 +85,19 @@ export function LibraryClient() {
             const onTarget = Math.abs(track.integratedLufs - track.sidecar.loudness.targetLufs) <= 0.5;
             return (
               <li key={track.id} className="rounded-xl border border-edge bg-panel p-4">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="font-display text-xl">{track.name}</h2>
-                  <span className="font-mono text-xs text-bone-faint">
-                    {new Date(track.renderedAt).toLocaleString()}
-                  </span>
+                <div className="flex items-start gap-4">
+                  <SeedSigil
+                    seed={track.spec.seed}
+                    size={44}
+                    label={`Seed ${seedToHex(track.spec.seed)}`}
+                    className="mt-0.5 shrink-0 text-lamp"
+                  />
+                  <div className="flex flex-1 flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="font-display text-xl">{track.name}</h2>
+                    <span className="font-mono text-xs text-bone-faint">
+                      {new Date(track.renderedAt).toLocaleString()}
+                    </span>
+                  </div>
                 </div>
 
                 <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
