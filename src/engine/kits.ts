@@ -139,16 +139,18 @@ export const LOG_DRUM_DEGREES = [0, 3, 5, 7, 10];
 
 export type DrumKitId = "boomBap" | "sub808" | "house" | "brushed" | "afroLofi";
 
-/** Every kit that exists, fixtures included. Tests and the timbre sheet. */
+/** Every kit that exists. */
 export const DRUM_KIT_IDS: DrumKitId[] = ["boomBap", "sub808", "house", "brushed", "afroLofi"];
 
 /**
- * The kits a person may actually be given. Anything user-facing reads this.
+ * The kits a person may actually be given.
  *
- * `afroLofi` is a fixture that exists to exercise the log drum and the shaker,
- * and a half-built kit in a picker ships as though it were finished.
+ * Identical to `DRUM_KIT_IDS` now that `afroLofi` has a pack behind it. Kept as
+ * its own list because the next fixture will want somewhere to not be.
  */
-export const SHIPPING_KIT_IDS: DrumKitId[] = ["boomBap", "sub808", "house", "brushed"];
+export const SHIPPING_KIT_IDS: DrumKitId[] = [
+  "boomBap", "sub808", "house", "brushed", "afroLofi",
+];
 
 /**
  * The six inharmonic ratios of a metallic hat.
@@ -237,26 +239,20 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
   },
 
   /**
-   * FIXTURE — not a shipping kit. Delete when SPEC-V2's packs land.
+   * Afro-lofi: log drum, shaker, and a kick that stays out of their way.
    *
-   * This exists for one reason: to give the log drum and the shaker a caller,
-   * so they are exercised rather than sitting in the codebase looking like
-   * progress. It is not a design. The kick and the snare are boom bap's,
-   * unedited, and nothing here is a claim about what the Afro-lofi pack will
-   * sound like — VOICES.md §5 names the log drum as that pack's identifier and
-   * SPEC-V2 §10 owns the pack itself.
-   *
-   * It is excluded from `SHIPPING_KIT_IDS`, which is what any pack list, picker
-   * or piece of UI must read. `DRUM_KIT_IDS` keeps it so tests and the timbre
-   * sheet can reach it. If it is still here when the packs are written, delete
-   * it — do not promote it.
+   * This began as a fixture — somewhere for the log drum and shaker to be
+   * heard while nothing played them. The Afro-lofi pack is now its caller, so
+   * it is a real kit and is in `SHIPPING_KIT_IDS`. The kick and snare are
+   * tuned away from boom bap's: a touch lower and softer, because the log drum
+   * is carrying the melody down there and two things cannot both be the hook.
    */
   afroLofi: {
     id: "afroLofi",
-    label: "Afro-lofi (fixture)",
+    label: "Afro-lofi",
     kick: {
-      baseFreq: 58, pitchDropOctaves: 3, pitchDropTime: 0.028,
-      bodyDecay: 0.32, clickAmount: 0.45, saturation: 0.5,
+      baseFreq: 54, pitchDropOctaves: 3, pitchDropTime: 0.03,
+      bodyDecay: 0.3, clickAmount: 0.32, saturation: 0.4,
     },
     snare: {
       noiseCentre: 2000, noiseQ: 1.0, bodyFreqs: [186, 338],

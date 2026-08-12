@@ -1,0 +1,38 @@
+/**
+ * Felt Piano. A piano with the felt down, in a room, and nothing else at all.
+ *
+ * No drums, no bass, no melody — piano and room tone, as SPEC-V2 asks. The
+ * faders are how a pack says that, and it is the reason `StylePack` carries a
+ * mix at all: without it this would have been Chillhop with a quiet kit.
+ * Surface noise goes *up*, because a recording this bare is mostly room.
+ */
+
+import { BASS_VOICE, KEYS_VOICE, MELODY_VOICE } from "@/engine/voices";
+
+import type { StylePack } from "../pack";
+
+export const FELT_PIANO: StylePack = {
+  id: "felt-piano",
+  name: "Felt Piano",
+  blurb: "A piano with the felt down, in a room, and nothing else at all.",
+
+  tempo: { min: 60, max: 75, default: 66 },
+  swingDefault: 22,
+  feel: "swung16",
+
+  kitId: "brushed",
+
+  instruments: {
+    keys: KEYS_VOICE,
+    melody: MELODY_VOICE,
+    bass: BASS_VOICE,
+  },
+
+  voicing: "open",
+  register: "low",
+  fxId: "hall",
+
+  moodIds: ["paper-cranes", "slow-elevator"],
+  arc: "flat",
+  mix: { drums: 0, bass: 0, melody: 0, space: 58, crackle: 44, tapeDust: 46 },
+};

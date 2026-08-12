@@ -33,7 +33,7 @@ import type { DrumKitId } from "@/engine/kits";
 import type { FeelId } from "@/engine/feels";
 import type { FxProfileId } from "@/engine/fx";
 import type { MoodId } from "@/engine/moods";
-import { normalizeSpec, type ArcIntensity, type TrackSpec } from "@/engine/spec";
+import { DEFAULT_MIX, normalizeSpec, type ArcIntensity, type MixSpec, type TrackSpec } from "@/engine/spec";
 import type { InstrumentSpec } from "@/engine/voices";
 import type { RegisterId, VoicingStrategy } from "@/engine/voicings";
 
@@ -62,6 +62,16 @@ export interface StylePack {
   moodIds: readonly MoodId[];
   /** How sections evolve. One of four presets, not a description. */
   arc: ArcIntensity;
+  /**
+   * Fader positions this style needs, merged over the defaults.
+   *
+   * Not a mixing desk for packs — it is here because several styles are defined
+   * by what they leave out. Felt Piano is "piano and room tone only" and Drone
+   * has no pulse at all; without this they would be Chillhop with a quiet kit.
+   * The user's own faders still win afterwards, because this only seeds the
+   * spec.
+   */
+  mix?: Partial<MixSpec>;
 }
 
 /**
@@ -85,6 +95,7 @@ export function packToSpec(pack: StylePack, seed: number, overrides: Partial<Tra
     register: pack.register,
     fxId: pack.fxId,
     arc: pack.arc,
+    mix: { ...DEFAULT_MIX, ...pack.mix },
     ...overrides,
   });
 }

@@ -18,7 +18,9 @@
 import { describe, expect, it } from "vitest";
 
 import { SAMPLE_RATE } from "@/engine/spec";
+import { DEFAULT_INSTRUMENTS } from "@/engine/voices";
 import { renderBars } from "@/render/offline";
+import { CHILLHOP } from "@/styles/packs/chillhop";
 import { PACKS, packToSpec } from "@/styles";
 
 const SEED = 0x3f2a91c;
@@ -83,7 +85,21 @@ describe("style packs", () => {
         expect(peak).toBeLessThan(0.99);
       }, 120_000);
 
-      it("puts its own instruments in the render", async () => {
+      /**
+       * Only meaningful for a pack that declares its own instruments.
+       *
+       * Three of the fourteen — Lo-fi House, Felt Piano and Café Jazz — use the
+       * default piano deliberately, and comparing their render against the
+       * defaults is comparing a thing to itself. The point of the case is that
+       * the plumbing carries a pack's choice into `renderTrack`, which it can
+       * only demonstrate where there is a choice to carry.
+       */
+      it("puts its own instruments in the render", async ({ skip }) => {
+        const ownVoices = pack.instruments.keys.id !== DEFAULT_INSTRUMENTS.keys.id
+          || pack.instruments.melody.id !== DEFAULT_INSTRUMENTS.melody.id
+          || pack.instruments.bass.id !== DEFAULT_INSTRUMENTS.bass.id;
+        if (!ownVoices) skip("uses the default instruments by design");
+
         const spec = packToSpec(pack, SEED, { minutes: 4 });
         const withPack = await renderBars(spec, 0, 4, SAMPLE_RATE, 2, {
           instruments: pack.instruments,
@@ -102,4 +118,47 @@ describe("style packs", () => {
       }, 120_000);
     });
   }
+});
+
+/* ------------------------------------------------------ genuinely different */
+
+/**
+ * A pack that only changes the chord bank is the failure this whole track
+ * exists to prevent.
+ *
+ * "Mood" already meant a chord bank, and every track sounding like the same
+ * genre with different chords is what SPEC-V2 §3 set out to fix. So being a
+ * pack has a floor: three of the six axes that decide what a style *is* must
+ * differ from the reference. Chord bank is deliberately not one of the six —
+ * changing it is not a style, it is a mood.
+ */
+describe("every pack is a style, not a mood", () => {
+  const axes = ["feel", "kitId", "keys voice", "voicing", "register", "fxId"] as const;
+
+  for (const pack of PACKS) {
+    if (pack.id === CHILLHOP.id) continue;
+
+    it(`${pack.name} differs from Chillhop on at least three axes`, () => {
+      const differs = [
+        pack.feel !== CHILLHOP.feel,
+        pack.kitId !== CHILLHOP.kitId,
+        pack.instruments.keys.id !== CHILLHOP.instruments.keys.id,
+        pack.voicing !== CHILLHOP.voicing,
+        pack.register !== CHILLHOP.register,
+        pack.fxId !== CHILLHOP.fxId,
+      ];
+      const changed = axes.filter((_, i) => differs[i]);
+      expect(changed.length, `only changed: ${changed.join(", ") || "nothing"}`)
+        .toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  it("ships fourteen", () => {
+    expect(PACKS.length).toBe(14);
+  });
+
+  it("gives every pack a distinct id and name", () => {
+    expect(new Set(PACKS.map((p) => p.id)).size).toBe(PACKS.length);
+    expect(new Set(PACKS.map((p) => p.name)).size).toBe(PACKS.length);
+  });
 });
