@@ -74,6 +74,36 @@ const empty = (): FeelPattern => ({
   kick: [], snare: [], hat: [], openHatSteps: [], rim: [], ghosts: false,
 });
 
+/**
+ * How strongly a grammar answers the phrase density wave.
+ *
+ * The wave already drives melody density and filter brightness; drums ignored
+ * it, and at swung16's density that was most of why a Chillhop render measured
+ * 0.63 dB of per-bar variation across four minutes — the hats are so
+ * continuous that whatever else changes averages itself flat. Halftime measured
+ * 1.90 dB from the same seed and the same phrase layer, purely because fewer,
+ * heavier hits let bar-to-bar changes register.
+ *
+ * So the response is per grammar rather than global. A sparse grammar already
+ * has the movement and does not need it applied twice; a dense one is where it
+ * has to come from.
+ */
+const DENSITY_RESPONSE: Record<FeelId, number> = {
+  swung16: 1,
+  straight: 0.5,
+  shuffle: 0.8,
+  breakbeat: 0.7,
+  bossa: 0.4,
+  // Already sparse by construction. Its 1.90 dB came for free.
+  halftime: 0.25,
+};
+
+/** Clamp a 0.4-1.4 density wave into a fill multiplier for this grammar. */
+function fillFactor(feel: FeelId, density: number): number {
+  const response = DENSITY_RESPONSE[feel] ?? 0.5;
+  return 1 + (density - 1) * response;
+}
+
 /* ------------------------------------------------------------------ swung16 */
 
 const KICK_CANDIDATES = [3, 6, 7, 8, 10, 11, 14];
@@ -84,7 +114,7 @@ const KICK_WEIGHTS = [2, 3, 1.5, 2.5, 3, 1.5, 2];
  * 4 occasionally shoved a sixteenth late, eighth or sixteenth hats with an
  * accent every beat.
  */
-function swung16(rng: Rng): FeelPattern {
+function swung16(rng: Rng, fill: number): FeelPattern {
   const out = empty();
   out.ghosts = true;
 
@@ -109,9 +139,20 @@ function swung16(rng: Rng): FeelPattern {
     });
   }
 
-  const stride = chance(rng, 0.35) ? 1 : 2;
+  /**
+   * The hats answer the phrase wave, in two ways at once.
+   *
+   * Thinning a sixteenth pattern to an eighth one is a bigger change than
+   * dropping the odd hat, so the stride responds as well as the drop chance.
+   * Between them a thin phrase loses roughly 40% of its hats and a full one
+   * loses almost none, which is movement without a single new event type.
+   */
+  const sixteenthChance = Math.max(0.05, Math.min(0.85, 0.35 * fill));
+  const dropChance = Math.max(0.02, Math.min(0.55, 0.06 + (1 - fill) * 0.5));
+
+  const stride = chance(rng, sixteenthChance) ? 1 : 2;
   for (let step = 0; step < STEPS; step += stride) {
-    if (chance(rng, 0.06)) continue;
+    if (chance(rng, dropChance)) continue;
     const accent = step % 4 === 0;
     if (chance(rng, step === 14 ? 0.22 : 0.03)) out.openHatSteps.push(step);
     out.hat.push({ step, accent: accent ? randRange(rng, 0.42, 0.58) : randRange(rng, 0.2, 0.36) });
@@ -158,7 +199,7 @@ function straight(rng: Rng): FeelPattern {
  * makes the snare feel like it arrives late even though it is exactly on 3.
  * Sparse kicks, because the space is the point.
  */
-function halftime(rng: Rng): FeelPattern {
+function halftime(rng: Rng, fill: number): FeelPattern {
   const out = empty();
   out.ghosts = true;
 
@@ -173,8 +214,9 @@ function halftime(rng: Rng): FeelPattern {
   // The one snare. Displaced a sixteenth now and then, never doubled.
   out.snare.push({ step: chance(rng, 0.15) ? 9 : 8, accent: randRange(rng, 0.8, 1) });
 
+  const halftimeDrop = Math.max(0.03, Math.min(0.4, 0.1 + (1 - fill) * 0.4));
   for (let step = 0; step < STEPS; step += chance(rng, 0.5) ? 1 : 2) {
-    if (chance(rng, 0.1)) continue;
+    if (chance(rng, halftimeDrop)) continue;
     if (chance(rng, step === 14 ? 0.18 : 0.02)) out.openHatSteps.push(step);
     out.hat.push({ step, accent: step % 4 === 0 ? randRange(rng, 0.38, 0.52) : randRange(rng, 0.16, 0.3) });
   }
@@ -271,15 +313,27 @@ function breakbeat(rng: Rng): FeelPattern {
 }
 
 /** The grammar for one bar. Pure in (feel, rng, bar). */
-export function feelPattern(feel: FeelId, rng: Rng, bar: number): FeelPattern {
+/**
+ * The grammar for one bar. Pure in (feel, rng, bar, density).
+ *
+ * `density` is the phrase wave, 0.4 to 1.4. It reaches the hats and, through
+ * `ghostScale`, the ghost budget in `composeDrums`.
+ */
+export function feelPattern(feel: FeelId, rng: Rng, bar: number, density = 1): FeelPattern {
+  const fill = fillFactor(feel, density);
   switch (feel) {
     case "straight": return straight(rng);
-    case "halftime": return halftime(rng);
+    case "halftime": return halftime(rng, fill);
     case "shuffle": return shuffle(rng);
     case "bossa": return bossa(rng, bar);
     case "breakbeat": return breakbeat(rng);
     case "swung16":
     default:
-      return swung16(rng);
+      return swung16(rng, fill);
   }
+}
+
+/** How much of the drawn ghost budget this grammar keeps at this density. */
+export function ghostScale(feel: FeelId, density: number): number {
+  return fillFactor(feel, density);
 }

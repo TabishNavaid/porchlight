@@ -20,7 +20,7 @@ import { parseSeed, seedToHex } from "./rng";
  * Bump on any change that alters the audio for a given spec. Sidecars record it
  * so an old track can be identified as un-reproducible by a newer engine.
  */
-export const ENGINE_VERSION = "1.1.0";
+export const ENGINE_VERSION = "1.2.0";
 
 export const SAMPLE_RATE = 44100;
 

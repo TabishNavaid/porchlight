@@ -17,7 +17,7 @@ offline renderer schedule from it, which is what makes the preview a true
 prediction of the file. Voices are per-sample arithmetic written into a mixer
 buffer, not Web Audio nodes; Tone owns the buses and the FX only.
 
-`ENGINE_VERSION` is **1.1.0**. The voice architecture changed the audio for
+`ENGINE_VERSION` is **1.2.0**. The voice architecture changed the audio for
 every spec, so tracks rendered by 1.0.0 cannot be reproduced. The library
 surfaces this per row rather than leaving it in a sidecar nobody reads.
 
@@ -69,6 +69,37 @@ Every pair of feels is asserted to differ in *placement* — Jaccard overlap of
 (kind, step) sets below 0.5 over sixteen bars. Level is deliberately not the
 measure: a grammar producing the same onsets more quietly would pass a loudness
 test and still be the same rhythm.
+
+### Arrangement dynamics, and why per-bar RMS is the wrong meter for it
+
+The phrase density wave now reaches the drums: hats thin and fill with it, and
+the ghost budget is scaled by it, per grammar (`DENSITY_RESPONSE` in
+`feels.ts` — swung16 answers fully, halftime barely, since it is already sparse
+and measured 1.90 dB without help).
+
+**It works at the pattern level and barely moves the mix.** Over 72 bars of
+Chillhop the wave runs 0.42–1.35 and hats go 0 to 16 a bar, sd 4.33; hits per
+bar sd 5.12. Full-mix per-bar RMS went 0.63 → **0.71 dB**. The target was 1.5.
+
+The reason is energy share, measured by muting one part at a time over 16 bars:
+
+| Part | Share of total energy |
+|---|---|
+| bass | **62.7%** |
+| keys | 18.4% |
+| drums (all of them) | 17.9% |
+| melody | 0.5% |
+
+Hats and ghosts are perhaps a third of the drum bus — about 6% of the mix.
+Removing *every* hat in a bar moves its RMS by a few tenths of a decibel. Bass
+soloed varies only 1.11 dB across the same 72 bars, so even the dominant part is
+not moving enough on its own.
+
+So per-bar full-mix RMS cannot reach 1.5 dB from drum density. Reaching it means
+the wave has to touch the bass, which is a musical decision about thinning the
+low end in quiet phrases rather than a tuning exercise — and it is not made
+here. If the intent is to verify drum movement, measure the drum bus or the
+event counts, where the change is unmistakable.
 
 ### Kits
 

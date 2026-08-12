@@ -17,7 +17,7 @@ import {
   barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement, type Section,
 } from "./sections";
 import type { TrackSpec } from "./spec";
-import { feelPattern } from "./feels";
+import { feelPattern, ghostScale } from "./feels";
 import { getDrumKit, LOG_DRUM_DEGREES } from "./kits";
 import { getRegister, isSequential, voiceChord } from "./voicings";
 import {
@@ -175,7 +175,7 @@ function composeDrums(
    * and the humanising drag are the same craft whatever the grammar, so they
    * stay here.
    */
-  const pattern = feelPattern(spec.feel, rng, bar);
+  const pattern = feelPattern(spec.feel, rng, bar, phrase.density);
 
   for (const placement of pattern.kick) {
     used.add(placement.step);
@@ -190,7 +190,10 @@ function composeDrums(
   // sparse on purpose — a ghost on every off-sixteenth stops being a detail and
   // becomes the pattern. Drawn whatever the grammar says, so a feel that does
   // not want them cannot shift the fill that comes after.
-  const ghostBudget = pickWeighted(ghostRng, [0, 1, 2, 3], [1.5, 3, 3, 1.5]);
+  // Drawn first, then scaled by the phrase wave: the draw stays unconditional
+  // so a thin phrase cannot shift the numbers every later part is given.
+  const drawnGhosts = pickWeighted(ghostRng, [0, 1, 2, 3], [1.5, 3, 3, 1.5]);
+  const ghostBudget = Math.round(drawnGhosts * ghostScale(spec.feel, phrase.density));
   let ghosts = 0;
   for (let step = 0; step < STEPS && ghosts < ghostBudget; step++) {
     if (used.has(step) || step % 4 === 0) continue;
