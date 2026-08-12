@@ -14,6 +14,10 @@
  * job, so this module stays testable without an audio context.
  */
 
+import {
+  DEFAULT_KIT_ID, METAL_RATIOS, getDrumKit,
+  type DrumKitId, type DrumKitParams, type HatParams, type KickParams, type SnareParams,
+} from "./kits";
 import { mulberry32, type Rng } from "./rng";
 
 /* ------------------------------------------------------------ tiny filters */
@@ -41,6 +45,52 @@ function highpassInPlace(data: Float32Array, cutoffHz: number, sampleRate: numbe
     y += (data[i] - y) * a;
     data[i] -= y;
   }
+}
+
+/**
+ * A biquad, because one-poles cannot be resonant and resonance is the point.
+ *
+ * The one-pole filters above roll off at 6 dB per octave and have no Q at all.
+ * That is fine for taking the top off noise and useless for anything that has
+ * to ring: six squares behind a one-pole highpass measured 0.727 spectral
+ * flatness against filtered noise's 0.733, which is to say it *was* noise.
+ * RBJ coefficients, applied in direct form 1.
+ */
+export function biquadInPlace(
+  data: Float32Array,
+  kind: "highpass" | "bandpass",
+  freqHz: number,
+  q: number,
+  sampleRate: number,
+  passes = 1,
+): void {
+  const w0 = (2 * Math.PI * Math.min(freqHz, sampleRate * 0.49)) / sampleRate;
+  const cos = Math.cos(w0);
+  const alpha = Math.sin(w0) / (2 * Math.max(0.05, q));
+
+  const a0 = 1 + alpha;
+  const a1 = -2 * cos;
+  const a2 = 1 - alpha;
+  const [b0, b1, b2] = kind === "highpass"
+    ? [(1 + cos) / 2, -(1 + cos), (1 + cos) / 2]
+    : [alpha, 0, -alpha];
+
+  for (let p = 0; p < passes; p++) {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < data.length; i++) {
+      const x0 = data[i];
+      const y0 = (b0 / a0) * x0 + (b1 / a0) * x1 + (b2 / a0) * x2 - (a1 / a0) * y1 - (a2 / a0) * y2;
+      x2 = x1; x1 = x0; y2 = y1; y1 = y0;
+      data[i] = y0;
+    }
+  }
+}
+
+/** Total energy. What integrated loudness actually responds to. */
+function energy(data: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+  return sum;
 }
 
 function white(rng: Rng, length: number): Float32Array {
@@ -73,79 +123,171 @@ function fadeOut(data: Float32Array, samples: number): void {
 
 /* -------------------------------------------------------------- drum voices */
 
-export type DrumVoice = "kick" | "snare" | "ghost" | "hat" | "openhat" | "rim";
+export type DrumVoice =
+  | "kick" | "snare" | "ghost" | "hat" | "openhat" | "rim" | "shaker" | "logdrum";
 
 /**
- * A soft, round kick: a sine whose pitch drops fast from 115 Hz to 44 Hz, with
- * a very short filtered click on the front so it reads through a phone speaker.
+ * A kick, from six numbers.
+ *
+ * A sine whose pitch falls from `pitchDropOctaves` above `baseFreq` down to it,
+ * with an optional filtered noise transient on the front. The two parameters
+ * that decide what instrument this is are `pitchDropTime` and `bodyDecay`: fall
+ * in fifteen milliseconds and it is a machine, fall in sixty and decay for a
+ * second and it is an 808.
  */
-function kick(rng: Rng, sr: number): Float32Array {
-  const len = Math.floor(sr * 0.7);
+function kick(rng: Rng, sr: number, p: KickParams, subFloorHz: number): Float32Array {
+  /**
+   * `bodyDecay` is a time to −40 dB, so the time constant is that over 4.6.
+   *
+   * Read as a time constant — which is what this was — the 808's 1.2 s meant
+   * −8.7 dB at 1.2 s and 5.5 s to −40 dB. At 68 bpm that kick was still sounding
+   * when the next one arrived, every time, so its low band never fell far enough
+   * between hits to be measured at all. The sub was continuously energised, and
+   * every LUFS pass was paying for it.
+   */
+  const tau = p.bodyDecay / 4.6;
+  const len = Math.floor(sr * (p.bodyDecay + 0.15));
   const out = new Float32Array(len);
-  const f0 = 118;
-  const f1 = 44;
-  const pitchTau = 0.045;
-  const ampTau = 0.16;
+  const top = p.baseFreq * Math.pow(2, p.pitchDropOctaves);
   let phase = 0;
+  // `tanh` needs to be driven to do anything; 1 + 6x reaches audible fatness at
+  // saturation 0.5 and hard clipping at 1.
+  const drive = 1 + p.saturation * 6;
   for (let i = 0; i < len; i++) {
     const t = i / sr;
-    const f = f1 + (f0 - f1) * Math.exp(-t / pitchTau);
+    const f = p.baseFreq + (top - p.baseFreq) * Math.exp(-t / p.pitchDropTime);
     phase += (2 * Math.PI * f) / sr;
-    const amp = Math.exp(-t / ampTau) * (1 - Math.exp(-t / 0.002));
-    out[i] = Math.sin(phase) * amp;
+    const amp = Math.exp(-t / tau) * (1 - Math.exp(-t / 0.002));
+    const body = Math.sin(phase);
+    out[i] = (p.saturation > 0 ? Math.tanh(body * drive) / Math.tanh(drive) : body) * amp;
   }
+
+  // Drawn whether or not it is used: a kit with no click must not shift the
+  // noise every later voice in this kit gets. ENGINEERING.md, unconditional draws.
   const click = white(rng, Math.floor(sr * 0.006));
   lowpassInPlace(click, 2600, sr);
   for (let i = 0; i < click.length; i++) {
-    out[i] += click[i] * 0.35 * Math.exp(-(i / sr) / 0.0015);
+    out[i] += click[i] * p.clickAmount * Math.exp(-(i / sr) / 0.0015);
   }
+
+  // Everything under the floor is headroom spent on air nobody can move.
+  biquadInPlace(out, "highpass", subFloorHz, 0.707, sr, 2);
+
   fadeOut(out, Math.floor(sr * 0.02));
   return normalize(out, 0.98);
 }
 
 /**
- * Snare: a band of noise plus two quiet tones for body. Kept dry and short —
- * the room comes from the reverb send, not from the hit.
+ * A snare, or a brush, which is a different instrument wearing the same name.
+ *
+ * The ordinary path is a band of noise over two detuned sines, with the sharp
+ * front edge that makes a stick hit read as a stick hit. The brush path removes
+ * exactly that: no transient, a 30–80 ms swell instead, and a slow amplitude
+ * modulation over the top so the noise moves the way wire moves across a head.
+ * It is not this path with the treble turned down — the envelope is a different
+ * shape and the body sines are nearly gone.
  */
-function snare(rng: Rng, sr: number, dark: boolean, decay: number): Float32Array {
-  const len = Math.floor(sr * (decay + 0.05));
+function snare(rng: Rng, sr: number, p: SnareParams, scale: number): Float32Array {
+  const decay = p.decay * scale;
+  const len = Math.floor(sr * (decay + (p.brush ? p.brushAttack + 0.1 : 0.05)));
+
   const noise = white(rng, len);
-  highpassInPlace(noise, dark ? 220 : 320, sr);
-  lowpassInPlace(noise, dark ? 3200 : 6500, sr);
+  /**
+   * A real band, from the centre and Q the kit names.
+   *
+   * This was a one-pole either side of the centre, which is not a Q: no
+   * resonance, 6 dB an octave, and `noiseQ` moved the corners around without
+   * ever making the band narrow. A biquad bandpass is what the parameter always
+   * claimed to be, so a nasal snare and a broad one are now actually available.
+   */
+  biquadInPlace(noise, "bandpass", p.noiseCentre, p.noiseQ, sr);
+
   const out = new Float32Array(len);
   let p1 = 0;
   let p2 = 0;
   for (let i = 0; i < len; i++) {
     const t = i / sr;
-    const env = Math.exp(-t / (decay * 0.34)) * (1 - Math.exp(-t / 0.0008));
-    p1 += (2 * Math.PI * 182) / sr;
-    p2 += (2 * Math.PI * 331) / sr;
+
+    let env: number;
+    let swirl = 1;
+    if (p.brush) {
+      // No `1 - exp(-t/0.0008)` here. That term *is* the transient.
+      env = (1 - Math.exp(-t / p.brushAttack)) * Math.exp(-t / (decay * 0.6));
+      swirl = 1 - p.brushSwirlDepth + p.brushSwirlDepth
+        * (0.5 - 0.5 * Math.cos(2 * Math.PI * p.brushSwirlHz * t));
+    } else {
+      env = Math.exp(-t / (decay * 0.34)) * (1 - Math.exp(-t / 0.0008));
+    }
+
+    p1 += (2 * Math.PI * p.bodyFreqs[0]) / sr;
+    p2 += (2 * Math.PI * p.bodyFreqs[1]) / sr;
     const body = (Math.sin(p1) * 0.5 + Math.sin(p2) * 0.32) * Math.exp(-t / 0.055);
-    out[i] = (noise[i] * 0.9 + body * (dark ? 0.35 : 0.5)) * env;
+
+    out[i] = (noise[i] * p.noiseBodyMix + body * (1 - p.noiseBodyMix)) * env * swirl;
   }
+
   fadeOut(out, Math.floor(sr * 0.01));
-  return normalize(out, dark ? 0.85 : 0.98);
+  return normalize(out, scale < 1 ? 0.85 : 0.98);
 }
 
-/** Hats: highpassed noise with a little metallic ring from ratioed sines. */
-function hat(rng: Rng, sr: number, decay: number): Float32Array {
+/**
+ * A hat, by one of two routes that share nothing but a name.
+ *
+ * Noise is bandpassed white. Metallic is six squares at inharmonic ratios,
+ * summed and highpassed — the 808 construction. Filtering noise cannot get you
+ * there: what makes the metallic one metallic is that the partials beat against
+ * each other, and noise has no partials to beat.
+ */
+function hat(rng: Rng, sr: number, p: HatParams, decay: number): Float32Array {
   const len = Math.floor(sr * (decay + 0.03));
+
+  // Always drawn, even on the metallic path, which does not use it.
   const noise = white(rng, len);
-  highpassInPlace(noise, 6200, sr);
+  highpassInPlace(noise, p.tone, sr);
+
+  /**
+   * How many partials, and how much of the square each keeps.
+   *
+   * The noise path takes four for its faint ring. The metallic path takes what
+   * the kit asks for, which is three or four — not six. Six squares carry
+   * something like thirty audible partials between them once the odd harmonics
+   * are counted, spread inharmonically across the top of the spectrum, and that
+   * is a definition of noise. It measured as noise: 0.727 flatness against the
+   * noise path's 0.733.
+   */
+  const count = p.path === "metallic"
+    ? Math.max(2, Math.min(METAL_RATIOS.length, Math.round(p.metalPartials)))
+    : 4;
+
   const out = new Float32Array(len);
-  const ratios = [2.0, 3.03, 4.71, 5.43, 6.79];
-  const phases = new Float32Array(ratios.length);
+  const phases = new Float32Array(count);
+
   for (let i = 0; i < len; i++) {
     const t = i / sr;
     const env = Math.exp(-t / (decay * 0.3)) * (1 - Math.exp(-t / 0.0004));
+
     let metal = 0;
-    for (let r = 0; r < ratios.length; r++) {
-      phases[r] += (2 * Math.PI * 317 * ratios[r]) / sr;
-      metal += Math.sin(phases[r]);
+    for (let r = 0; r < count; r++) {
+      phases[r] += (2 * Math.PI * p.metalBase * METAL_RATIOS[r]) / sr;
+      // Square, not sine. The odd harmonics are half of the character.
+      metal += Math.sin(phases[r]) >= 0 ? 1 : -1;
     }
-    out[i] = (noise[i] * 0.85 + (metal / ratios.length) * 0.3) * env;
+    metal /= count;
+
+    out[i] = p.path === "metallic"
+      ? metal * env
+      : (noise[i] * 0.85 + metal * 0.18) * env;
   }
-  highpassInPlace(out, 5200, sr);
+
+  if (p.path === "metallic") {
+    // A resonant band is what turns a bank of squares into an object with a
+    // pitch. A one-pole highpass cannot do it — no Q, 6 dB an octave.
+    biquadInPlace(out, "bandpass", p.tone, p.metalQ, sr, 2);
+    biquadInPlace(out, "highpass", p.tone * 0.7, 0.707, sr);
+  } else {
+    highpassInPlace(out, p.tone * 0.84, sr);
+  }
+
   fadeOut(out, Math.floor(sr * 0.008));
   return normalize(out, 0.9);
 }
@@ -168,16 +310,163 @@ function rim(rng: Rng, sr: number): Float32Array {
   return normalize(out, 0.85);
 }
 
-export function buildDrumKit(seed: number, sampleRate: number): Record<DrumVoice, Float32Array> {
-  const rng = mulberry32((seed ^ 0x5f3a11) >>> 0);
-  return {
-    kick: kick(rng, sampleRate),
-    snare: snare(rng, sampleRate, false, 0.22),
-    ghost: snare(rng, sampleRate, true, 0.1),
-    hat: hat(rng, sampleRate, 0.055),
-    openhat: hat(rng, sampleRate, 0.34),
-    rim: rim(rng, sampleRate),
+/**
+ * Energy per second of each voice, as boom bap makes it.
+ *
+ * Boom bap is the reference because it is the default kit and the one the mix
+ * was balanced against; every other kit is trimmed to match it rather than the
+ * other way round, so the existing balance survives. Measured at 44.1 kHz and
+ * expressed per second, which makes the numbers sample-rate independent.
+ *
+ * Regenerate these if the boom-bap parameters move: they are a snapshot of one
+ * kit, not a law.
+ */
+const REFERENCE_ENERGY: Record<DrumVoice, number> = {
+  kick: 0.02516,
+  snare: 0.00484,
+  ghost: 0.00174,
+  hat: 0.00185,
+  openhat: 0.00639,
+  rim: 0.00122,
+  shaker: 0.00061,
+  logdrum: 0.00790,
+};
+
+/**
+ * Build every voice of a kit from one seeded stream.
+ *
+ * The order of these calls is load-bearing. Each voice draws its noise from the
+ * same `rng`, so adding, removing or reordering a call changes every voice
+ * after it — and each of them draws unconditionally, including the kick's click
+ * at zero amount and the hat's noise on the metallic path, so that two kits
+ * differ by their parameters and not by where they happen to sit in the stream.
+ */
+/**
+ * Shaker: seeds in a gourd, not a hi-hat.
+ *
+ * Noise with a fast attack and a faster decay, weighted to 6–8 kHz, and — the
+ * part that makes it a shaker rather than a short hat — a second, quieter hit a
+ * few milliseconds behind the first. That double is the sound of the contents
+ * hitting the far wall on the way back, and without it the ear files this under
+ * "closed hat" and stops hearing it.
+ */
+function shaker(rng: Rng, sr: number): Float32Array {
+  const len = Math.floor(sr * 0.09);
+  const noise = white(rng, len);
+  biquadInPlace(noise, "bandpass", 7000, 0.8, sr);
+
+  const out = new Float32Array(len);
+  const hit = (start: number, level: number, decay: number) => {
+    for (let i = 0; i < len - start; i++) {
+      const t = i / sr;
+      out[start + i] += noise[i] * level * Math.exp(-t / decay) * (1 - Math.exp(-t / 0.0006));
+    }
   };
+  hit(0, 1, 0.014);
+  hit(Math.floor(sr * 0.011), 0.42, 0.02);
+
+  fadeOut(out, Math.floor(sr * 0.008));
+  return normalize(out, 0.9);
+}
+
+/**
+ * Log drum: a pitched wooden tongue.
+ *
+ * A sine whose pitch falls a couple of semitones in about thirty milliseconds,
+ * with a woody knock on the front. It is close to a kick in construction and
+ * nothing like one in use, because it plays *notes* — the composer tunes it to
+ * scale degrees, and that is the whole reason Afro-lofi is recognisable within
+ * a bar. Built at a reference pitch and resampled per degree by the graph.
+ */
+function logDrum(rng: Rng, sr: number): Float32Array {
+  const len = Math.floor(sr * 0.55);
+  const out = new Float32Array(len);
+  const base = 220;
+  let phase = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const f = base * (1 + 0.14 * Math.exp(-t / 0.03));
+    phase += (2 * Math.PI * f) / sr;
+    const amp = Math.exp(-t / 0.075) * (1 - Math.exp(-t / 0.0015));
+    // A little second harmonic is what stops it reading as a sine tone.
+    out[i] = (Math.sin(phase) + 0.22 * Math.sin(phase * 2)) * amp;
+  }
+
+  const knock = white(rng, Math.floor(sr * 0.008));
+  biquadInPlace(knock, "bandpass", 1800, 1.1, sr);
+  for (let i = 0; i < knock.length; i++) out[i] += knock[i] * 0.3 * Math.exp(-(i / sr) / 0.004);
+
+  fadeOut(out, Math.floor(sr * 0.02));
+  return normalize(out, 0.95);
+}
+
+export function buildDrumKit(
+  seed: number,
+  sampleRate: number,
+  kitId: DrumKitId = DEFAULT_KIT_ID,
+): Record<DrumVoice, Float32Array> {
+  return buildDrumKitFrom(getDrumKit(kitId), seed, sampleRate);
+}
+
+/**
+ * The same, from parameters rather than from a registered kit.
+ *
+ * Exists so `tests/parameters.test.ts` can move one field at a time and hear
+ * whether it did anything. Nothing in the app calls it — a kit is always chosen
+ * by id — but a parameter that only the type system knows about is exactly the
+ * failure this project has now had twice.
+ */
+export function buildDrumKitFrom(
+  kit: DrumKitParams,
+  seed: number,
+  sampleRate: number,
+): Record<DrumVoice, Float32Array> {
+  const rng = mulberry32((seed ^ 0x5f3a11) >>> 0);
+  const built: Record<DrumVoice, Float32Array> = {
+    kick: kick(rng, sampleRate, kit.kick, kit.subFloorHz),
+    snare: snare(rng, sampleRate, kit.snare, 1),
+    // A ghost is the same instrument played lighter: shorter and quieter, but
+    // the same envelope shape, which is what keeps a brushed ghost a brush.
+    ghost: snare(rng, sampleRate, kit.snare, 0.45),
+    hat: hat(rng, sampleRate, kit.hat, kit.hat.decay),
+    openhat: hat(rng, sampleRate, kit.hat, kit.hat.openDecay),
+    rim: rim(rng, sampleRate),
+    // Appended, never inserted: these draw after everything above so adding
+    // them cannot shift a single sample of the six voices that came first.
+    shaker: shaker(rng, sampleRate),
+    logdrum: logDrum(rng, sampleRate),
+  };
+
+  /**
+   * Level parity across kits.
+   *
+   * Every voice above is peak-normalised, which is right for headroom and wrong
+   * for loudness: an 808 kick and a house kick can share a peak and differ by
+   * 4.5 dB in what a meter and an ear both call level, because one of them is
+   * ringing for a second afterwards. That turns "change the kit" into "change
+   * the volume", and a pack that swaps kits would swap perceived loudness for
+   * reasons that have nothing to do with the music.
+   *
+   * So each voice is trimmed to a reference energy for its role — energy, not
+   * peak, because that is what integrated loudness responds to. Roles are
+   * normalised against each other only in the sense that a hat keeps a hat's
+   * reference; kick against kick is the comparison being fixed.
+   */
+  for (const voice of Object.keys(built) as DrumVoice[]) {
+    const perSecond = energy(built[voice]) / sampleRate;
+    // A reference of zero means "leave this alone", which is how the reference
+    // itself gets measured without the trim measuring its own output.
+    if (perSecond <= 0 || REFERENCE_ENERGY[voice] <= 0) continue;
+    const gain = Math.sqrt(REFERENCE_ENERGY[voice] / perSecond);
+    const buffer = built[voice];
+    // Never at the cost of clipping: peak wins if the trim would push past it.
+    let peak = 0;
+    for (let i = 0; i < buffer.length; i++) peak = Math.max(peak, Math.abs(buffer[i]) * gain);
+    const safe = peak > 0.99 ? gain * (0.99 / peak) : gain;
+    for (let i = 0; i < buffer.length; i++) buffer[i] *= safe;
+  }
+
+  return built;
 }
 
 /* ---------------------------------------------------------------- textures */

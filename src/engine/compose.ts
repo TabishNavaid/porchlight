@@ -17,11 +17,14 @@ import {
   barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement, type Section,
 } from "./sections";
 import type { TrackSpec } from "./spec";
+import { getDrumKit, LOG_DRUM_DEGREES } from "./kits";
+import { getRegister, isSequential, voiceChord } from "./voicings";
 import {
-  bassMidi, chordLabel, melodyNote, spreadVoicing, type ChordSymbol,
+  bassMidi, chordLabel, melodyNote, type ChordSymbol,
 } from "./theory";
 
-export type DrumKind = "kick" | "snare" | "ghost" | "hat" | "openhat" | "rim";
+export type DrumKind =
+  | "kick" | "snare" | "ghost" | "hat" | "openhat" | "rim" | "shaker" | "logdrum";
 
 export interface NoteEvent {
   /** Seconds from the start of the bar. */
@@ -39,6 +42,12 @@ export interface DrumHit {
   vel: number;
   /** Which of the 16 steps this hit belongs to, for the UI grid. */
   step: number;
+  /**
+   * Which resampled copy of the voice to play, when the choice is musical
+   * rather than cosmetic. The log drum uses it to pick a scale degree; every
+   * other voice leaves it out and gets the usual per-step detune.
+   */
+  variant?: number;
 }
 
 export interface TextureEvent {
@@ -91,11 +100,23 @@ export function chordAt(spec: TrackSpec, bar: number, arrangement?: Arrangement)
  * of lookback and no chain of mutable state to carry.
  */
 function voicingFor(spec: TrackSpec, bar: number, arrangement: Arrangement, center: number): number[] {
-  const chord = chordAt(spec, bar, arrangement);
-  if (bar <= 0) return spreadVoicing(chord, spec.key, barRng(spec.seed, 0, Stream.VOICING), { center });
-  const prevChord = chordAt(spec, bar - 1, arrangement);
-  const prev = spreadVoicing(prevChord, spec.key, barRng(spec.seed, bar - 1, Stream.VOICING), { center });
-  return spreadVoicing(chord, spec.key, barRng(spec.seed, bar, Stream.VOICING), { center, previous: prev });
+  const register = getRegister(spec.register);
+  // `center` still arrives from the drift layer, which nudges the whole track
+  // up and down over a section. It moves the register rather than replacing it.
+  const nudge = center - 60;
+  const shifted = { low: register.low + nudge, high: register.high + nudge };
+
+  const at = (b: number, previous?: readonly number[]) =>
+    voiceChord(spec.voicing, {
+      chord: chordAt(spec, b, arrangement),
+      key: spec.key,
+      rng: barRng(spec.seed, b, Stream.VOICING),
+      register: shifted,
+      previous,
+    });
+
+  if (bar <= 0) return at(0);
+  return at(bar, at(bar - 1));
 }
 
 /* -------------------------------------------------------------------- swing */
@@ -200,6 +221,45 @@ function composeDrums(
     push(step, "rim", randRange(rng, 0.25, 0.45));
   }
 
+  /**
+   * Percussion only the kits that ask for it get.
+   *
+   * The draws happen either way — a kit without a shaker must not shift the
+   * fill that comes after — and only the pushes are gated. Same rule as the
+   * kick's click and the metallic hat's unused noise.
+   */
+  const extras = getDrumKit(spec.kitId).extras;
+
+  const shakerSixteenths = chance(rng, 0.55);
+  const shakerBudget = pickWeighted(rng, [0, 1, 2], [1, 2, 2]);
+  if (extras.shaker) {
+    // Straight through the bar, quiet, accents where the hat is not.
+    for (let step = shakerSixteenths ? 0 : 2; step < STEPS; step += shakerSixteenths ? 2 : 4) {
+      push(step, "shaker", step % 4 === 2 ? randRange(rng, 0.3, 0.42) : randRange(rng, 0.16, 0.26));
+    }
+  }
+
+  const logSteps = [0, 3, 6, 8, 11, 14];
+  const logCount = shakerBudget; // drawn above, so the gate cannot shift it
+  if (extras.logDrum) {
+    const used = new Set<number>();
+    for (let i = 0; i < logCount + 1; i++) {
+      const step = pick(rng, logSteps);
+      if (used.has(step)) continue;
+      used.add(step);
+      // The degree is the musical part: a tongue drum plays notes, and which
+      // note is what separates this from a tom.
+      const degree = randInt(rng, 0, LOG_DRUM_DEGREES.length - 1);
+      hits.push({
+        t: swungTime(step, sixteenth, spec.swing),
+        kind: "logdrum",
+        vel: randRange(rng, 0.32, 0.55),
+        step,
+        variant: degree,
+      });
+    }
+  }
+
   if (phrase.fill > 0) applyFill(hits, phrase.fill, spec, bar, sixteenth, push);
 
   hits.sort((a, b) => a.t - b.t);
@@ -292,6 +352,35 @@ function composeKeys(
   const spread = randRange(rng, 0.008, 0.032); // a slight roll, low note first
   const held = barLength * randRange(rng, 0.62, 0.95);
   const baseVel = randRange(rng, 0.34, 0.5);
+
+  /**
+   * Struck together, or laid out across the bar.
+   *
+   * Arpeggiation is the one voicing strategy that is a decision about time
+   * rather than about pitch, so it lives here rather than in the note list. The
+   * same voicing played as a chord and played as an arpeggio is the difference
+   * between Chillhop and Bossa with nothing else changed.
+   */
+  if (isSequential(spec.voicing)) {
+    // Sixteenths, wrapping if the chord has fewer notes than the pattern needs,
+    // so the figure keeps moving instead of stopping halfway through the bar.
+    const stepsPerNote = pick(rng, [2, 2, 3, 4]);
+    const count = Math.max(voicing.length, Math.floor(STEPS / stepsPerNote));
+    for (let i = 0; i < count; i++) {
+      const step = i * stepsPerNote;
+      if (step >= STEPS) break;
+      // Up, or up then back down, decided once for the bar.
+      const order = i % (voicing.length * 2 - 2 || 1);
+      const index = order < voicing.length ? order : voicing.length * 2 - 2 - order;
+      events.push({
+        t: swungTime(step, sixteenth, spec.swing),
+        midi: voicing[Math.max(0, Math.min(voicing.length - 1, index))],
+        dur: sixteenth * stepsPerNote * randRange(rng, 1.1, 1.9),
+        vel: baseVel * randRange(rng, 0.78, 1) * (step % 4 === 0 ? 1 : 0.86),
+      });
+    }
+    return events;
+  }
 
   voicing.forEach((midi, i) => {
     events.push({

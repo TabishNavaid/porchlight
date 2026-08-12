@@ -6,6 +6,11 @@
  * next to every render (for re-rendering later at a different length).
  */
 
+import { DEFAULT_FX_ID, isFxProfileId, type FxProfileId } from "./fx";
+import { DEFAULT_KIT_ID, isDrumKitId, type DrumKitId } from "./kits";
+import {
+  isRegisterId, isVoicingStrategy, type RegisterId, type VoicingStrategy,
+} from "./voicings";
 import { KEYS, type Key } from "./theory";
 import { MOOD_IDS, getMood, isMoodId, type MoodId } from "./moods";
 import { parseSeed, seedToHex } from "./rng";
@@ -14,7 +19,7 @@ import { parseSeed, seedToHex } from "./rng";
  * Bump on any change that alters the audio for a given spec. Sidecars record it
  * so an old track can be identified as un-reproducible by a newer engine.
  */
-export const ENGINE_VERSION = "1.0.0";
+export const ENGINE_VERSION = "1.1.0";
 
 export const SAMPLE_RATE = 44100;
 
@@ -68,6 +73,28 @@ export interface TrackSpec {
   /** Track length in minutes. */
   minutes: number;
   arc: ArcIntensity;
+  /**
+   * Which drum kit synthesises the hits. The pattern is the mood's; this is
+   * what plays it. Style packs will set this per pack (SPEC-V2 §10); until then
+   * it is selectable so two kits can be compared on one seed.
+   */
+  kitId: DrumKitId;
+  /**
+   * How a chord is laid out, and where it sits.
+   *
+   * One voicing algorithm gave every mood the same harmonic fingerprint however
+   * many instruments played it — the shape of a chord is heard before its
+   * timbre. Register is half of the same decision, which is why it travels with
+   * it rather than being a constant.
+   */
+  voicing: VoicingStrategy;
+  register: RegisterId;
+  /**
+   * The space it plays in: reverb size and pre-delay, saturation, filter
+   * character, tape wobble. The mix faders stay the user's controls; this
+   * decides what they are moving through.
+   */
+  fxId: FxProfileId;
   mix: MixSpec;
   /** Optional human title. Not part of the audio. */
   title?: string;
@@ -87,6 +114,10 @@ export const DEFAULT_SPEC: TrackSpec = {
   swing: 58,
   minutes: 30,
   arc: "gentle",
+  kitId: DEFAULT_KIT_ID,
+  voicing: "spread",
+  register: "mid",
+  fxId: DEFAULT_FX_ID,
   mix: { ...DEFAULT_MIX },
 };
 
@@ -121,6 +152,10 @@ export function normalizeSpec(input: Partial<TrackSpec> | undefined): TrackSpec 
     bpm: clampInt(src.bpm, BPM_RANGE[0], BPM_RANGE[1], DEFAULT_SPEC.bpm),
     swing: clampInt(src.swing, 0, 100, DEFAULT_SPEC.swing),
     minutes: clampInt(src.minutes, MINUTES_RANGE[0], MINUTES_RANGE[1], DEFAULT_SPEC.minutes),
+    kitId: isDrumKitId(src.kitId) ? src.kitId : DEFAULT_SPEC.kitId,
+    voicing: isVoicingStrategy(src.voicing) ? src.voicing : DEFAULT_SPEC.voicing,
+    register: isRegisterId(src.register) ? src.register : DEFAULT_SPEC.register,
+    fxId: isFxProfileId(src.fxId) ? src.fxId : DEFAULT_SPEC.fxId,
     arc: typeof src.arc === "string" && (ARC_INTENSITIES as string[]).includes(src.arc)
       ? (src.arc as ArcIntensity)
       : DEFAULT_SPEC.arc,
@@ -166,6 +201,10 @@ export function specToParams(spec: TrackSpec): URLSearchParams {
   p.set("swing", String(spec.swing));
   if (spec.minutes !== DEFAULT_SPEC.minutes) p.set("min", String(spec.minutes));
   if (spec.arc !== DEFAULT_SPEC.arc) p.set("arc", spec.arc);
+  if (spec.kitId !== DEFAULT_SPEC.kitId) p.set("kit", spec.kitId);
+  if (spec.voicing !== DEFAULT_SPEC.voicing) p.set("vc", spec.voicing);
+  if (spec.register !== DEFAULT_SPEC.register) p.set("rg", spec.register);
+  if (spec.fxId !== DEFAULT_SPEC.fxId) p.set("fx", spec.fxId);
   for (const k of MIX_KEYS) {
     if (spec.mix[k] !== DEFAULT_MIX[k]) p.set(MIX_PARAM[k], String(spec.mix[k]));
   }
@@ -199,6 +238,10 @@ export function specFromParams(params: URLSearchParams): TrackSpec {
     swing: num("swing"),
     minutes: num("min"),
     arc: (params.get("arc") ?? undefined) as ArcIntensity | undefined,
+    kitId: (params.get("kit") ?? undefined) as DrumKitId | undefined,
+    voicing: (params.get("vc") ?? undefined) as VoicingStrategy | undefined,
+    register: (params.get("rg") ?? undefined) as RegisterId | undefined,
+    fxId: (params.get("fx") ?? undefined) as FxProfileId | undefined,
     mix: mix as MixSpec,
     title: params.get("title") ?? undefined,
   });

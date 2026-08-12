@@ -26,7 +26,8 @@
  * through different chords.
  */
 
-import type { Rng } from "./rng";
+import { mulberry32, type Rng } from "./rng";
+import { biquadInPlace } from "./samples";
 
 const TABLE_SIZE = 2048;
 const TABLE_MASK = TABLE_SIZE - 1;
@@ -136,7 +137,147 @@ export interface PluckVoice extends VoiceCommon {
   readonly maxTail: number;
 }
 
-export type VoiceSpec = WavetableVoice | FmVoice | PluckVoice;
+/**
+ * Modal: a bank of resonators, struck once.
+ *
+ * A struck bar is not a harmonic series. Its modes sit wherever the geometry of
+ * the bar puts them — a marimba's second mode is 3.9 times its first, not 2 —
+ * and that ratio set *is* the material. Wood, metal and glass differ by these
+ * numbers before they differ by anything else, which is why one voice covers
+ * marimba, vibraphone, kalimba and bell.
+ *
+ * Each mode is a two-pole resonator hit by the same short exciter, which is the
+ * physical picture: one strike, many things ringing at once, each losing energy
+ * at its own rate.
+ *
+ * `decays` is the parameter people leave out and then wonder why it sounds
+ * synthetic. Real bars shed their high modes far faster than their fundamental
+ * — a marimba's ninth-partial ring is gone in a tenth of the time the body
+ * takes. Give every mode the same decay and the result is a chord, not a bar.
+ */
+export interface ModalVoice extends VoiceCommon {
+  kind: "modal";
+  /** Mode frequencies as multiples of the note. The first is 1. */
+  readonly ratios: readonly number[];
+  /** Level of each mode at the strike. Same length as `ratios`. */
+  readonly amplitudes: readonly number[];
+  /** Seconds to −60 dB for each mode. Must fall as the ratios rise. */
+  readonly decays: readonly number[];
+  /**
+   * How hard and how broad the strike is.
+   *
+   * `strikeMs` is the exciter's length — a short one excites everything evenly,
+   * a longer one favours the lower modes, which is the difference between a
+   * hard mallet and a soft one. `strikeNoise` mixes noise into the impulse; at
+   * zero it is a pure click and the bar rings cleanly, higher and there is wood
+   * or felt in the hit.
+   */
+  readonly strikeMs: number;
+  readonly strikeNoise: number;
+  /**
+   * The mallet, which is not the bar.
+   *
+   * A struck bar has two sources and the resonator bank is only one of them.
+   * The other is the object doing the striking: a broadband click, two to eight
+   * milliseconds, that carries most of what identifies the instrument in the
+   * first twenty. Without it the modal voices measured 26–28 dB down on the FM
+   * tine through 3–8 kHz and 22 dB down above that, with a centroid of 511 Hz
+   * against the tine's 1474 — an instrument with no attack.
+   *
+   * It cannot be recovered from the modes. The upper partials are deliberately
+   * steep, so by the time they would supply any top they are already gone, and
+   * slowing them to fix the attack would make the bar wrong to fix the mallet.
+   * So it is its own burst, filtered and levelled per instrument: hard wood
+   * mallet on rosewood is brighter and shorter than a felt hammer on metal, and
+   * a thumb is neither.
+   */
+  readonly mallet: {
+    /** Level relative to the resonator output, before the voice trim. */
+    readonly level: number;
+    /** Band centre of the burst, Hz. Brightness of the striking object. */
+    readonly centreHz: number;
+    /** Band width as a Q. Higher is more of a tick, lower more of a thud. */
+    readonly q: number;
+    /** Length of the burst, milliseconds. Two to eight. */
+    readonly ms: number;
+  };
+  /** Slow output tremolo, as a vibraphone's rotating discs do. 0 depth is off. */
+  readonly tremoloHz: number;
+  readonly tremoloDepth: number;
+  /** Cap on ring-out, seconds. Same role as the pluck's `maxTail`. */
+  readonly maxTail: number;
+}
+
+/**
+ * Subtractive pad: several detuned oscillators behind a filter with a life of
+ * its own.
+ *
+ * The two envelopes must not agree. A pad whose cutoff opens as its amplitude
+ * opens is a synth preset — the filter sweep is heard as part of the note, one
+ * gesture per chord, and it stops being a pad the moment you notice it. A real
+ * one has a slow amplitude swell and a filter that is already somewhere else in
+ * its own cycle when the chord arrives, so no two chords are coloured the same
+ * way. That is why the filter runs off `NoteRequest.time` — absolute track
+ * seconds — and not off the note.
+ *
+ * The detuning is the other half. Three to seven copies a few cents apart beat
+ * against each other at a rate set by the spread, which is what fills the sound
+ * out; one oscillator through the same filter is thin however it is filtered.
+ */
+export interface PadVoice extends VoiceCommon {
+  kind: "pad";
+  /** How many detuned copies. Three to seven. */
+  readonly oscillators: number;
+  /** Total spread across the stack, in cents. */
+  readonly detuneCents: number;
+  readonly wave: "saw" | "triangle";
+  /** Seconds to full amplitude. One to three: this is the swell. */
+  readonly ampAttack: number;
+  readonly ampRelease: number;
+  /** Cutoff drift, in Hz, and the period of its own slow cycle. */
+  readonly filterBaseHz: number;
+  readonly filterRangeHz: number;
+  readonly filterCycleSeconds: number;
+  /** Resonance drift, on a period deliberately unrelated to the cutoff's. */
+  readonly resonanceBase: number;
+  readonly resonanceRange: number;
+  readonly resonanceCycleSeconds: number;
+  readonly maxTail: number;
+}
+
+/**
+ * Formant: a buzzing source through three fixed resonances, drifting between
+ * two vowels.
+ *
+ * What makes something read as a voice rather than as a filtered saw is that
+ * the formants do not move with the pitch — a soprano and a bass singing "ah"
+ * put energy in the same places — and that they move *slowly on their own*, the
+ * way a mouth changes shape. A static formant filter sounds like an effect. The
+ * drift between two vowels over eight to sixteen bars is the instrument.
+ *
+ * Frequencies in Hz, from VOICES.md §4.5: ah 730/1090/2440, oo 300/870/2240,
+ * ee 270/2290/3010.
+ */
+export interface FormantVoice extends VoiceCommon {
+  kind: "formant";
+  /** The two vowels it moves between, as three formant frequencies each. */
+  readonly vowelA: readonly [number, number, number];
+  readonly vowelB: readonly [number, number, number];
+  /** Seconds for one full round trip between them. Eight to sixteen bars. */
+  readonly driftSeconds: number;
+  /** Resonance of each formant. Higher is more nasal, more obviously a vowel. */
+  readonly formantQ: number;
+  /** Relative level of the three formants. */
+  readonly formantGains: readonly [number, number, number];
+  /** Breath mixed into the source, 0-1. A voice is not a pure oscillator. */
+  readonly breath: number;
+  readonly ampAttack: number;
+  readonly ampRelease: number;
+  readonly maxTail: number;
+}
+
+export type VoiceSpec =
+  | WavetableVoice | FmVoice | PluckVoice | ModalVoice | PadVoice | FormantVoice;
 
 /** One note, as a voice sees it. */
 export interface NoteRequest {
@@ -146,6 +287,21 @@ export interface NoteRequest {
   /** 0-1, already multiplied by the part's fader. */
   velocity: number;
   sampleRate: number;
+  /**
+   * Absolute seconds from the start of the track, for anything that must not
+   * restart per note.
+   *
+   * A pad's filter is the case this exists for. If its cutoff sweep begins when
+   * a note begins, the sweep is heard as part of the note and the result is a
+   * synth preset — the whole character of a pad is that the filter is somewhere
+   * else in its own cycle each time a chord arrives. Phase-locking to track
+   * time also keeps a chunked render identical to a continuous one, which is
+   * the same reason the graph's own LFOs take a phase rather than a start.
+   *
+   * Defaults to 0 for callers that have no clock, which costs them only the
+   * drift they were not using.
+   */
+  time?: number;
 }
 
 /**
@@ -173,8 +329,87 @@ export interface Voice {
   render(out: Float32Array, offset: number, note: NoteRequest, rng: Rng): void;
 }
 
+/**
+ * One note, rendered at build time purely to find out how loud a voice is.
+ *
+ * A4 for a second at full velocity. The seed is fixed and local, so calibrating
+ * consumes nothing from the note streams and cannot move a single sample of the
+ * music.
+ */
+const CALIBRATION_NOTE: NoteRequest = {
+  frequency: 220,
+  duration: 1,
+  velocity: 1,
+  sampleRate: 44100,
+};
+
+/**
+ * Energy per second of the default keys voice, at the calibration note.
+ *
+ * Every voice is trimmed to this. Peak-normalising per note — which is what the
+ * pluck and the modal renderer do internally, and rightly, for headroom — says
+ * nothing about how loud a voice *is*: a marimba whose partials are gone in a
+ * tenth of a second and a bell that rings for three can share a peak and sit
+ * 6 dB apart, which is exactly what they measured at (−18.0 against −15.5 dBFS,
+ * with the FM tine 6.4 dB above the marimba). Swapping a voice would then swap
+ * the perceived level of the part for reasons unrelated to the music, and
+ * whatever a pack does next has to fight that.
+ *
+ * The default keys voice is the reference because the mix was balanced against
+ * it. Raw, the library spanned 12.6 dB — pluck-harp 4.06 dB above it, the
+ * marimba 8.56 dB below. Set this to 0 to disable the trim and re-measure.
+ */
+const REFERENCE_VOICE_ENERGY = 0.11073;
+
+function calibrationGain(voice: Voice): number {
+  // A reference of zero means "leave every voice alone", which is how the
+  // reference is measured without the trim measuring its own output.
+  if (REFERENCE_VOICE_ENERGY <= 0) return 1;
+
+  const frames = Math.ceil(
+    (CALIBRATION_NOTE.duration + voice.tail) * CALIBRATION_NOTE.sampleRate,
+  );
+  const scratch = new Float32Array(frames);
+  voice.render(scratch, 0, CALIBRATION_NOTE, mulberry32(0x9e3779b9));
+
+  let sum = 0;
+  for (let i = 0; i < scratch.length; i++) sum += scratch[i] * scratch[i];
+  const perSecond = sum / CALIBRATION_NOTE.sampleRate;
+  if (perSecond <= 0) return 1;
+
+  // Bounded: a voice that measures absurdly quiet is a bug, and a 20 dB
+  // automatic boost would bury the bug under a gain stage.
+  return Math.min(4, Math.max(0.25, Math.sqrt(REFERENCE_VOICE_ENERGY / perSecond)));
+}
+
+/** Wrap a voice so every note it writes is trimmed to the common reference. */
+function levelled(voice: Voice): Voice {
+  const gain = calibrationGain(voice);
+  if (Math.abs(gain - 1) < 0.005) return voice;
+  return {
+    id: voice.id,
+    tail: voice.tail,
+    render: (out, offset, note, rng) => {
+      const before = offset;
+      const length = Math.min(
+        out.length - offset,
+        Math.ceil((note.duration + voice.tail) * note.sampleRate),
+      );
+      if (length <= 0) return;
+      // Render into scratch so the trim cannot touch anyone else's samples.
+      const scratch = new Float32Array(length);
+      voice.render(scratch, 0, note, rng);
+      for (let i = 0; i < length; i++) out[before + i] += scratch[i] * gain;
+    },
+  };
+}
+
 /** Build a voice from its spec. Once per graph, never per note. */
 export function buildVoice(spec: VoiceSpec): Voice {
+  return levelled(buildVoiceRaw(spec));
+}
+
+function buildVoiceRaw(spec: VoiceSpec): Voice {
   if (spec.kind === "fm") {
     return {
       id: spec.id,
@@ -190,6 +425,31 @@ export function buildVoice(spec: VoiceSpec): Voice {
       // lives in the tail rather than in a hold plus a release.
       tail: spec.maxTail,
       render: (out, offset, note, rng) => renderPluck(out, offset, spec, note, rng),
+    };
+  }
+
+  if (spec.kind === "pad") {
+    return {
+      id: spec.id,
+      tail: spec.maxTail,
+      render: (out, offset, note, rng) => renderPad(out, offset, spec, note, rng),
+    };
+  }
+
+  if (spec.kind === "formant") {
+    return {
+      id: spec.id,
+      tail: spec.maxTail,
+      render: (out, offset, note, rng) => renderFormant(out, offset, spec, note, rng),
+    };
+  }
+
+  if (spec.kind === "modal") {
+    return {
+      id: spec.id,
+      // Same as a pluck: a struck bar ignores the key being released.
+      tail: spec.maxTail,
+      render: (out, offset, note, rng) => renderModal(out, offset, spec, note, rng),
     };
   }
 
@@ -390,6 +650,266 @@ function pluckBurst(
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+/**
+ * Strike a bank of resonators and let them ring.
+ *
+ * Each mode is a two-pole resonator: `y = x + 2r·cos(w)·y[-1] − r²·y[-2]`. Fed
+ * an impulse it produces a decaying sinusoid at `w`, losing 60 dB over the
+ * mode's own decay time, which is a struck bar's physics written out in three
+ * multiplies. The same exciter goes into every mode, because a bar is hit once.
+ *
+ * Modes above Nyquist are skipped rather than aliased — a bell's 8.93 ratio on
+ * a high note is past 20 kHz, and folding it back would put a whistle exactly
+ * where the instrument is supposed to be silent.
+ */
+function renderModal(
+  out: Float32Array,
+  offset: number,
+  spec: ModalVoice,
+  note: NoteRequest,
+  rng: Rng,
+): void {
+  const { sampleRate } = note;
+  const nyquist = sampleRate * 0.5;
+
+  const length = Math.min(
+    out.length - offset,
+    Math.ceil((note.duration + spec.maxTail) * sampleRate),
+  );
+  if (length <= 0) return;
+
+  /**
+   * The exciter. A short burst, noise mixed into it to taste, shaped so it
+   * starts instantly and is gone in a few milliseconds. Its length is what a
+   * mallet's hardness is: brief excites every mode alike, longer rolls off the
+   * high ones before they get going.
+   */
+  const strike = Math.max(1, Math.round((spec.strikeMs / 1000) * sampleRate));
+  const exciter = new Float32Array(strike);
+  for (let i = 0; i < strike; i++) {
+    const shape = 1 - i / strike;
+    const noise = rng() * 2 - 1;
+    exciter[i] = (1 - spec.strikeNoise + spec.strikeNoise * noise) * shape * shape;
+  }
+
+  const count = spec.ratios.length;
+  const y1 = new Float64Array(count);
+  const y2 = new Float64Array(count);
+  const coefA = new Float64Array(count);
+  const coefB = new Float64Array(count);
+  const gain = new Float64Array(count);
+  let live = 0;
+
+  for (let m = 0; m < count; m++) {
+    const freq = note.frequency * spec.ratios[m];
+    if (freq >= nyquist * 0.98) continue;
+    const w = (2 * Math.PI * freq) / sampleRate;
+    // Ten to the minus three per T60 is a 60 dB fall over that many seconds.
+    const r = Math.pow(10, -3 / (Math.max(0.01, spec.decays[m]) * sampleRate));
+    coefA[m] = 2 * r * Math.cos(w);
+    coefB[m] = -(r * r);
+    // Resonator gain rises with Q; normalising by (1 − r) keeps a long mode
+    // from arriving thirty decibels louder than a short one.
+    gain[m] = spec.amplitudes[m] * (1 - r);
+    live++;
+  }
+  if (live === 0) return;
+
+  /**
+   * The mallet. Drawn unconditionally, even at zero level, so that changing an
+   * instrument's attack cannot shift the noise every later note is given.
+   */
+  const malletLength = Math.max(1, Math.round((spec.mallet.ms / 1000) * sampleRate));
+  const mallet = new Float32Array(malletLength);
+  for (let i = 0; i < malletLength; i++) mallet[i] = rng() * 2 - 1;
+  biquadInPlace(mallet, "bandpass", spec.mallet.centreHz, spec.mallet.q, sampleRate);
+  for (let i = 0; i < malletLength; i++) {
+    // Instant on, gone by the end of the burst. A mallet is not an envelope.
+    const shape = 1 - i / malletLength;
+    mallet[i] *= shape * shape;
+  }
+
+  const tremolo = spec.tremoloDepth > 0;
+  const tremoloStep = (2 * Math.PI * spec.tremoloHz) / sampleRate;
+  let peak = 0;
+  const scratch = new Float32Array(length);
+
+  for (let i = 0; i < length; i++) {
+    const x = i < strike ? exciter[i] : 0;
+    let sum = 0;
+    for (let m = 0; m < count; m++) {
+      if (gain[m] === 0) continue;
+      const y = gain[m] * x + coefA[m] * y1[m] + coefB[m] * y2[m];
+      y2[m] = y1[m];
+      y1[m] = y;
+      sum += y;
+    }
+    if (tremolo) {
+      sum *= 1 - spec.tremoloDepth + spec.tremoloDepth * (0.5 + 0.5 * Math.cos(tremoloStep * i));
+    }
+    // The mallet sits outside the tremolo: the discs modulate the ringing bar,
+    // not the sound of being hit.
+    if (i < malletLength) sum += mallet[i] * spec.mallet.level;
+    scratch[i] = sum;
+    const a = Math.abs(sum);
+    if (a > peak) peak = a;
+  }
+
+  // The resonator's output level depends on where the modes land relative to
+  // the sample rate, so it is normalised here rather than trusted.
+  const scale = peak > 0 ? (note.velocity * 0.9) / peak : 0;
+  for (let i = 0; i < length; i++) out[offset + i] += scratch[i] * scale;
+}
+
+
+/* ------------------------------------------------------------- sustain voices */
+
+/**
+ * Topology-preserving state-variable lowpass, one sample at a time.
+ *
+ * Chosen over a biquad because its cutoff and resonance can be changed every
+ * sample without the filter blowing up or clicking, which is the entire point
+ * here: the cutoff is never still.
+ */
+interface SvfState { ic1: number; ic2: number }
+
+function svfLowpass(state: SvfState, x: number, cutoffHz: number, q: number, sr: number): number {
+  const g = Math.tan((Math.PI * Math.min(cutoffHz, sr * 0.45)) / sr);
+  const k = 1 / Math.max(0.5, q);
+  const a1 = 1 / (1 + g * (g + k));
+  const a2 = g * a1;
+  const v1 = a1 * state.ic1 + a2 * (x - state.ic2);
+  const v2 = state.ic2 + g * v1;
+  state.ic1 = 2 * v1 - state.ic1;
+  state.ic2 = 2 * v2 - state.ic2;
+  return v2;
+}
+
+/** Naive saw, corrected at the discontinuity so a sustained pad does not alias. */
+function polyBlepSaw(phase: number, increment: number): number {
+  let value = 2 * phase - 1;
+  if (phase < increment) {
+    const t = phase / increment;
+    value -= t + t - t * t - 1;
+  } else if (phase > 1 - increment) {
+    const t = (phase - 1) / increment;
+    value -= t * t + t + t + 1;
+  }
+  return value;
+}
+
+function triangleAt(phase: number): number {
+  return phase < 0.5 ? 4 * phase - 1 : 3 - 4 * phase;
+}
+
+/** Attack-hold-release, the amplitude side only. Nothing else reads this. */
+function sustainEnvelope(t: number, duration: number, attack: number, release: number): number {
+  if (t < 0) return 0;
+  const open = attack > 0 ? Math.min(1, t / attack) : 1;
+  if (t <= duration) return open;
+  const fading = Math.exp(-(t - duration) / Math.max(0.01, release / 4.6));
+  return open * fading;
+}
+
+function renderPad(
+  out: Float32Array,
+  offset: number,
+  spec: PadVoice,
+  note: NoteRequest,
+  rng: Rng,
+): void {
+  const sr = note.sampleRate;
+  const length = Math.min(out.length - offset, Math.ceil((note.duration + spec.maxTail) * sr));
+  if (length <= 0) return;
+
+  const count = Math.max(1, Math.min(9, Math.round(spec.oscillators)));
+  const phases = new Float64Array(count);
+  const increments = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    // Spread symmetrically about the note, and start each copy somewhere of its
+    // own so the stack does not begin in phase and thump.
+    const position = count === 1 ? 0 : i / (count - 1) - 0.5;
+    const cents = position * spec.detuneCents;
+    increments[i] = (note.frequency * Math.pow(2, cents / 1200)) / sr;
+    phases[i] = rng();
+  }
+
+  const state: SvfState = { ic1: 0, ic2: 0 };
+  const start = note.time ?? 0;
+  const filterRate = (2 * Math.PI) / Math.max(0.5, spec.filterCycleSeconds);
+  const resRate = (2 * Math.PI) / Math.max(0.5, spec.resonanceCycleSeconds);
+  const scale = (note.velocity * 0.9) / count;
+
+  for (let i = 0; i < length; i++) {
+    const t = i / sr;
+    // Absolute track seconds. The filter does not know a note started.
+    const clock = start + t;
+
+    let sum = 0;
+    for (let o = 0; o < count; o++) {
+      sum += spec.wave === "saw"
+        ? polyBlepSaw(phases[o], increments[o])
+        : triangleAt(phases[o]);
+      phases[o] += increments[o];
+      if (phases[o] >= 1) phases[o] -= 1;
+    }
+
+    const cutoff = spec.filterBaseHz + spec.filterRangeHz * Math.sin(filterRate * clock);
+    const q = spec.resonanceBase + spec.resonanceRange * Math.sin(resRate * clock + 1.7);
+    const filtered = svfLowpass(state, sum, Math.max(60, cutoff), Math.max(0.5, q), sr);
+
+    out[offset + i] += filtered * sustainEnvelope(t, note.duration, spec.ampAttack, spec.ampRelease) * scale;
+  }
+}
+
+function renderFormant(
+  out: Float32Array,
+  offset: number,
+  spec: FormantVoice,
+  note: NoteRequest,
+  rng: Rng,
+): void {
+  const sr = note.sampleRate;
+  const length = Math.min(out.length - offset, Math.ceil((note.duration + spec.maxTail) * sr));
+  if (length <= 0) return;
+
+  const increment = note.frequency / sr;
+  let phase = rng();
+
+  // Three resonators, re-tuned as the vowel drifts. Same SVF, run as a band by
+  // taking the difference of two lowpasses a little apart.
+  const low: SvfState[] = [{ ic1: 0, ic2: 0 }, { ic1: 0, ic2: 0 }, { ic1: 0, ic2: 0 }];
+  const high: SvfState[] = [{ ic1: 0, ic2: 0 }, { ic1: 0, ic2: 0 }, { ic1: 0, ic2: 0 }];
+
+  const start = note.time ?? 0;
+  const driftRate = (2 * Math.PI) / Math.max(1, spec.driftSeconds);
+  const width = 1 + 1 / Math.max(1, spec.formantQ);
+
+  for (let i = 0; i < length; i++) {
+    const t = i / sr;
+    const clock = start + t;
+
+    // The mouth changes shape on its own schedule, not on the note's.
+    const blend = 0.5 - 0.5 * Math.cos(driftRate * clock);
+
+    const source = polyBlepSaw(phase, increment) * (1 - spec.breath) + (rng() * 2 - 1) * spec.breath;
+    phase += increment;
+    if (phase >= 1) phase -= 1;
+
+    let voiced = 0;
+    for (let f = 0; f < 3; f++) {
+      const centre = spec.vowelA[f] + (spec.vowelB[f] - spec.vowelA[f]) * blend;
+      const band = svfLowpass(low[f], source, centre * width, spec.formantQ, sr)
+        - svfLowpass(high[f], source, centre / width, spec.formantQ, sr);
+      voiced += band * spec.formantGains[f];
+    }
+
+    out[offset + i] += voiced
+      * sustainEnvelope(t, note.duration, spec.ampAttack, spec.ampRelease)
+      * note.velocity * 0.9;
+  }
 }
 
 function renderPluck(
@@ -614,6 +1134,168 @@ export interface InstrumentSpec {
   bass: VoiceSpec;
 }
 
+
+/* ------------------------------------------------------ pads and vowels */
+
+/** Vowel formants, Hz, from VOICES.md §4.5. */
+export const VOWEL_AH: readonly [number, number, number] = [730, 1090, 2440];
+export const VOWEL_OO: readonly [number, number, number] = [300, 870, 2240];
+export const VOWEL_EE: readonly [number, number, number] = [270, 2290, 3010];
+
+/**
+ * A slow pad. Two-second swell, five saws across twenty cents, and a filter on
+ * a nineteen-second cycle against a resonance on a twenty-nine-second one.
+ *
+ * The two periods are deliberately coprime-ish: if they shared a period the
+ * pair would read as one gesture repeating, which is the thing a pad must not
+ * do. Neither is a multiple of any bar length at any tempo the engine allows,
+ * so nothing lines up with the music either.
+ */
+export const PAD_WARM: PadVoice = {
+  id: "pad-warm",
+  kind: "pad",
+  oscillators: 5,
+  detuneCents: 20,
+  wave: "saw",
+  ampAttack: 2,
+  ampRelease: 3.5,
+  filterBaseHz: 900,
+  filterRangeHz: 550,
+  filterCycleSeconds: 19,
+  resonanceBase: 2.2,
+  resonanceRange: 1.4,
+  resonanceCycleSeconds: 29,
+  maxTail: 5,
+};
+
+/** Thinner and higher, triangles rather than saws. Drift and Haze. */
+export const PAD_GLASS: PadVoice = {
+  id: "pad-glass",
+  kind: "pad",
+  oscillators: 7,
+  detuneCents: 34,
+  wave: "triangle",
+  ampAttack: 3,
+  ampRelease: 4.5,
+  filterBaseHz: 1800,
+  filterRangeHz: 900,
+  filterCycleSeconds: 23,
+  resonanceBase: 1.6,
+  resonanceRange: 0.9,
+  resonanceCycleSeconds: 37,
+  maxTail: 6,
+};
+
+/** Ah to oo, one round trip a minute. The most obviously vocal of the two. */
+export const VOX_AH_OO: FormantVoice = {
+  id: "vox-ah-oo",
+  kind: "formant",
+  vowelA: VOWEL_AH,
+  vowelB: VOWEL_OO,
+  driftSeconds: 42,
+  formantQ: 9,
+  formantGains: [1, 0.62, 0.32],
+  breath: 0.14,
+  ampAttack: 1.4,
+  ampRelease: 3,
+  maxTail: 4.5,
+};
+
+/** Oo to ee. Darker at one end, much brighter at the other. */
+export const VOX_OO_EE: FormantVoice = {
+  id: "vox-oo-ee",
+  kind: "formant",
+  vowelA: VOWEL_OO,
+  vowelB: VOWEL_EE,
+  driftSeconds: 58,
+  formantQ: 11,
+  formantGains: [1, 0.7, 0.4],
+  breath: 0.1,
+  ampAttack: 1.8,
+  ampRelease: 3.4,
+  maxTail: 4.5,
+};
+
+/* ----------------------------------------------------- struck bars and bells */
+
+/**
+ * Ratios are from VOICES.md §4.3. The decays are not in that table and matter
+ * as much: every one of these falls steeply with the mode, because that is what
+ * separates a struck bar from a chord of sine waves. The fundamental carries
+ * the note; the upper modes are the strike, and they are gone long before it is.
+ */
+
+/** Marimba: rosewood. 3.9 and 9.2, and the top mode is gone in a sixteenth of a second. */
+export const MODAL_MARIMBA: ModalVoice = {
+  id: "modal-marimba",
+  kind: "modal",
+  ratios: [1, 3.9, 9.2],
+  amplitudes: [1, 0.34, 0.12],
+  decays: [0.62, 0.16, 0.06],
+  strikeMs: 2.2,
+  strikeNoise: 0.35,
+  // Hard mallet on rosewood: the brightest and shortest click in the set.
+  mallet: { level: 0.14, centreHz: 4800, q: 2.0, ms: 2.5 },
+  tremoloHz: 0,
+  tremoloDepth: 0,
+  maxTail: 1.4,
+};
+
+/**
+ * Vibraphone: aluminium, so it rings far longer than wood, and the discs
+ * rotating in the top of each resonator tube give it the tremolo it is known by.
+ */
+export const MODAL_VIBRAPHONE: ModalVoice = {
+  id: "modal-vibraphone",
+  kind: "modal",
+  ratios: [1, 4, 10],
+  amplitudes: [1, 0.28, 0.09],
+  decays: [2.6, 0.9, 0.3],
+  strikeMs: 3.4,
+  strikeNoise: 0.18,
+  // Yarn-wound mallet on aluminium: soft, and the softest of the four.
+  mallet: { level: 0.06, centreHz: 2100, q: 1.8, ms: 5.5 },
+  tremoloHz: 4.5,
+  tremoloDepth: 0.3,
+  maxTail: 3.2,
+};
+
+/** Kalimba: a short tine at 5.4 and 13, with almost no body under it. */
+export const MODAL_KALIMBA: ModalVoice = {
+  id: "modal-kalimba",
+  kind: "modal",
+  ratios: [1, 5.4, 13],
+  amplitudes: [1, 0.4, 0.14],
+  decays: [0.85, 0.2, 0.07],
+  strikeMs: 1.6,
+  strikeNoise: 0.45,
+  // A thumbnail, not a mallet: between the two, and drier than either.
+  mallet: { level: 0.11, centreHz: 3400, q: 2.2, ms: 3.5 },
+  tremoloHz: 0,
+  tremoloDepth: 0,
+  maxTail: 1.6,
+};
+
+/**
+ * Bell: four modes, and 2.76 is the one doing the work — an interval above the
+ * fundamental that no harmonic instrument has, which is why a bell announces
+ * itself within a single note.
+ */
+export const MODAL_BELL: ModalVoice = {
+  id: "modal-bell",
+  kind: "modal",
+  ratios: [1, 2.76, 5.4, 8.93],
+  amplitudes: [1, 0.62, 0.35, 0.18],
+  decays: [3.4, 1.7, 0.7, 0.28],
+  strikeMs: 1.2,
+  strikeNoise: 0.22,
+  // Felt hammer on bronze: softer and a little longer than the marimba's.
+  mallet: { level: 0.07, centreHz: 2600, q: 1.8, ms: 6.5 },
+  tremoloHz: 0,
+  tremoloDepth: 0,
+  maxTail: 4,
+};
+
 export const DEFAULT_INSTRUMENTS: InstrumentSpec = {
   keys: KEYS_VOICE,
   melody: MELODY_VOICE,
@@ -624,4 +1306,6 @@ export const DEFAULT_INSTRUMENTS: InstrumentSpec = {
 export const VOICE_LIBRARY: readonly VoiceSpec[] = [
   KEYS_VOICE, KEYS_FM_VOICE, FM_HOLLOW, FM_WOODY, FM_BELL, FM_GLASS,
   PLUCK_HARP, PLUCK_MUTED, MELODY_VOICE, BASS_VOICE,
+  MODAL_MARIMBA, MODAL_VIBRAPHONE, MODAL_KALIMBA, MODAL_BELL,
+  PAD_WARM, PAD_GLASS, VOX_AH_OO, VOX_OO_EE,
 ];

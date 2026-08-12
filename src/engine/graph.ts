@@ -20,6 +20,8 @@ import * as Tone from "tone";
 
 import { composeBar, type BarEvents } from "./compose";
 import { getMood } from "./moods";
+import { getFxProfile, saturationCurve, type FxProfile } from "./fx";
+import { LOG_DRUM_DEGREES } from "./kits";
 import { buildCrackle, buildDrumKit, buildImpulse, buildRain, buildVinylNoise, type DrumVoice } from "./samples";
 import { phraseAt } from "./phrases";
 import { noteRng, Stream, type Rng } from "./rng";
@@ -74,6 +76,13 @@ const MIX_CHANNELS = 3;
 
 export interface GraphOptions {
   /**
+   * Override the FX profile the spec names.
+   *
+   * Only `tests/parameters.test.ts` uses it, to stand in an arbitrary value and
+   * check the graph applies it. A track always gets its profile by id.
+   */
+  fxProfile?: FxProfile;
+  /**
    * Absolute time, in seconds from the start of the track, that this graph's
    * local time zero corresponds to. Phase-locks the modulators.
    */
@@ -108,6 +117,17 @@ export interface Graph {
   timeOffset: number;
   master: Tone.Gain;
   toneFilter: Tone.Filter;
+  /**
+   * The resolved FX profile.
+   *
+   * Resolved once, here, rather than looked up from `spec.fxId` wherever it is
+   * needed. It was looked up twice — at construction and again in
+   * `toneCutoffFor`, which runs on every section change — and the two routes
+   * disagreed the moment anything overrode the profile, so the cutoff was set
+   * correctly once and overwritten a bar later. `tests/parameters.test.ts`
+   * caught it as `filterScale` making no difference at all.
+   */
+  fx: FxProfile;
   duck: Tone.Gain;
   mixer: OneShotMixer;
   voices: { keys: Voice; melody: Voice; bass: Voice };
@@ -321,12 +341,17 @@ export class OneShotMixer {
     velocity: number,
     at: number,
     rng: Rng,
+    time = 0,
   ): void {
     const destination = this.data?.[channel];
     if (!destination) return;
     const offset = this.offsetOf(at);
     if (offset < 0 || offset >= destination.length) return;
-    voice.render(destination, offset, { frequency, duration, velocity, sampleRate: this.sampleRate }, rng);
+    voice.render(
+      destination, offset,
+      { frequency, duration, velocity, sampleRate: this.sampleRate, time },
+      rng,
+    );
   }
 
   /**
@@ -403,7 +428,13 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
 
   /* ---- shared room -------------------------------------------------- */
 
-  const impulse = makeBuffer(buildImpulse(spec.seed, sampleRate, 2.9, 0.022), sampleRate);
+  // The room is the pack's, not the engine's. Size and pre-delay between them
+  // are most of what separates a felt piano in a hall from a Rhodes in a booth.
+  const fx = options.fxProfile ?? getFxProfile(spec.fxId);
+  const impulse = makeBuffer(
+    buildImpulse(spec.seed, sampleRate, fx.reverbSeconds, fx.reverbPreDelay),
+    sampleRate,
+  );
   const reverb = new Tone.Convolver({ normalize: true });
   reverb.buffer = impulse as unknown as Tone.ToneAudioBuffer;
   reverb.connect(master);
@@ -434,8 +465,10 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   const mood = getMood(spec.moodId);
   const toneFilter = new Tone.Filter({
     type: "lowpass",
-    frequency: warmthToCutoff(mix.warmth) * (0.75 + mood.brightness * 0.5),
-    rolloff: -12,
+    frequency: warmthToCutoff(mix.warmth) * (0.75 + mood.brightness * 0.5) * fx.filterScale,
+    // Slope is the half of a filter that is not a volume control: −12 is a tilt
+    // with the top still present, −48 is a wall at the same frequency.
+    rolloff: fx.filterSlope,
     Q: 0.6,
   });
 
@@ -446,7 +479,7 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   // music by a millisecond or so. That is inaudible on its own and a loud click
   // at a segment join, where one side is shifted and the other is not.
   const wow = new Tone.Delay(0.006, 0.05);
-  const wowDepth = (mix.wobble / 100) * 0.0035;
+  const wowDepth = (mix.wobble / 100) * 0.0035 * fx.wowDepthScale;
   const wowLfo = new Tone.LFO({
     frequency: WOW_HZ,
     min: 0.006 - wowDepth,
@@ -457,7 +490,7 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   wowLfo.start(0);
 
   const flutter = new Tone.Delay(0.003, 0.02);
-  const flutterDepth = (mix.wobble / 100) * 0.0007;
+  const flutterDepth = (mix.wobble / 100) * 0.0007 * fx.flutterDepthScale;
   const flutterLfo = new Tone.LFO({
     frequency: FLUTTER_HZ,
     min: 0.003 - flutterDepth,
@@ -467,23 +500,44 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   flutterLfo.connect(flutter.delayTime);
   flutterLfo.start(0);
 
+  /**
+   * Tape saturation, after the filter and before the wobble.
+   *
+   * That order is the physical one — the tape is what saturates and the tape is
+   * what wows — and it matters: saturating after the wobble would generate new
+   * harmonics from an already-modulated signal and smear them. At zero the
+   * curve is the identity, so the default profile is bit-for-bit untouched.
+   */
+  const saturator = new Tone.WaveShaper(Array.from(saturationCurve(fx.saturation)));
+
   const melodicBus = new Tone.Gain(1);
   melodicBus.connect(duck);
   duck.connect(toneFilter);
-  toneFilter.connect(wow);
+  toneFilter.connect(saturator);
+  saturator.connect(wow);
   wow.connect(flutter);
   flutter.connect(master);
   flutter.connect(sendFilter);
 
   /* ---- drums (not ducked; they cause the ducking) --------------------- */
 
-  const kit = buildDrumKit(spec.seed, sampleRate);
+  const kit = buildDrumKit(spec.seed, sampleRate, spec.kitId);
   // Three slightly detuned copies of each voice, so repeated hits are not
   // stamped out identically. Resampling once costs nothing; doing it per hit
   // with playbackRate would mean a node per hit.
   const drumVariants = {} as Record<DrumVoice, Float32Array[]>;
   for (const voice of Object.keys(kit) as DrumVoice[]) {
-    drumVariants[voice] = DRUM_RATES.map((rate) => resample(kit[voice], rate));
+    /**
+     * The log drum is resampled to scale degrees, not to a detune.
+     *
+     * Every other voice gets three copies a cent or two apart so repeated hits
+     * are not identical. The log drum's variants are pitches — the composer
+     * chooses one per hit — because it plays notes rather than the same thump
+     * with a different grain.
+     */
+    drumVariants[voice] = voice === "logdrum"
+      ? LOG_DRUM_DEGREES.map((semitones) => resample(kit[voice], Math.pow(2, semitones / 12)))
+      : DRUM_RATES.map((rate) => resample(kit[voice], rate));
   }
 
   const drumBus = new Tone.Gain(faderGain(mix.drums, -8));
@@ -539,6 +593,7 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
     timeOffset,
     master,
     toneFilter,
+    fx,
     duck,
     mixer,
     voices,
@@ -635,10 +690,12 @@ export function applyMix(graph: Graph, mix: MixSpec, bar: number): void {
   controls.reverbSend.gain.rampTo(faderGain(mix.space, -3), ramp);
   controls.delaySend.gain.rampTo(faderGain(mix.space, -11), ramp);
 
-  const wowDepth = (mix.wobble / 100) * 0.0035;
+  // The faders can move while a track plays; the profile cannot, so it comes
+  // from the graph rather than being resolved again here.
+  const wowDepth = (mix.wobble / 100) * 0.0035 * graph.fx.wowDepthScale;
   controls.wowLfo.min = 0.006 - wowDepth;
   controls.wowLfo.max = 0.006 + wowDepth;
-  const flutterDepth = (mix.wobble / 100) * 0.0007;
+  const flutterDepth = (mix.wobble / 100) * 0.0007 * graph.fx.flutterDepthScale;
   controls.flutterLfo.min = 0.003 - flutterDepth;
   controls.flutterLfo.max = 0.003 + flutterDepth;
 
@@ -667,10 +724,14 @@ function toneCutoffFor(graph: Graph, bar: number): number {
   const section = sectionAtBar(graph.arrangement, bar);
   const mood = getMood(section.moodId);
   const phrase = phraseAt(graph.spec, section, bar);
+  // The profile's scale has to be here as well as at construction. This runs on
+  // every section and phrase change, so leaving it out would set the cutoff
+  // correctly once and then quietly overwrite it a bar later.
   const cutoff = warmthToCutoff(graph.spec.mix.warmth)
     * (0.75 + mood.brightness * 0.5)
     * section.brightness
-    * phrase.brightness;
+    * phrase.brightness
+    * graph.fx.filterScale;
   return Math.max(220, Math.min(16000, cutoff));
 }
 
@@ -723,13 +784,17 @@ export function scheduleBar(graph: Graph, spec: TrackSpec, bar: number, when: nu
       mixer.note(
         CH_MELODIC, part.voice, midiToFreq(note.midi), note.dur, note.vel * part.level,
         at(note.t), noteRng(spec.seed, bar, part.stream, i),
+        // Absolute track time, so a pad's filter keeps drifting across bars and
+        // across segment joins instead of restarting under every chord.
+        graph.timeOffset + at(note.t),
       );
     }
   }
 
   for (const hit of events.drums) {
     const variants = graph.drumVariants[hit.kind];
-    mixer.add(CH_DRUMS, variants[hit.step % variants.length], at(hit.t), hit.vel);
+    const index = hit.variant ?? hit.step;
+    mixer.add(CH_DRUMS, variants[index % variants.length], at(hit.t), hit.vel);
     if (hit.kind === "kick") duckAt(graph, at(hit.t));
   }
 
