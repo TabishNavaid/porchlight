@@ -104,6 +104,26 @@ async function main(): Promise<void> {
     deviceScaleFactor: 2,
   });
 
+  /**
+   * Check what is answering before photographing it.
+   *
+   * This script points at whatever is on port 3000, and ports get taken. It has
+   * already screenshotted an unrelated Next app that grabbed 3000 after the dev
+   * server died — a full page of somebody else's 404, written to `studio.png`
+   * without a word of complaint. Same fault as the browser suite gating against
+   * a stranger on 3100, one script along, and the same fix: ask which app.
+   */
+  const probe = await context.newPage();
+  await probe.goto(base, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  const title = await probe.title();
+  await probe.close();
+  if (!/porchlight/i.test(title)) {
+    throw new Error(
+      `${base} is serving "${title}", which is not Porchlight. `
+      + "Start the dev server, or pass --url with the right port.",
+    );
+  }
+
   for (const page of PAGES) {
     const tab = await context.newPage();
     await tab.goto(`${base}${page.path}`, { waitUntil: "networkidle", timeout: 60_000 });

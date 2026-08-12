@@ -28,16 +28,41 @@ const STEP = 15;
  * size were dominated by two such marks. Widening the geometry would fix that
  * by breaking the family, so the separation comes from hue instead.
  *
- * Every tint sits in the warm band the lamp lives in, between about 12 and 54
- * degrees, and they vary in lightness and chroma as much as in hue so the set
- * still reads as one system under one light. The duskiest belongs to Night Bus
- * and the ashiest to Overcast, which is not a coincidence.
+ * Every tint sits in the warm band the lamp lives in — measured on the original
+ * eight, L\* 70–90, chroma 13–46, Lab hue 42–103° — and they vary in lightness
+ * and chroma as much as in hue, so the set still reads as one system under one
+ * light.
  *
- * TODO: key these on the style pack. FRONTEND.md §3 says the pack tints the
- * mark, and packs land in a later document; mood is the closest thing that
- * exists today and it is what callers pass.
+ * **Keyed on the style pack**, which is what FRONTEND.md §3 always asked for and
+ * what the TODO here waited on: a pack is the primary creative choice and the
+ * mark should say which one made the track. The mood keys stay underneath it,
+ * because a spec built by hand in the studio belongs to no pack and still needs
+ * a colour — `sigilTint` takes `packId ?? moodId` from its callers.
+ *
+ * The fourteen were chosen by farthest-point search inside that measured band,
+ * rejecting anything the sRGB clamp moved, and they sit **8.2 ΔE00 apart at the
+ * closest** against the original eight's 6.5. Chillhop keeps the lamp itself: it
+ * is the default pack and the lamp is the product's own colour.
+ * `tests/sigil.test.ts` holds the floor.
  */
 export const SIGIL_TINTS: Record<string, string> = {
+  // The fourteen packs.
+  "chillhop": "#f2ce7e",
+  "bossa": "#f29276",
+  "lofi-house": "#ecb8a8",
+  "atmospheric-dnb": "#c5a498",
+  "felt-piano": "#fddacd",
+  "drone": "#ffb88f",
+  "cafe-jazz": "#da9f64",
+  "city-pop": "#fcc17f",
+  "soul": "#ddbf9f",
+  "chiptune": "#c1a875",
+  "afro-lofi": "#e9e1c5",
+  "haze": "#d1ca91",
+  "drift": "#b4ae59",
+  "halftime": "#b0ac90",
+
+  // The chord banks, for a spec that belongs to no pack.
   "slow-elevator": "#f0ab96",
   "wet-pavement": "#e4a077",
   "two-sugars": "#f5b671",

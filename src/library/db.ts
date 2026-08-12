@@ -32,6 +32,14 @@ export interface RenderJob {
   /** File the job is writing, so a resumed session can find it again. */
   fileName?: string;
   /**
+   * Also write an MP4 with a still once the audio is finished.
+   *
+   * A delivery choice rather than part of the spec — it changes which files come
+   * out, not what the track sounds like — so it lives on the job, where a
+   * resumed session can still find it.
+   */
+  video?: boolean;
+  /**
    * Integrated loudness of the finished file. Set once, on completion, so the
    * render stage can show what was actually measured rather than a placeholder
    * next to the words "measured in the finished file". Absent until then.

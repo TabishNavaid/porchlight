@@ -7,6 +7,8 @@ import { GlossaryTip } from "@/components/GlossaryTip";
 import { SigilProgress } from "@/components/render/SigilProgress";
 import { TrackShape } from "@/components/render/TrackShape";
 import { getMood } from "@/engine/moods";
+import { styleName } from "@/render/metadata";
+import { defaultPack, packToSpec } from "@/styles";
 import { seedToHex } from "@/engine/rng";
 import {
   DEFAULT_SPEC, LENGTH_PRESETS, specFromParams, specToQuery, type TrackSpec,
@@ -35,13 +37,17 @@ export function RenderClient() {
   // paint before hydration; the link's own settings replace them a moment
   // later. Gating the whole page on that effect pushed the largest paint out to
   // three seconds for no reason.
-  const [spec, setSpec] = useState<TrackSpec>(DEFAULT_SPEC);
+  // The same starting point the studio uses, so opening /render directly does
+  // not show a track that belongs to no style while the studio shows one that
+  // does.
+  const [spec, setSpec] = useState<TrackSpec>(() => packToSpec(defaultPack(), DEFAULT_SPEC.seed));
   const [snapshot, setSnapshot] = useState<QueueSnapshot>({
     jobs: [], running: false, progress: 0, activeId: null, message: null,
     peaks: new Float32Array(0), runningLufs: null,
   });
   const [directory, setDirectory] = useState<FileSystemDirectoryHandle | null>(null);
   const [copies, setCopies] = useState(1);
+  const [video, setVideo] = useState(false);
   /** Null until the user picks one, so it follows the link's length by default. */
   const [chosenMinutes, setChosenMinutes] = useState<number | null>(null);
   const [loopSafe, setLoopSafe] = useState<boolean | null>(null);
@@ -57,7 +63,12 @@ export function RenderClient() {
     // can only happen once the page is in a browser.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSupported(supportsFileSystemAccess());
-    setSpec(specFromParams(new URLSearchParams(window.location.search)));
+    // Only when the link actually carries settings. `specFromParams` on an
+    // empty query returns the bare defaults, which belong to no style — so
+    // opening /render directly used to replace the default pack with nothing
+    // and show a chord bank's name in the Style slot.
+    const query = window.location.search.replace(/^\?/, "");
+    if (query) setSpec(specFromParams(new URLSearchParams(query)));
 
     // Show whatever was left over from a previous session without pulling in
     // the render engine — that only loads when there is something to render.
@@ -256,7 +267,7 @@ export function RenderClient() {
         <div className="flex flex-wrap items-center gap-8">
           <SigilProgress
             seed={stageSpec.seed}
-            packId={stageSpec.moodId}
+            packId={stageSpec.packId ?? stageSpec.moodId}
             progress={stageProgress}
             size={104}
             label={`${onStage?.name ?? "This track"}, ${Math.round(stageProgress * 100)} per cent written`}
@@ -393,9 +404,13 @@ export function RenderClient() {
           Add to the queue
         </h2>
 
-        <dl className="mb-5 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
+        <dl className="mb-5 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-5">
           <div>
-            <dt className="text-bone-faint">Mood</dt>
+            <dt className="text-bone-faint">Style</dt>
+            <dd className="text-bone">{styleName(spec)}</dd>
+          </div>
+          <div>
+            <dt className="text-bone-faint">Chord bank</dt>
             <dd className="text-bone">{mood.label}</dd>
           </div>
           <div>
@@ -412,7 +427,13 @@ export function RenderClient() {
           </div>
         </dl>
 
-        <div className="flex flex-wrap items-end gap-4">
+        {/*
+          One export surface, not a row of controls that arrived separately.
+          What is being made, how long, whether it loops, how many, and — the
+          part that kept being left to the library — what actually lands in the
+          folder when it finishes.
+        */}
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
           <div>
             <label htmlFor="length" className="mb-1 flex items-center gap-2 text-sm text-bone-dim">
               Length
@@ -425,11 +446,27 @@ export function RenderClient() {
               className="h-10 rounded-sm border-b border-edge-bright bg-transparent pr-6 text-sm focus:border-lamp"
             >
               {LENGTH_PRESETS.map((preset) => (
-                <option key={preset} value={preset}>{preset} minutes</option>
+                <option key={preset} value={preset} className="bg-room">{preset} minutes</option>
               ))}
               {!LENGTH_PRESETS.includes(minutes as (typeof LENGTH_PRESETS)[number]) ? (
-                <option value={minutes}>{minutes} minutes</option>
+                <option value={minutes} className="bg-room">{minutes} minutes</option>
               ) : null}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="format" className="mb-1 flex items-center gap-2 text-sm text-bone-dim">
+              Format
+              <GlossaryTip id="mp4" />
+            </label>
+            <select
+              id="format"
+              value={video ? "wav-mp4" : "wav"}
+              onChange={(event) => setVideo(event.target.value === "wav-mp4")}
+              className="h-10 rounded-sm border-b border-edge-bright bg-transparent pr-6 text-sm focus:border-lamp"
+            >
+              <option value="wav" className="bg-room">WAV</option>
+              <option value="wav-mp4" className="bg-room">WAV and MP4</option>
             </select>
           </div>
 
@@ -448,19 +485,19 @@ export function RenderClient() {
             />
           </div>
 
-          <div className="flex h-10 items-center">
+          <label htmlFor="loop-safe" className="flex min-h-[40px] cursor-pointer items-center gap-3 text-sm text-bone-dim">
             <input
-              id="loop-safe"
               type="checkbox"
+              id="loop-safe"
               checked={looping}
               onChange={(event) => setLoopSafe(event.target.checked)}
-              className="size-6 accent-sage"
+              className="h-4 w-4 accent-lamp"
             />
-            <label htmlFor="loop-safe" className="ml-2 flex items-center gap-2 py-2 text-sm">
-              Loops seamlessly
+            <span className="flex items-center gap-2">
+              Loop it seamlessly
               <GlossaryTip id="loop-safe" />
-            </label>
-          </div>
+            </span>
+          </label>
 
           <button
             type="button"
@@ -475,23 +512,48 @@ export function RenderClient() {
             Back to the studio
           </Link>
         </div>
-        {copies > 1 ? (
-          <p className="mt-2 text-xs text-bone-faint">
-            Each copy gets its own seed, so you get {copies} different tracks with these
-            settings rather than {copies} of the same one.
+
+        {/*
+          Said before the button, not discovered after it. Three files per track
+          is the thing that makes a batch usable for a channel, and it was
+          previously invisible until somebody went looking in the folder.
+        */}
+        <div className="mt-6 border-t border-edge/60 pt-5">
+          <h3 className="mb-3 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-dim">
+            What lands in the folder
+            <GlossaryTip id="what-you-get" />
+          </h3>
+          <ul className="grid max-w-[62ch] gap-2 text-sm text-bone-dim">
+            {[
+              [".wav", `The audio. ${minutes} minutes, 44.1 kHz, 16-bit stereo, normalised to −14 LUFS.`],
+              [".json", "Every setting that made it, so the same track can be rebuilt later."],
+              [".txt", "A description and a chapter list, ready to paste under a video."],
+              ...(video ? [[".mp4", "The same audio with the track's own mark held on screen."] as const] : []),
+            ].map(([extension, description]) => (
+              <li key={extension} className="flex gap-3">
+                <span className="w-[3.25rem] shrink-0 font-mono text-xs text-lamp">{extension}</span>
+                <span className="text-bone-faint">{description}</span>
+              </li>
+            ))}
+          </ul>
+          {loopPlan ? (
+            <p className="mt-3 text-xs text-bone-faint">
+              The end runs back into the start over {loopPlan.crossfadeBars} bars, so the file
+              can repeat under a video with nothing audible at the join. It holds one tempo
+              throughout, and lands a little short of {minutes} minutes to put the join
+              somewhere quiet.
+              {loopPlan.compromises.length > 0
+                ? ` The tidiest place available still has ${loopPlan.compromises[0].replace(/ at bar \d+$/, "")} in it.`
+                : ""}
+            </p>
+          ) : null}
+          <p className="mt-3 text-xs text-bone-faint">
+            {copies > 1
+              ? `${copies} of each, one set per track. Each copy gets its own seed, so you get ${copies} different tracks with these settings rather than ${copies} of the same one.`
+              : "One set, named after the track."}
+            {video ? " The MP4 encoder is a 31 MB download the first time it is needed." : ""}
           </p>
-        ) : null}
-        {loopPlan ? (
-          <p className="mt-2 text-xs text-bone-faint">
-            The end runs back into the start over {loopPlan.crossfadeBars} bars, so the file
-            can repeat under a video with nothing audible at the join. It holds one tempo
-            throughout, and lands a little short of {minutes} minutes to put the join
-            somewhere quiet.
-            {loopPlan.compromises.length > 0
-              ? ` The tidiest place available still has ${loopPlan.compromises[0].replace(/ at bar \d+$/, "")} in it.`
-              : ""}
-          </p>
-        ) : null}
+        </div>
           </section>
         </div>
       </div>

@@ -39,3 +39,17 @@ export const PACKS: readonly StylePack[] = [
 export function getPack(id: string): StylePack | undefined {
   return PACKS.find((pack) => pack.id === id);
 }
+
+/**
+ * The pack a surface starts on when nothing else says otherwise.
+ *
+ * Chillhop, because it is the reference pack and the closest thing to what the
+ * engine has always done. It lives here rather than on `DEFAULT_SPEC` because
+ * `spec.ts` cannot import the registry — the registry imports it — and because
+ * a spec that belongs to no pack is a real state that has to keep working.
+ */
+export const DEFAULT_PACK_ID = "chillhop";
+
+export function defaultPack(): StylePack {
+  return PACKS.find((pack) => pack.id === DEFAULT_PACK_ID) ?? PACKS[0];
+}

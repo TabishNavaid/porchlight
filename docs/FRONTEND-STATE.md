@@ -18,7 +18,64 @@ All seven milestones are in. One commit each, except the sigil which took three.
 | 4 | Studio in three tiers, disc adapted per §4 | `2c28dc2`, `943339f` |
 | 5 | Render queue as a watchable process | `1656405` |
 | 6 | Library rows and the reading guide | `2904b32` |
-| 7 | Accessibility and performance pass | this one |
+| 7 | Accessibility and performance pass | `1d694a1` |
+| 8 | Catch-up pass: style shelf, composition, export surface, pack tints | this one |
+
+## 1a. What milestone 8 changed
+
+Everything after milestone 6 was engine work with UI bolted onto it, and it
+showed: a toggle placed "next to Length", a button "following the existing
+pattern". Four things were designed rather than fitted.
+
+**The style pack is the studio's primary choice.** Fourteen packs had no
+representation at all — the studio still offered eight chord banks as though a
+bank were a style. `PackShelf` is a horizontal shelf of plates, each with the
+pack's own tinted sigil, its name and `pack.blurb` — the same sentence the
+description block pastes under a video, so the words a person chooses on are the
+words they ship. Real radios underneath, so arrow-key navigation and
+focus-scrolling come free. The chord bank is now secondary and offers only the
+banks the selected pack owns.
+
+**The composition is visible.** `kitId`, `feel`, `voicing`, `register` and
+`fxId` were spec fields with URL parameters and no control anywhere, which is
+the "knob that turns and does nothing" failure inverted — five knobs that do
+everything and cannot be turned. They are five rows under *How it is built*,
+downstream of the pack by construction: picking a pack sets all five, changing
+one says "Changed from Chillhop" and offers the way back.
+
+**Export is one surface.** Length, format, how many, loop-safe, and — the part
+that kept being left to the library — *what lands in the folder*, listed before
+the button rather than discovered after it.
+
+**The sigil is tinted by pack**, clearing the TODO that had been waiting on the
+pack layer. Fourteen tints chosen by farthest-point search inside the measured
+band of the original eight, **8.2 ΔE00 apart at the closest against their 6.5**,
+with Chillhop keeping the lamp. `tests/sigil.test.ts` holds that floor.
+
+### The shelf cost two Lighthouse points, and got them back
+
+Fourteen plates is **328 DOM elements**, 646 to 974, and nine of them are off the
+side of the shelf at any moment. Measured against the same build without them:
+studio performance **96 → 94**, largest paint 2.7 s → 2.9 s. That is the page's
+own budget spent on marks nobody has scrolled to.
+
+`content-visibility: auto` with `contain-intrinsic-size` on each plate lets the
+browser skip layout and paint for the ones outside the scroller. Studio is back
+to **95–96** with largest paint at 2.7 s and the DOM unchanged at 974. Nothing
+about what is drawn changed; only when.
+
+### Two more strangers on two more ports
+
+`scripts/shots.ts` screenshotted an unrelated Next app that took port 3000 after
+the dev server died, and wrote a full page of somebody else's 404 to
+`studio.png` without complaint. `npm run lighthouse` failed outright because
+its port, 3100, was held by a desktop app's helper process.
+
+That is the same fault as the browser suite gating against a stranger, in two
+more places, and the same fix: `shots.ts` now checks the page title says
+Porchlight before photographing anything, and refuses with the port in the
+message. The Lighthouse script takes `LIGHTHOUSE_URL`, which is how it was run
+here. Three surfaces have now trusted a port they did not create.
 
 ## 2. Measured
 
@@ -27,10 +84,14 @@ Re-measure before trusting any of it on other hardware.
 
 | What | Result | How |
 |---|---|---|
-| Lighthouse, five pages | performance 96–97, accessibility / best-practices / SEO 100 | `npm run lighthouse` |
-| Text contrast against composited grain | 497 runs, worst **5.76:1** against a 4.5 threshold | `npm run contrast` |
+| Lighthouse, five pages | performance 95–97, accessibility / best-practices / SEO 100 | `npm run lighthouse` |
+| Text contrast against composited grain | **585 runs**, worst **5.73:1** against a 4.5 threshold | `npm run contrast` |
 | axe-core, WCAG 2.2 AA + best-practice | 0 violations across five pages | `npm run test:browser` |
 | Focus indicators | 106 focusable controls, all with a ≥2px visible ring | hand pass, §6 below |
+
+Studio performance sits at **95**, which is the threshold rather than comfortably
+above it, and it moves by a point between runs on the same build. Re-measure
+before adding anything else to that page.
 
 Landing-page Total Blocking Time is **50 ms**, down from 1,910 ms before this
 milestone. That is the single number worth watching if the hero changes.

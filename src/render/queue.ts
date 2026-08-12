@@ -15,6 +15,8 @@ import {
   type JobPhase, type LibraryTrack, type RenderJob,
 } from "@/library/db";
 
+import { sigilTint } from "@/components/SeedSigil";
+
 import { FileSystemWavTarget, supportsFileSystemAccess, writeSidecar, writeText } from "./fs-target";
 import { metadataFileName, trackMetadataText } from "./metadata";
 import { planChunks, renderTrack, type RenderProgress } from "./offline";
@@ -96,7 +98,7 @@ export class RenderQueue {
     };
   }
 
-  async add(spec: TrackSpec, name?: string, copies = 1): Promise<void> {
+  async add(spec: TrackSpec, name?: string, copies = 1, options: { video?: boolean } = {}): Promise<void> {
     const created: RenderJob[] = [];
     for (let i = 0; i < copies; i++) {
       // Each copy gets its own seed, or twenty identical files would appear.
@@ -109,6 +111,7 @@ export class RenderQueue {
         spec: jobSpec,
         status: "queued",
         phase: "render",
+        video: options.video === true,
         framesWritten: 0,
         totalFrames: plan.totalSamples,
         createdAt: Date.now() + i,
@@ -265,6 +268,52 @@ export class RenderQueue {
           metadataFileName(job.name),
           new Blob([metadata], { type: "text/plain" }),
         );
+      }
+
+      /**
+       * The MP4, when the export surface asked for one.
+       *
+       * After the WAV rather than instead of it: the encoder reads the finished
+       * file off disk and mounts it, which is what lets an hour through a 32-bit
+       * address space at all. It is loaded on the first job that needs it and
+       * kept for the rest of the batch, so twenty tracks pay the 31 MB once.
+       */
+      if (job.video && directory && supportsFileSystemAccess()) {
+        try {
+          this.message = `${job.name} — encoding video`;
+          this.emit();
+          const [{ encodeStillMp4 }, { sigilStillPng }] = await Promise.all([
+            import("./video"),
+            import("./still"),
+          ]);
+          const audio = await (await directory.getFileHandle(fileName)).getFile();
+          const image = await sigilStillPng({
+            seed: job.spec.seed,
+            tint: sigilTint(job.spec.packId ?? job.spec.moodId, job.spec.seed),
+          });
+          const mp4 = await encodeStillMp4({
+            audio,
+            image,
+            durationSeconds: sidecar.audio.durationSeconds,
+            signal: this.abort?.signal,
+            onProgress: ({ fraction }) => {
+              this.message = `${job.name} — encoding video ${Math.round(fraction * 100)}%`;
+              this.emit();
+            },
+          });
+          const videoName = fileName.replace(/\.wav$/i, ".mp4");
+          const writable = await (await directory.getFileHandle(videoName, { create: true }))
+            .createWritable();
+          await writable.write(mp4);
+          await writable.close();
+        } catch (videoError) {
+          // A failed encode must not lose the audio. The WAV, the sidecar and
+          // the description are already on disk and the track is finished; this
+          // says what went wrong and leaves the job done.
+          this.message = `${job.name} — the audio is fine, the MP4 failed: `
+            + `${videoError instanceof Error ? videoError.message : String(videoError)}`;
+          this.emit();
+        }
       }
 
       const track: LibraryTrack = {

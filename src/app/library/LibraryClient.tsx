@@ -82,7 +82,7 @@ export function LibraryClient() {
       const audio = await (await directory.getFileHandle(track.fileName)).getFile();
       const image = still ?? await sigilStillPng({
         seed: track.spec.seed,
-        tint: sigilTint(track.spec.moodId, track.spec.seed),
+        tint: sigilTint(track.spec.packId ?? track.spec.moodId, track.spec.seed),
       });
 
       const mp4 = await encodeStillMp4({
@@ -210,7 +210,7 @@ export function LibraryClient() {
                     <SeedSigil
                       seed={track.spec.seed}
                       size={36}
-                      tint={sigilTint(track.spec.moodId, track.spec.seed)}
+                      tint={sigilTint(track.spec.packId ?? track.spec.moodId, track.spec.seed)}
                       label={`Seed ${seedToHex(track.spec.seed)}`}
                       className="shrink-0"
                     />

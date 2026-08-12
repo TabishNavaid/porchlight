@@ -9,6 +9,9 @@
 
 import { create } from "zustand";
 
+import type { FeelId } from "@/engine/feels";
+import type { FxProfileId } from "@/engine/fx";
+import type { DrumKitId } from "@/engine/kits";
 import { getMood } from "@/engine/moods";
 import { parseSeed } from "@/engine/rng";
 import {
@@ -17,6 +20,8 @@ import {
 } from "@/engine/spec";
 import type { Key } from "@/engine/theory";
 import type { MoodId } from "@/engine/moods";
+import type { RegisterId, VoicingStrategy } from "@/engine/voicings";
+import { defaultPack, getPack, packToSpec } from "@/styles";
 
 interface StudioState {
   spec: TrackSpec;
@@ -29,6 +34,16 @@ interface StudioState {
   setSwing: (swing: number) => void;
   setArc: (arc: ArcIntensity) => void;
   setMinutes: (minutes: number) => void;
+  setLoopSafe: (loopSafe: boolean) => void;
+  /** Replace everything the pack owns, keeping the seed and the length. */
+  setPack: (packId: string) => void;
+  /** Reset the five composition fields to what the current pack asks for. */
+  resetToPack: () => void;
+  setKit: (kitId: DrumKitId) => void;
+  setFeel: (feel: FeelId) => void;
+  setVoicing: (voicing: VoicingStrategy) => void;
+  setRegister: (register: RegisterId) => void;
+  setFx: (fxId: FxProfileId) => void;
   setSeed: (seed: number | string) => void;
   rollSeed: () => void;
   loadFromQuery: (query: string) => void;
@@ -36,7 +51,10 @@ interface StudioState {
 }
 
 export const useStudio = create<StudioState>((set, get) => ({
-  spec: DEFAULT_SPEC,
+  // The default pack rather than the bare default spec: a pack is the primary
+  // creative choice now, and opening the studio on a spec that belongs to none
+  // would leave the shelf showing nothing selected.
+  spec: packToSpec(defaultPack(), DEFAULT_SPEC.seed),
 
   setSpec: (spec) => set({ spec: normalizeSpec(spec) }),
 
@@ -59,6 +77,51 @@ export const useStudio = create<StudioState>((set, get) => ({
   setSwing: (swing) => set((state) => ({ spec: { ...state.spec, swing: Math.round(swing) } })),
   setArc: (arc) => set((state) => ({ spec: { ...state.spec, arc } })),
   setMinutes: (minutes) => set((state) => ({ spec: normalizeSpec({ ...state.spec, minutes }) })),
+  setLoopSafe: (loopSafe) => set((state) => ({ spec: { ...state.spec, loopSafe } })),
+
+  /**
+   * Picking a pack replaces the music and keeps the session.
+   *
+   * A pack owns the kit, the voices, the layout, the room, its chord banks, its
+   * tempo and its own level trim — so choosing one is not a filter over what is
+   * already there, it is a different piece of music. What survives is what the
+   * person put in rather than what the pack decides: the seed, so the same
+   * number keeps making the comparable track, and the length and loop setting,
+   * because those are delivery choices they made about a file.
+   */
+  setPack: (packId) =>
+    set((state) => {
+      const pack = getPack(packId);
+      if (!pack) return state;
+      return {
+        spec: packToSpec(pack, state.spec.seed, {
+          minutes: state.spec.minutes,
+          loopSafe: state.spec.loopSafe,
+        }),
+      };
+    }),
+
+  resetToPack: () =>
+    set((state) => {
+      const pack = state.spec.packId ? getPack(state.spec.packId) : undefined;
+      if (!pack) return state;
+      return {
+        spec: {
+          ...state.spec,
+          kitId: pack.kitId,
+          feel: pack.feel,
+          voicing: pack.voicing,
+          register: pack.register,
+          fxId: pack.fxId,
+        },
+      };
+    }),
+
+  setKit: (kitId) => set((state) => ({ spec: { ...state.spec, kitId } })),
+  setFeel: (feel) => set((state) => ({ spec: { ...state.spec, feel } })),
+  setVoicing: (voicing) => set((state) => ({ spec: { ...state.spec, voicing } })),
+  setRegister: (register) => set((state) => ({ spec: { ...state.spec, register } })),
+  setFx: (fxId) => set((state) => ({ spec: { ...state.spec, fxId } })),
 
   setSeed: (seed) =>
     set((state) => ({

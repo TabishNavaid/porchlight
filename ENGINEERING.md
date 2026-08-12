@@ -72,7 +72,7 @@ The rule started narrower — *a verification path that cannot fail is not
 verification* — from the landing hero's `catch`, which set the same status on
 failure as on success, and from the accessibility suite whose dead `beforeAll`
 reported its tests as *skipped* so a green run hid the gate for four milestones.
-Those are about a check that cannot fail. The five below all failed or passed
+Those are about a check that cannot fail. The eight below all failed or passed
 perfectly well; they were answering about something else. Every one was found by
 a result that made no sense, not by a failing test.
 
@@ -81,10 +81,16 @@ a result that made no sense, not by a failing test.
 | Browser suite reusing whatever answered on its ports | A **dev server** — unminified, dev overlay in the DOM, gating a build that does not ship |
 | Readiness probe on the suite's own port | A **leaked server** from an interrupted run: the spawn failed to bind and the stranger's 200 was accepted |
 | Reuse probe on a candidate port, asking *which build* | **A different product entirely.** An unrelated desktop app was listening on 3100; it answered 200, it was not a dev server, and the whole browser suite gated against it. Ten accessibility failures came back naming `.auth-switch` and `.eyebrow`, which do not exist in this codebase. Fixed by also asking *which app* — see `isPorchlight` |
+| Screenshot script pointed at port 3000 | **Another app's 404 page**, written to `studio.png` as a design record. A different Next app took the port when the dev server died. `scripts/shots.ts` now checks the title before photographing anything |
 | Voice level calibration against a reference constant | A **guessed constant**, low by an order of magnitude, so every gain hit the clamp floor while the printed table read as equalised |
 | Gate build into a directory a server was reading | A **stale build**: the previous commit's markup, reported as a successful compile |
 | `register`, threaded through spec, URL and composer | An **ignored parameter**: `spreadVoicing` takes a `center` and does nothing with it, so three registers returned identical notes |
 | Loop wrap measured as a sample-to-sample step | A **bar line**, which is already the quietest point in the bar. Measured 2026-08-12: with the crossfade deliberately disabled the wrap read 4.2% of the local maximum against 1.8% with it on, and both pass any threshold that would flag a click. A naive loop cut does not click — it stops the reverb dead and restarts the track from its own opening, which a one-sample measurement cannot see. The case that separates them correlates the head of the file against the material after the loop point: **0.9993 with the fold-in, 0.3096 without** |
+
+**A port is not an identity.** Three surfaces have now trusted one they did not
+create — the browser suite, the Lighthouse script and the screenshot script.
+Anything that talks to `localhost:<n>` it did not spawn has to ask what answered
+before believing it, and the check costs one `fetch` and one regex.
 
 The two habits that actually catch these: **make the check say what it measured**
 — the browser suite printing its server and build is what made the two server

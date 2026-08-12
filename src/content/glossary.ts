@@ -230,6 +230,76 @@ export const GLOSSARY: GlossaryEntry[] = [
     group: "files",
   },
   {
+    id: "style-pack",
+    label: "Style",
+    short: "Which kind of music this is. The biggest choice on the page.",
+    plain:
+      "A style decides almost everything you hear: which drums play, how the rhythm is laid out, what the chords are played on, how they are spaced, and what kind of room it all sits in. Chillhop and Halftime from the same seed are not the same track with a different filter over it — they are different music. Picking one replaces all of that at once and keeps your seed, so you can hear the same idea as fourteen different records.",
+    hear: "Pick a style, press play, then pick the one next to it without changing anything else. If it does not sound like a different record, something is wrong.",
+    range:
+      "Fourteen. Each one names the tempo it runs at, and each brings its own chord banks — a style owns which banks belong to it, so the list under it changes when you switch.",
+    group: "structure",
+  },
+  {
+    id: "composition",
+    label: "How it is built",
+    short: "The five parts a style sets, laid out so you can see them.",
+    plain:
+      "Every style is made of the same five decisions: the drum kit, the rhythm, the shape of the chords, how high they sit, and the room. They are shown here because a style is not a mystery box — you can look at what Halftime actually means and change any one of it. Changing one moves you off the style, which the line underneath will tell you, and you can put it back in one click.",
+    hear: "Change the room from hall to close on a slow style. The notes are identical and it sounds like a different recording.",
+    group: "structure",
+  },
+  {
+    id: "kit",
+    label: "Kit",
+    short: "Which drums play the pattern.",
+    plain:
+      "The rhythm decides where the drums land; this decides what they sound like when they get there. A boom bap kick is a short thud with a hard edge on it; an 808 is a low sine that rings for over a second. Same pattern, different instrument, and it is usually the first thing anyone notices about a track.",
+    hear: "Leave everything else and switch between Boom bap and 808 sub. The pattern does not move at all; the record changes completely.",
+    range:
+      "Six. Boom bap is the dusty default, 808 sub is the long low one, House is tight and machine-like, Brushed is a jazz kit played with wire brushes, Afro-lofi adds a tuned log drum and a shaker, and Breaks is short and bright for fast patterns.",
+    group: "sound",
+  },
+  {
+    id: "feel",
+    label: "Rhythm",
+    short: "Where the drums land in the bar.",
+    plain:
+      "Not the speed — the pattern. A straight rhythm puts the kick on every beat; a halftime one puts a single snare a long way after it and leaves the space around it empty; a bossa clave is a two-bar figure that takes two bars to come round. These are genuinely different pieces of drumming rather than one pattern with the timing nudged.",
+    hear: "Halftime at a fast tempo sounds slow. That is the trick the style is built on, and you can hear it by switching the rhythm without touching the tempo.",
+    range: "Six, and every one is a different way of filling a bar.",
+    group: "sound",
+  },
+  {
+    id: "register",
+    label: "Chord height",
+    short: "Whether the chords sit under the melody or above it.",
+    plain:
+      "The same chord played low is weight and played high is air. Under the melody, the chords crowd in around the bass and the track feels heavy and close; above it, they thin out and the middle of the mix opens up. It changes the feel of a track more than most people expect from something that does not change a single note name.",
+    hear: "Move it from under to above with everything else fixed. Nothing new is played; the whole thing lifts.",
+    range: "Three positions, two octaves each, with the middle one overlapping both.",
+    group: "sound",
+  },
+  {
+    id: "room-profile",
+    label: "Room",
+    short: "The space the track sounds like it was played in.",
+    plain:
+      "Four rooms, and each one is a different size of space with a different amount of the wall coming back at you. Room is an ordinary space and the default. Hall is large and far away, with a gap before the reflections arrive. Close is small and dry, so the attacks stay sharp. Tape is darker than the others, as though the whole thing went through a worn machine.",
+    hear: "Switch a piano-led style from close to hall. The playing is identical; the distance is not.",
+    range: "Four. The Space fader decides how much of the room you get; this decides which room it is.",
+    group: "texture",
+  },
+  {
+    id: "what-you-get",
+    label: "What you get",
+    short: "Every render writes the audio, a settings file, and a paste-ready description.",
+    plain:
+      "Three files land in your folder for every track. The WAV is the audio. The JSON holds every setting that made it, so the same track can be rebuilt later or opened back up in the studio. The TXT is written for you rather than for the machine: a description with the seed, the style and the licence, and a list of chapter timestamps, both ready to paste under a video. Render twenty tracks and you get twenty of each, which is the point — nobody should have to open this app twenty times to copy text out of it.",
+    hear: "Open the TXT next to any finished track. The top half goes in the description box; the bottom half is the chapter list.",
+    group: "files",
+  },
+  {
     id: "loop-safe",
     label: "Loops seamlessly",
     short: "The end of the file runs back into the start, so it can repeat with no join.",

@@ -27,6 +27,22 @@ export const VOICING_STRATEGIES: VoicingStrategy[] = [
   "close", "spread", "open", "arpeggiated", "quartal", "cluster",
 ];
 
+/**
+ * What each layout is called where a person can see it.
+ *
+ * Said as a shape rather than as a technique, because the shape is what someone
+ * hears: "stacked fourths" is jargon, "nothing resolves" is the sound of it. The
+ * glossary carries the second half of each of these.
+ */
+export const VOICING_LABELS: Record<VoicingStrategy, string> = {
+  close: "Close together",
+  spread: "Spread out",
+  open: "Wide open",
+  arpeggiated: "One note at a time",
+  quartal: "Stacked fourths",
+  cluster: "Clustered",
+};
+
 /** Where a pack's chords live, in MIDI. */
 export interface RegisterRange {
   readonly low: number;
@@ -45,6 +61,13 @@ export const DEFAULT_REGISTER: RegisterRange = { low: 48, high: 84 };
 export type RegisterId = "low" | "mid" | "high";
 
 export const REGISTER_IDS: RegisterId[] = ["low", "mid", "high"];
+
+/** Where the chords sit against the rest of the track, in words. */
+export const REGISTER_LABELS: Record<RegisterId, string> = {
+  low: "Under the melody",
+  mid: "In the middle",
+  high: "Above the melody",
+};
 
 /**
  * Two octaves each, and the three centres pulled apart.

@@ -10,12 +10,21 @@ import { LoopStrip } from "@/components/LoopStrip";
 import { Disc } from "@/components/studio/Disc";
 import { Scales } from "@/components/studio/Scales";
 import { TimeReadout } from "@/components/TimeReadout";
+import { PackShelf } from "@/components/studio/PackShelf";
 import { composeBar, progressionLabels } from "@/engine/compose";
+import { FEEL_IDS, FEEL_LABELS, type FeelId } from "@/engine/feels";
+import { FX_PROFILE_IDS, getFxProfile, type FxProfileId } from "@/engine/fx";
+import { getDrumKit, SHIPPING_KIT_IDS, type DrumKitId } from "@/engine/kits";
 import { MOODS, MOOD_IDS } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
 import { getArrangement } from "@/engine/sections";
 import { ARC_INTENSITIES, BPM_RANGE, LENGTH_PRESETS, type ArcIntensity } from "@/engine/spec";
 import { KEYS } from "@/engine/theory";
+import {
+  REGISTER_IDS, REGISTER_LABELS, VOICING_LABELS, VOICING_STRATEGIES,
+  type RegisterId, type VoicingStrategy,
+} from "@/engine/voicings";
+import { getPack } from "@/styles";
 import { useStudio } from "@/studio/store";
 import { useStudioEngine } from "@/studio/useStudioEngine";
 
@@ -33,6 +42,17 @@ export function StudioClient() {
   const [copied, setCopied] = useState(false);
 
   const arrangement = useMemo(() => getArrangement(spec), [spec]);
+  const pack = spec.packId ? getPack(spec.packId) : undefined;
+  // A pack owns its banks; a hand-built spec can reach all eight.
+  const moodChoices = pack ? pack.moodIds : MOOD_IDS;
+  // Whether the five composition fields still match the pack that set them.
+  const departed = pack !== undefined && (
+    spec.kitId !== pack.kitId
+    || spec.feel !== pack.feel
+    || spec.voicing !== pack.voicing
+    || spec.register !== pack.register
+    || spec.fxId !== pack.fxId
+  );
   const labels = useMemo(() => progressionLabels(spec, bar), [spec, bar]);
 
   // One composeBar per slot, on bar changes only. It is arithmetic with no
@@ -129,7 +149,7 @@ export function StudioClient() {
 
       <section aria-label="Transport" className="border-y border-edge/60 bg-room/45">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-8 gap-y-6 px-5 py-8">
-          <Disc seed={spec.seed} packId={spec.moodId} running={running} bands={bands} />
+          <Disc seed={spec.seed} packId={spec.packId ?? spec.moodId} running={running} bands={bands} />
 
           <div className="flex min-w-[240px] flex-1 flex-col gap-4">
             <div className="flex flex-wrap items-center gap-4">
@@ -221,42 +241,144 @@ export function StudioClient() {
         </div>
       </section>
 
-      <div className="mx-auto grid w-full max-w-6xl gap-x-14 gap-y-12 px-5 pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <Group title="Mood" tip="mood">
-          <fieldset>
-            <legend className="sr-only">Mood bank</legend>
-            <div className="-mx-2 flex flex-col">
-              {MOOD_IDS.map((id) => {
-                const mood = MOODS[id];
-                const selected = spec.moodId === id;
-                return (
-                  <label
-                    key={id}
-                    className={[
-                      "flex cursor-pointer items-baseline gap-3 rounded-sm px-2 py-2 transition-colors",
-                      selected ? "bg-room" : "hover:bg-room/60",
-                    ].join(" ")}
-                  >
-                    <input
-                      type="radio"
-                      name="mood"
-                      value={id}
-                      checked={selected}
-                      onChange={() => store.setMood(id)}
-                      className="mt-1 accent-lamp"
-                    />
-                    <span>
-                      <span className={selected ? "block text-sm text-bone" : "block text-sm text-bone-dim"}>
-                        {mood.label}
+      {/*
+        The primary creative choice, and it gets a band of its own rather than a
+        column in the control grid. Everything below it is a refinement of what
+        is picked here.
+      */}
+      <section aria-labelledby="style-heading" className="mx-auto w-full max-w-6xl px-5 pt-12">
+        <h2
+          id="style-heading"
+          className="mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-dim"
+        >
+          Style
+          <GlossaryTip id="style-pack" />
+          <span className="ml-2 normal-case tracking-normal text-bone-faint">
+            {pack ? pack.name : "built by hand"}
+          </span>
+        </h2>
+        <PackShelf value={spec.packId} seed={spec.seed} onChange={store.setPack} />
+      </section>
+
+      <div className="mx-auto grid w-full max-w-6xl gap-x-14 gap-y-12 px-5 pt-14 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-12">
+          <Group title="Chord bank" tip="mood">
+            {/*
+              Secondary now, and inside the pack rather than beside it. A pack
+              owns which banks belong to it — Chillhop's four are not Drone's
+              two — so this offers the pack's own and nothing else. Before, the
+              studio showed all eight as though a bank were a style, which is
+              the confusion the pack layer exists to end.
+            */}
+            <fieldset>
+              <legend className="sr-only">Chord bank</legend>
+              <div className="-mx-2 flex flex-col">
+                {moodChoices.map((id) => {
+                  const mood = MOODS[id];
+                  const selected = spec.moodId === id;
+                  return (
+                    <label
+                      key={id}
+                      className={[
+                        "flex cursor-pointer items-baseline gap-3 rounded-sm px-2 py-2 transition-colors",
+                        selected ? "bg-room" : "hover:bg-room/60",
+                      ].join(" ")}
+                    >
+                      <input
+                        type="radio"
+                        name="mood"
+                        value={id}
+                        checked={selected}
+                        onChange={() => store.setMood(id)}
+                        className="mt-1 accent-lamp"
+                      />
+                      <span>
+                        <span className={selected ? "block text-sm text-bone" : "block text-sm text-bone-dim"}>
+                          {mood.label}
+                        </span>
+                        <span className="block text-xs leading-relaxed text-bone-faint">{mood.blurb}</span>
                       </span>
-                      <span className="block text-xs leading-relaxed text-bone-faint">{mood.blurb}</span>
-                    </span>
-                  </label>
-                );
-              })}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          </Group>
+
+          {/*
+            What the pack is made of, and it was invisible until now: five spec
+            fields with URL parameters and no control anywhere. They are the
+            whole reason two styles sound different, so somebody should be able
+            to read that Halftime means an 808 under a halftime grammar, wide
+            open chords low down, in a hall — without opening the source.
+
+            Downstream of the pack by construction: choosing a pack sets all
+            five, and changing one says so and offers the way back.
+          */}
+          <Group title="How it is built" tip="composition">
+            <div className="grid gap-3">
+              <Detail
+                label="Kit"
+                tip="kit"
+                id="kit-select"
+                value={spec.kitId}
+                onChange={(value) => store.setKit(value as DrumKitId)}
+                options={SHIPPING_KIT_IDS.map((id) => ({ value: id, label: getDrumKit(id).label }))}
+              />
+              <Detail
+                label="Rhythm"
+                tip="feel"
+                id="feel-select"
+                value={spec.feel}
+                onChange={(value) => store.setFeel(value as FeelId)}
+                options={FEEL_IDS.map((id) => ({ value: id, label: FEEL_LABELS[id] }))}
+              />
+              <Detail
+                label="Chord shape"
+                tip="voicing"
+                id="voicing-select"
+                value={spec.voicing}
+                onChange={(value) => store.setVoicing(value as VoicingStrategy)}
+                options={VOICING_STRATEGIES.map((id) => ({ value: id, label: VOICING_LABELS[id] }))}
+              />
+              <Detail
+                label="Chord height"
+                tip="register"
+                id="register-select"
+                value={spec.register}
+                onChange={(value) => store.setRegister(value as RegisterId)}
+                options={REGISTER_IDS.map((id) => ({ value: id, label: REGISTER_LABELS[id] }))}
+              />
+              <Detail
+                label="Room"
+                tip="room-profile"
+                id="fx-select"
+                value={spec.fxId}
+                onChange={(value) => store.setFx(value as FxProfileId)}
+                options={FX_PROFILE_IDS.map((id) => ({ value: id, label: getFxProfile(id).label }))}
+              />
+
+              <p aria-live="polite" className="mt-1 text-xs leading-relaxed text-bone-faint">
+                {pack === undefined ? (
+                  "This track was built by hand and belongs to no style."
+                ) : departed ? (
+                  <>
+                    Changed from {pack.name}.{" "}
+                    <button
+                      type="button"
+                      onClick={store.resetToPack}
+                      className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                    >
+                      Put it back
+                    </button>
+                  </>
+                ) : (
+                  `As ${pack.name} builds it.`
+                )}
+              </p>
             </div>
-          </fieldset>
-        </Group>
+          </Group>
+        </div>
 
         <div className="grid gap-x-14 gap-y-12 sm:grid-cols-2">
           <Group title="Shape">
@@ -371,6 +493,50 @@ function Group({
       </h2>
       {children}
     </section>
+  );
+}
+
+/**
+ * One line of the composition: what it is called, and what it is set to.
+ *
+ * A label and a value on one baseline rather than a labelled card, because
+ * these five are a description of the pack that happens to be editable — the
+ * reading comes first and the changing second.
+ */
+function Detail({
+  label,
+  tip,
+  id,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  tip: string;
+  id: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-center gap-x-3">
+      <label htmlFor={id} className="flex items-center gap-2 text-sm text-bone-dim">
+        {label}
+        <GlossaryTip id={tip} />
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-9 max-w-[15rem] rounded-sm border-b border-edge-bright bg-transparent pr-6 text-right text-sm text-bone focus:border-lamp"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value} className="bg-room">
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 

@@ -29,6 +29,23 @@ export const FEEL_IDS: FeelId[] = [
   "straight", "swung16", "halftime", "shuffle", "bossa", "breakbeat",
 ];
 
+/**
+ * What each grammar is called where a person can see it.
+ *
+ * Next to the generators rather than in the studio, because a label that lives
+ * in a component is a label the next surface writes again slightly differently.
+ * Plain language: nobody outside a DAW says "swung sixteenths" unprompted, so
+ * the glossary entry carries the explanation and this carries the name.
+ */
+export const FEEL_LABELS: Record<FeelId, string> = {
+  straight: "Straight",
+  swung16: "Swung",
+  halftime: "Halftime",
+  shuffle: "Shuffle",
+  bossa: "Bossa clave",
+  breakbeat: "Breakbeat",
+};
+
 export function isFeelId(value: unknown): value is FeelId {
   return typeof value === "string" && (FEEL_IDS as string[]).includes(value);
 }
