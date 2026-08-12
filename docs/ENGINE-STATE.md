@@ -140,6 +140,32 @@ amplitude-modulated noise with no transient: 78.9 ms to peak against a stick
 snare's 5.1, and 3.1% of peak at 2 ms against 66.7%. The metallic hat measures
 0.195–0.198 spectral flatness against the noise path's 0.827–0.852.
 
+### Loop-safe renders
+
+`spec.loopSafe`. The file is bars `[0, N)`; the render of bars `[N, N+F)` is
+crossfaded over its head, equal-power, `F` whole bars. At the first sample the
+tail is at full and the head is silent, so `out[0]` is exactly `render[N]` and
+the sample before it on repeat is `render[N-1]` — the wrap is two samples that
+were adjacent in one continuous render, and the reverb that would have been cut
+off arrives with them. `src/render/loop.ts` has the derivation.
+
+Three things fall out of it that are not obvious:
+
+- **The crossfade is bars, not seconds.** Four seconds of fade across a bar line
+  puts one bar's downbeat over another bar's beat 3. Four bars, or two.
+- **A loop-safe track holds one tempo.** `buildArrangement` drops the
+  per-section bpm nudge when `loopSafe` is set, because the overlap plays the
+  two ends *simultaneously* and one bpm of difference is 0.17 s of drift across
+  four bars at 75 — a sixteenth note. The same seed with the flag on and off is
+  therefore two different tracks, which is why it is a spec field.
+- **The loop is shorter than the length asked for**, by up to twenty bars.
+  `planLoop` searches backwards for a placement with no fill, no drop-out and no
+  section change at either end, and reports what it could not avoid rather than
+  failing.
+
+The render-time fades are off for a loop: a four-second fade in and out is a
+hole at the join, applied to both sides of it.
+
 ## 3. The clock
 
 `NoteRequest.time` is absolute seconds from the start of the track, passed by
@@ -294,6 +320,7 @@ was failing.
 | `tests/packs.test.ts` | each pack renders, and uses its own voices | `npm run test:unit` |
 | `determinism.test.ts`, `loudness.test.ts` | release properties | `npm run test:unit` |
 | `tests/seams/*` | chunk-boundary audibility, one file at a time | `npm run test:seams` |
+| `tests/loop.test.ts` | where a loop wraps, and that the wrap holds | `npm run test:unit` |
 | `tests/a11y.test.ts` | WCAG, keyboard, target size | `npm run test:browser` |
 | `scripts/timbre-sheet.ts` | listening, five subjects | `npx tsx scripts/timbre-sheet.ts --subject <s>` |
 | `scripts/render-pack.ts` | a whole pack at listening length | `npx tsx scripts/render-pack.ts --pack chillhop` |

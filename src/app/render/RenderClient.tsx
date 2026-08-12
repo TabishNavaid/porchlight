@@ -18,6 +18,7 @@ import {
 import {
   hasWritePermission, pickOutputFolder, requestWritePermission, supportsFileSystemAccess,
 } from "@/render/fs-target";
+import { planLoop } from "@/render/loop";
 import type { QueueSnapshot, RenderQueue } from "@/render/queue";
 
 const STATUS_LABEL: Record<RenderJob["status"], string> = {
@@ -43,6 +44,7 @@ export function RenderClient() {
   const [copies, setCopies] = useState(1);
   /** Null until the user picks one, so it follows the link's length by default. */
   const [chosenMinutes, setChosenMinutes] = useState<number | null>(null);
+  const [loopSafe, setLoopSafe] = useState<boolean | null>(null);
   const [supported, setSupported] = useState(true);
   const [busy, setBusy] = useState(false);
   const [needsReconnect, setNeedsReconnect] = useState(false);
@@ -107,6 +109,13 @@ export function RenderClient() {
 
   /** Follows the link's length until the user picks a different one. */
   const minutes = chosenMinutes ?? spec.minutes;
+  const looping = loopSafe ?? spec.loopSafe;
+  // Planning renders nothing, so what the loop is going to do can be shown
+  // before anyone commits three minutes to finding out.
+  const loopPlan = useMemo(
+    () => (looping ? planLoop({ ...spec, minutes, loopSafe: true }) : null),
+    [spec, minutes, looping],
+  );
 
   const forgetFolder = useCallback(async () => {
     await forgetOutputFolder();
@@ -148,11 +157,11 @@ export function RenderClient() {
     setBusy(true);
     try {
       const queue = await ensureQueue();
-      await queue.add({ ...spec, minutes }, undefined, copies);
+      await queue.add({ ...spec, minutes, loopSafe: looping }, undefined, copies);
     } finally {
       setBusy(false);
     }
-  }, [spec, minutes, copies, ensureQueue]);
+  }, [spec, minutes, looping, copies, ensureQueue]);
 
   const startQueue = useCallback(async () => {
     setBusy(true);
@@ -439,6 +448,20 @@ export function RenderClient() {
             />
           </div>
 
+          <div className="flex h-10 items-center">
+            <input
+              id="loop-safe"
+              type="checkbox"
+              checked={looping}
+              onChange={(event) => setLoopSafe(event.target.checked)}
+              className="size-6 accent-sage"
+            />
+            <label htmlFor="loop-safe" className="ml-2 flex items-center gap-2 py-2 text-sm">
+              Loops seamlessly
+              <GlossaryTip id="loop-safe" />
+            </label>
+          </div>
+
           <button
             type="button"
             onClick={addToQueue}
@@ -456,6 +479,17 @@ export function RenderClient() {
           <p className="mt-2 text-xs text-bone-faint">
             Each copy gets its own seed, so you get {copies} different tracks with these
             settings rather than {copies} of the same one.
+          </p>
+        ) : null}
+        {loopPlan ? (
+          <p className="mt-2 text-xs text-bone-faint">
+            The end runs back into the start over {loopPlan.crossfadeBars} bars, so the file
+            can repeat under a video with nothing audible at the join. It holds one tempo
+            throughout, and lands a little short of {minutes} minutes to put the join
+            somewhere quiet.
+            {loopPlan.compromises.length > 0
+              ? ` The tidiest place available still has ${loopPlan.compromises[0].replace(/ at bar \d+$/, "")} in it.`
+              : ""}
           </p>
         ) : null}
           </section>

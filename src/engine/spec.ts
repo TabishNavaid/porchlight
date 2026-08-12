@@ -105,6 +105,22 @@ export interface TrackSpec {
    */
   feel: FeelId;
   mix: MixSpec;
+  /**
+   * Render a file whose end joins its start, for background video that repeats.
+   *
+   * On the spec rather than on a render option, so it round-trips through the
+   * share URL, lands in the sidecar and reaches the queue without a second
+   * channel — the queue already carries a spec per job and now needs no change
+   * at all. It is not a post-process: `planLoop` chooses where the wrap goes and
+   * `renderTrack` folds the material after it back over the head.
+   *
+   * It changes the arrangement as well as the file. A loop-safe track holds one
+   * tempo (see `buildArrangement`), because two ends at different tempos cannot
+   * be crossfaded into each other however long the fade is. The same seed with
+   * this on and off is therefore two different tracks, which is why it is a spec
+   * field and not a delivery setting.
+   */
+  loopSafe: boolean;
   /** Optional human title. Not part of the audio. */
   title?: string;
 }
@@ -143,6 +159,7 @@ export const DEFAULT_SPEC: TrackSpec = {
   fxId: DEFAULT_FX_ID,
   feel: "swung16",
   mix: { ...DEFAULT_MIX },
+  loopSafe: false,
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -185,6 +202,7 @@ export function normalizeSpec(input: Partial<TrackSpec> | undefined): TrackSpec 
       ? (src.arc as ArcIntensity)
       : DEFAULT_SPEC.arc,
     mix,
+    loopSafe: src.loopSafe === true,
   };
   if (typeof src.title === "string" && src.title.trim() !== "") spec.title = src.title.trim();
   return spec;
@@ -231,6 +249,7 @@ export function specToParams(spec: TrackSpec): URLSearchParams {
   if (spec.register !== DEFAULT_SPEC.register) p.set("rg", spec.register);
   if (spec.fxId !== DEFAULT_SPEC.fxId) p.set("fx", spec.fxId);
   if (spec.feel !== DEFAULT_SPEC.feel) p.set("fl", spec.feel);
+  if (spec.loopSafe) p.set("loop", "1");
   for (const k of MIX_KEYS) {
     if (spec.mix[k] !== DEFAULT_MIX[k]) p.set(MIX_PARAM[k], String(spec.mix[k]));
   }
@@ -269,6 +288,7 @@ export function specFromParams(params: URLSearchParams): TrackSpec {
     register: (params.get("rg") ?? undefined) as RegisterId | undefined,
     fxId: (params.get("fx") ?? undefined) as FxProfileId | undefined,
     feel: (params.get("fl") ?? undefined) as FeelId | undefined,
+    loopSafe: params.get("loop") === "1",
     mix: mix as MixSpec,
     title: params.get("title") ?? undefined,
   });

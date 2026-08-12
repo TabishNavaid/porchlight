@@ -94,7 +94,17 @@ export function buildArrangement(spec: TrackSpec): Arrangement {
         moodId = neighbourMood(rng, spec.moodId);
       }
       const mood = getMood(moodId);
-      if (profile.bpmNudge > 0) {
+      /**
+       * A loop-safe track holds one tempo, whatever the arc says.
+       *
+       * The wrap crossfades the material after the loop over the material at
+       * its head, and those two stretches play *simultaneously*. One bpm of
+       * difference is 0.17 s of drift across four bars at 75 bpm — a sixteenth
+       * note — so the overlap flams against itself and no length of fade
+       * repairs it. Everything else the arc does still happens: sections still
+       * change mood bank, brightness and rest.
+       */
+      if (profile.bpmNudge > 0 && !spec.loopSafe) {
         bpm = spec.bpm + randInt(rng, -profile.bpmNudge, profile.bpmNudge);
         // Pull towards the bank's comfortable range, but never further from the
         // track tempo than the arc allows.
@@ -214,7 +224,10 @@ export function barAtTime(arrangement: Arrangement, time: number): number {
 const arrangementCache = new Map<string, Arrangement>();
 
 function arrangementKey(spec: TrackSpec): string {
-  return `${spec.seed}|${spec.moodId}|${spec.bpm}|${spec.minutes}|${spec.arc}`;
+  // `loopSafe` is in the key because it suppresses the per-section tempo nudge,
+  // which changes every bar boundary in the track. A cache key that covers less
+  // than what `buildArrangement` reads is how one spec gets another's time map.
+  return `${spec.seed}|${spec.moodId}|${spec.bpm}|${spec.minutes}|${spec.arc}|${spec.loopSafe ? "L" : ""}`;
 }
 
 /** Cached buildArrangement. The cache key covers every input it reads. */

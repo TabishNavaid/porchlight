@@ -81,6 +81,7 @@ Everything must survive the accessibility gate in §8. Audio-reactive visuals ne
 - **Stems.** Separate WAVs for drums, keys, bass, and ambience. This is the single feature that makes video editors adopt a tool, because it lets them duck one layer under a voiceover.
 - **Chapter markers.** A `.txt` of timestamps at section boundaries, formatted for a YouTube description.
 - **A description block.** Auto-generated text the creator can paste: track name, seed, style, length, and one licence sentence. Include a "copy" button.
+- **Batch metadata.** Twenty rendered tracks means twenty description blocks and twenty chapter files written into the output folder next to the WAVs, not twenty visits to the library to copy them by hand (§10 step 8).
 - **Provenance JSON** alongside every file, as in v1, plus the engine version and style pack version so an old track can be reproduced after the engine changes.
 **Licence.** Code MIT. Generated audio released with no rights reserved — the user owns the output, no attribution required, commercial use fine, including monetised video. State this in the guide, the README, and the description block, in the same words each time. It is the product's main advantage over every sample-based alternative and it should be impossible to miss.
 ---
@@ -112,17 +113,18 @@ Add to `/guide` a short section per style explaining, without jargon, what makes
 Stop after each and report in two or three sentences.
 **Steps 1–3 are done.** The folder picker was clicked by hand and a full track listened to; the style pack layer landed with Chillhop as the reference pack; the remaining thirteen shipped and were then measured pairwise, so "fourteen styles" is a claim with a number behind it rather than fourteen entries in a registry. `docs/ENGINE-STATE.md` carries the numbers.
 **Export moved ahead of vibes.** Export is what stands between this and publishing: a track that cannot be looped, cannot be turned into an upload and cannot be captioned is not a finished product however many styles it has. A vibe card is a better front door onto something that already ships than onto something that does not, so it comes after.
-4. **Loop-safe export.** Background video repeats, and a track whose end does not join its start is unusable under it. Crossfade the tail into the head, and verify the wrap point with the same discontinuity comparison `scripts/analyse.ts` runs at chunk joins — the wrap either measures like the audio around it or it does not. Two things make this more than a fade: the reverb tail that would be cut off at the end has to be folded back into the head rather than truncated, and the crossfade region is a place where the arrangement plays over itself, so it wants to land somewhere musically dull rather than on a fill. §8 already requires the seam gate to cover it.
+4. ~~**Loop-safe export.**~~ **Done.** `spec.loopSafe` renders a file whose end joins its start: the material after the loop point is folded back over the head across a whole number of bars, so the wrap is two samples that were adjacent in one continuous render and the reverb of the ending carries over the beginning. The join is placed by `planLoop`, which searches backwards from the requested length for a spot with no fill, no drop-out and no section change at either end. `tests/loop.test.ts` verifies it. Two things worth carrying forward: a loop-safe track holds one tempo, because two ends at different tempos cannot be run over each other; and a sample-step measurement at the wrap **is not on its own a gate** — see the test's header.
 5. **MP4 with a still image, via ffmpeg.wasm.** So a finished upload needs no external tooling. This also builds the encode path step 9 needs.
 6. **Chapter markers.** A `.txt` of section timestamps at section boundaries, formatted to paste straight into a YouTube description.
 7. **A description block.** Seed, style, length and one licence sentence, with a copy button. Same words as the README and the guide — §7's one-name-per-thing rule applies hardest here, because this is the text that leaves the product.
-8. **Stems.** Separate WAVs for drums, keys, bass and ambience. Genuinely useful to video editors, who use them to duck one layer under a voiceover — and not needed to publish, which is why it is last of the five.
+8. **Batch metadata.** Rendering twenty tracks writes twenty description blocks and twenty chapter files into the output folder beside the WAVs. Opening the library twenty times to copy them one at a time is the difference between a tool somebody uses for a channel and one they use once. Per-track sidecars already hold everything needed, so this is a formatting step over data that exists — which is why it comes after step 7 rather than with it.
 9. **Video loop generator.** The piece nothing else in this space can do: the seed sigil rotating slowly, tinted by its pack, over the dusk palette, exported as a short seamless MP4 that loops under the audio. Same seed produces the same mark and the same music, which is a real hook and not a feature list item. `src/components/SeedSigil.tsx` is the visual system; the encode is step 5's. The clip's own loop has to be seamless on the same terms as step 4 — a whole number of turns, no frame at the wrap that is not also a frame in the middle — and the file has to stay small enough that downloading it is obviously worth it.
-10. Vibes layer and the one-button path.
-11. Frontend rebuild against §5, including the audio-reactive hero.
-12. Guide and glossary extension.
-13. Accessibility, performance, determinism fixtures.
-14. GitHub polish: README, CONTRIBUTING, ENGINEERING, demo deploy.
+10. **Stems.** Separate WAVs for drums, keys, bass and ambience. Genuinely useful to video editors, who use them to duck one layer under a voiceover — and not needed to publish a channel, which is why it sits after the video loop rather than inside the export run.
+11. Vibes layer and the one-button path.
+12. Frontend rebuild against §5, including the audio-reactive hero.
+13. Guide and glossary extension.
+14. Accessibility, performance, determinism fixtures.
+15. GitHub polish: README, CONTRIBUTING, ENGINEERING, demo deploy.
 ---
 ## 11. How to work
 Deliver what this spec asks, at the scope it intends. Make routine judgment calls yourself; check in only where different readings would produce materially different work. If something here is wrong or a better approach exists, say so in a sentence and continue rather than quietly substituting your own plan.

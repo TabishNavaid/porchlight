@@ -83,6 +83,7 @@ a result that made no sense, not by a failing test.
 | Voice level calibration against a reference constant | A **guessed constant**, low by an order of magnitude, so every gain hit the clamp floor while the printed table read as equalised |
 | Gate build into a directory a server was reading | A **stale build**: the previous commit's markup, reported as a successful compile |
 | `register`, threaded through spec, URL and composer | An **ignored parameter**: `spreadVoicing` takes a `center` and does nothing with it, so three registers returned identical notes |
+| Loop wrap measured as a sample-to-sample step | A **bar line**, which is already the quietest point in the bar. Measured 2026-08-12: with the crossfade deliberately disabled the wrap read 4.2% of the local maximum against 1.8% with it on, and both pass any threshold that would flag a click. A naive loop cut does not click — it stops the reverb dead and restarts the track from its own opening, which a one-sample measurement cannot see. The case that separates them correlates the head of the file against the material after the loop point: **0.9993 with the fold-in, 0.3096 without** |
 
 The two habits that actually catch these: **make the check say what it measured**
 — the browser suite printing its server and build is what made the two server

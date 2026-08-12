@@ -29,6 +29,7 @@ import {
 import { barSecondsAtBpm, getArrangement, timeAtBar } from "@/engine/sections";
 import { SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
 
+import { crossfadeWeights, planLoop, type LoopPlan } from "./loop";
 import {
   gainForTarget, TARGET_LUFS, TRUE_PEAK_CEILING_DB, type LoudnessReport,
 } from "./loudness";
@@ -98,6 +99,12 @@ export interface RenderPlan {
   /** Total samples in the finished file, including the tail. */
   totalSamples: number;
   totalSeconds: number;
+  /**
+   * Present when the spec asked for a loop. Carries where the wrap goes and
+   * what the search had to give up to put it there; `renderTrack` reads it and
+   * so can a UI, since planning renders nothing.
+   */
+  loop?: LoopPlan;
 }
 
 export interface PlanOptions {
@@ -111,14 +118,25 @@ export function planChunks(spec: TrackSpec, options: PlanOptions = {}): RenderPl
   const sampleRate = options.sampleRate ?? SAMPLE_RATE;
   const chunkSeconds = options.chunkSeconds ?? DEFAULT_CHUNK_SECONDS;
   const arrangement = getArrangement(spec);
-  const totalBars = arrangement.totalBars;
+
+  /**
+   * A loop stops short of the arrangement, and has no tail.
+   *
+   * Short, because the bars after the wrap are the material folded back over
+   * the head and have to be real arrangement rather than bars extrapolated past
+   * the end of it. No tail, because a loop's reverb does not decay into
+   * silence — it decays into the head of the loop, which is exactly what the
+   * crossfade delivers.
+   */
+  const loop = spec.loopSafe ? planLoop(spec, sampleRate) : undefined;
+  const totalBars = loop ? loop.loopBars : arrangement.totalBars;
   const preRoll = options.preRollBars ?? Math.max(
     MIN_PRE_ROLL_BARS,
     Math.ceil(PRE_ROLL_SECONDS / barSecondsAtBpm(spec.bpm)),
   );
 
   const sampleAtBar = (bar: number) => Math.round(timeAtBar(arrangement, bar) * sampleRate);
-  const tailSamples = Math.round(TAIL_SECONDS * sampleRate);
+  const tailSamples = loop ? 0 : Math.round(TAIL_SECONDS * sampleRate);
 
   const chunks: ChunkPlan[] = [];
   let startBar = 0;
@@ -162,7 +180,67 @@ export function planChunks(spec: TrackSpec, options: PlanOptions = {}): RenderPl
     totalBars,
     totalSamples,
     totalSeconds: totalSamples / sampleRate,
+    loop,
   };
+}
+
+/**
+ * The segment of material that gets folded back over the head of a loop.
+ *
+ * A synthetic chunk rather than a bespoke render, so it goes through
+ * `renderChunk` like everything else and inherits the two things that make
+ * segments join: the pre-roll that carries the reverb and delay tails of the
+ * bars before it, and the sample-grid snapping that puts a note on the same
+ * sample whichever segment renders it. Rendering these bars any other way would
+ * be a second code path for the one moment where a mismatch is audible.
+ */
+export function planLoopTail(plan: RenderPlan, preRollBars?: number): ChunkPlan {
+  const loop = plan.loop;
+  if (!loop) throw new Error("planLoopTail called on a plan with no loop");
+  const arrangement = getArrangement(plan.spec);
+  const sampleAtBar = (bar: number) => Math.round(timeAtBar(arrangement, bar) * plan.sampleRate);
+
+  const preRoll = preRollBars ?? Math.max(
+    MIN_PRE_ROLL_BARS,
+    Math.ceil(PRE_ROLL_SECONDS / barSecondsAtBpm(plan.spec.bpm)),
+  );
+  const startBar = loop.tailFromBar;
+  const endBar = startBar + loop.crossfadeBars;
+  const fromBar = Math.max(0, startBar - preRoll);
+
+  return {
+    index: -1,
+    startBar,
+    endBar,
+    fromBar,
+    startSample: sampleAtBar(startBar),
+    endSample: sampleAtBar(endBar),
+    discardSamples: sampleAtBar(startBar) - sampleAtBar(fromBar),
+    renderSamples: sampleAtBar(endBar) - sampleAtBar(fromBar),
+    // Not last: `renderChunk` then schedules one bar past the end, so a chord
+    // anticipated into the bar after the fade is not missing its front.
+    isLast: false,
+  };
+}
+
+/**
+ * Mix the loop tail over the head of the first chunk, in place.
+ *
+ * At the first sample the tail is at full and the head is silent, which is what
+ * makes the wrap sample-exact — see `loop.ts` for why that is the whole trick.
+ */
+export function applyLoopCrossfade(
+  channels: Float32Array[],
+  tail: Float32Array[],
+  crossfadeSamples: number,
+): void {
+  const span = Math.min(crossfadeSamples, channels[0].length, tail[0].length);
+  for (let i = 0; i < span; i++) {
+    const { head, tail: tailGain } = crossfadeWeights(i / span);
+    for (let c = 0; c < channels.length; c++) {
+      channels[c][i] = channels[c][i] * head + tail[c][i] * tailGain;
+    }
+  }
 }
 
 /**
@@ -405,13 +483,17 @@ export async function renderTrack(
   const sampleRate = options.sampleRate ?? SAMPLE_RATE;
   const targetLufs = options.targetLufs ?? TARGET_LUFS;
   const ceilingDb = options.ceilingDb ?? TRUE_PEAK_CEILING_DB;
-  const fadeSeconds = options.fadeSeconds ?? FADE_SECONDS;
   const yieldToHost = options.yieldToHost ?? defaultYield;
   const processor = options.processor ?? new InlineAudioProcessor(sampleRate, 2);
   const ownsProcessor = !options.processor;
   const plan = planChunks(spec, options);
   const started = Date.now();
   const resumeFrom = options.resumeFromFrame ?? 0;
+
+  // A loop has no fades. The four-second fade in and out is what makes a track
+  // start and stop gracefully; on a file whose end joins its start it is a hole
+  // at the join, applied to both sides of it.
+  const fadeSeconds = plan.loop ? 0 : (options.fadeSeconds ?? FADE_SECONDS);
 
   const abortIfCancelled = () => {
     if (options.signal?.aborted) throw new DOMException("Render cancelled", "AbortError");
@@ -448,11 +530,41 @@ export async function renderTrack(
       await target.begin();
     }
 
+    /**
+     * The loop tail is rendered first and held.
+     *
+     * It belongs at the front of the file, and the file is written front to
+     * back, so there is nowhere else for it to happen. It costs two to four bars
+     * of audio held for the length of one chunk — a few megabytes against the
+     * chunking budget's sixty seconds — and it is copied out of the render
+     * buffer because `renderChunk` returns views into a context that
+     * `renderOffline` closes on its way out.
+     */
+    const loop = plan.loop;
+    let loopTail: Float32Array[] | null = null;
+    // Only when the first chunk is actually going to be rendered. A resumed
+    // render picks up after it, and that chunk already has the fade in it.
+    if (loop && plan.chunks[0] && plan.chunks[0].endSample > resumeFrom) {
+      abortIfCancelled();
+      const rendered = await renderChunk(
+        spec, planLoopTail(plan, options.preRollBars), sampleRate, options.graphOptions,
+      );
+      loopTail = rendered.map((channel) => Float32Array.from(channel));
+      await yieldToHost();
+    }
+
     for (const chunk of plan.chunks) {
       abortIfCancelled();
       if (chunk.endSample <= resumeFrom) continue;
 
       const channels = await renderChunk(spec, chunk, sampleRate, options.graphOptions);
+      if (loop && loopTail && chunk.startSample === 0) {
+        applyLoopCrossfade(channels, loopTail, loop.crossfadeSamples);
+        // Held only until it has been used. The first chunk is always long
+        // enough to contain the whole fade: chunks are sixty seconds and the
+        // fade is four bars.
+        loopTail = null;
+      }
       applyFades(channels, chunk.startSample, plan.totalSamples, sampleRate, fadeSeconds);
       // Measured before ingest. The Worker-backed processor copies rather than
       // transfers today, but reading a buffer after handing it away is the kind

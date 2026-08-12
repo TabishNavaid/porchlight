@@ -219,6 +219,17 @@ export const GLOSSARY: GlossaryEntry[] = [
     group: "structure",
   },
   {
+    id: "loop-safe",
+    label: "Loops seamlessly",
+    short: "The end of the file runs back into the start, so it can repeat with no join.",
+    plain:
+      "A background video repeats, and an ordinary track cannot repeat with it: the file ends, there is a moment of nothing, and it starts again. Turning this on makes the last few bars run underneath the first few, so playing the file on repeat sounds like one continuous piece of music. The reverb from the ending carries over the beginning rather than being cut off, and the join is put somewhere quiet — never on a drum fill, never where the drums drop out, never on a section change — so there is nothing to notice even if you are listening for it.",
+    hear: "Render one minute of it, then play the file on repeat. You should not be able to tell where it starts.",
+    range:
+      "Two things change when this is on. The track holds one tempo the whole way through, because two ends at different speeds cannot be run over each other. And the file comes out slightly shorter than the length you asked for — up to about twenty bars — because it stops at the quietest place it can find near that length rather than exactly on it.",
+    group: "files",
+  },
+  {
     id: "mood",
     label: "Mood",
     short: "Which bank of chords the track draws from.",
