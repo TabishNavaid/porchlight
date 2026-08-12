@@ -20,6 +20,7 @@ import * as Tone from "tone";
 
 import { composeBar, type BarEvents } from "./compose";
 import { getMood } from "./moods";
+import { densityLevelDb } from "./feels";
 import { getFxProfile, saturationCurve, type FxProfile } from "./fx";
 import { LOG_DRUM_DEGREES } from "./kits";
 import { buildCrackle, buildDrumKit, buildImpulse, buildRain, buildVinylNoise, type DrumVoice } from "./samples";
@@ -772,10 +773,22 @@ export function scheduleBar(graph: Graph, spec: TrackSpec, bar: number, when: nu
   // Each note gets an rng keyed to its own index, not drawn from a running
   // stream, so a voice that needs noise gets the same noise for the same note
   // however many of its neighbours were scheduled first.
+  /**
+   * The parts that carry the energy follow the phrase wave in level.
+   *
+   * Bass is 62.7% of the mix and keys 18.4%, so this is where a thin phrase can
+   * actually be heard to be thin. Applied as gain rather than as fewer notes:
+   * an arrangement gesture, not a compositional one, so the line underneath is
+   * unchanged and only its weight moves.
+   */
+  const density = events.phrase.density;
+  const bassSwing = Tone.dbToGain(densityLevelDb(spec.feel, density, 2.5));
+  const keysSwing = Tone.dbToGain(densityLevelDb(spec.feel, density, 1.5));
+
   const parts = [
-    { notes: events.keys, voice: voices.keys, level: levels.keys, stream: Stream.KEYS },
+    { notes: events.keys, voice: voices.keys, level: levels.keys * keysSwing, stream: Stream.KEYS },
     { notes: events.melody, voice: voices.melody, level: levels.melody, stream: Stream.MELODY },
-    { notes: events.bass, voice: voices.bass, level: levels.bass, stream: Stream.BASS },
+    { notes: events.bass, voice: voices.bass, level: levels.bass * bassSwing, stream: Stream.BASS },
   ] as const;
 
   for (const part of parts) {

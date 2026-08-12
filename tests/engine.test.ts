@@ -5,7 +5,7 @@ import { MOODS, MOOD_IDS } from "@/engine/moods";
 import { barRng, barSeed, mulberry32, parseSeed, seedToHex, Stream } from "@/engine/rng";
 import { barSecondsAtBpm, buildArrangement, getArrangement, sectionAtBar, timeAtBar } from "@/engine/sections";
 import {
-  DEFAULT_SPEC, normalizeSpec, specFromParams, specToParams, type TrackSpec,
+  BPM_RANGE, DEFAULT_SPEC, normalizeSpec, specFromParams, specToParams, type TrackSpec,
 } from "@/engine/spec";
 import {
   bassMidi, chordLabel, chordPcs, KEYS, midiToName, nameToMidi, QUALITY_TONES, spreadVoicing,
@@ -353,7 +353,10 @@ describe("spec round-tripping", () => {
     const parsed = specFromParams(new URLSearchParams("mood=banana&key=H&bpm=9000&swing=-4"));
     expect(parsed.moodId).toBe(DEFAULT_SPEC.moodId);
     expect(parsed.key).toBe(DEFAULT_SPEC.key);
-    expect(parsed.bpm).toBeLessThanOrEqual(92);
+    // Against the range, not a literal: this asserted 92 and had to be found
+    // by a failure when the range widened to fit the faster styles.
+    expect(parsed.bpm).toBeLessThanOrEqual(BPM_RANGE[1]);
+    expect(parsed.bpm).toBeGreaterThanOrEqual(BPM_RANGE[0]);
     expect(parsed.swing).toBe(0);
   });
 });

@@ -14,7 +14,7 @@ import { composeBar, progressionLabels } from "@/engine/compose";
 import { MOODS, MOOD_IDS } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
 import { getArrangement } from "@/engine/sections";
-import { ARC_INTENSITIES, LENGTH_PRESETS, type ArcIntensity } from "@/engine/spec";
+import { ARC_INTENSITIES, BPM_RANGE, LENGTH_PRESETS, type ArcIntensity } from "@/engine/spec";
 import { KEYS } from "@/engine/theory";
 import { useStudio } from "@/studio/store";
 import { useStudioEngine } from "@/studio/useStudioEngine";
@@ -278,7 +278,7 @@ export function StudioClient() {
                 </span>
               </div>
 
-              <Fader label="Tempo" tip="tempo" min={56} max={92} value={spec.bpm} unit="bpm" onChange={store.setBpm} />
+              <Fader label="Tempo" tip="tempo" min={BPM_RANGE[0]} max={BPM_RANGE[1]} value={spec.bpm} unit="bpm" onChange={store.setBpm} />
               <Fader label="Swing" tip="swing" value={spec.swing} onChange={store.setSwing} />
 
               <Chooser

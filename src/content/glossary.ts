@@ -180,10 +180,10 @@ export const GLOSSARY: GlossaryEntry[] = [
     label: "Tempo",
     short: "The speed of the beat, in beats per minute.",
     plain:
-      "Tempo is how fast the pulse goes. Porchlight runs from 56 to 92 beats per minute, all of which is slow — a brisk pop song sits around 120. Lower leaves more air between the notes and feels calmer; higher starts to feel like something is happening. Each mood was written with a range in mind, and pushing a mood far outside its range usually just sounds wrong. The echo in the space control is timed to the beat, so changing the tempo changes the rhythm of the repeats too.",
+      "Tempo is how fast the pulse goes. Porchlight runs from 50 to 180 beats per minute. Most of what it makes sits at the slow end — a brisk pop song is around 120 — but the faster styles need the room: a halftime track at 140 feels like 70, and drum and bass at 170 feels slower still. Lower leaves more air between the notes and feels calmer; higher starts to feel like something is happening. Each mood was written with a range in mind, and pushing a mood far outside its range usually just sounds wrong. The echo in the space control is timed to the beat, so changing the tempo changes the rhythm of the repeats too.",
     hear: "Set 58, then 88, with everything else the same. The same notes arrive in the same order and the room feels completely different.",
     range:
-      "56 to 92 beats per minute. 68 is the default. Chalk Dust was written for 58 to 68; Slow Elevator for 70 to 82.",
+      "50 to 180 beats per minute. 68 is the default. Chalk Dust was written for 58 to 68; Slow Elevator for 70 to 82.",
     group: "structure",
   },
   {

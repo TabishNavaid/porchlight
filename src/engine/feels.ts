@@ -337,3 +337,29 @@ export function feelPattern(feel: FeelId, rng: Rng, bar: number, density = 1): F
 export function ghostScale(feel: FeelId, density: number): number {
   return fillFactor(feel, density);
 }
+
+/**
+ * Level swing: how many dB up or down a part sits at this point in the wave.
+ *
+ * Drum density is the musically right lever and it controls about 6% of the
+ * mix, so it cannot move a full-mix measurement however hard it is pushed —
+ * bass carries 62.7% of the energy and keys 18.4%. This is the same wave
+ * applied as an arrangement gesture instead: the same notes, played softer in
+ * the thin phrases and firmer in the full ones. Nothing compositional changes,
+ * so the bassline is still the bassline.
+ *
+ * The wave runs 0.4 to 1.4 and sits around 0.9, so that is the centre. The
+ * divisor is 0.4 rather than the full half-range: the wave's own standard
+ * deviation is only 0.31, so normalising by the extremes would leave the swing
+ * using about two thirds of its range and the gesture would read as timid.
+ * Clamped, so the ±maxDb is still a hard bound.
+ *
+ * Scaled by the same per-grammar response as everything else, which keeps
+ * halftime — already at 1.90 dB of per-bar variation from its own sparsity —
+ * from being given the movement twice.
+ */
+export function densityLevelDb(feel: FeelId, density: number, maxDb: number): number {
+  const response = DENSITY_RESPONSE[feel] ?? 0.5;
+  const centred = Math.max(-1, Math.min(1, (density - 0.9) / 0.4));
+  return centred * maxDb * response;
+}

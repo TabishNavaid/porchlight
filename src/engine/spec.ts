@@ -111,7 +111,21 @@ export interface TrackSpec {
 
 export const LENGTH_PRESETS = [20, 30, 45, 60, 90] as const;
 
-export const BPM_RANGE = [56, 92] as const;
+/**
+ * 50 to 180.
+ *
+ * It was 56–92, which is the right range for one genre and not for a product
+ * that ships fourteen. Measured against SPEC-V2 §3's table, five styles were
+ * entirely unreachable — Lo-fi House 110–122, Bossa 120–140, Halftime 130–150,
+ * Afro-lofi 108–115, Atmospheric DnB 165–175 — and four more were clipped,
+ * with `normalizeSpec` clamping silently so a pack asking for 140 would have
+ * rendered at 92 and said nothing.
+ *
+ * The lofi core does not live in the tempo. It lives in the tape character,
+ * the rolled-off highs, the timing imperfection and the surface noise, all of
+ * which are unchanged at 165 bpm.
+ */
+export const BPM_RANGE = [50, 180] as const;
 export const MINUTES_RANGE = [1, 180] as const;
 
 export const DEFAULT_SPEC: TrackSpec = {
