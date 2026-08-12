@@ -33,6 +33,7 @@ efficacy case in `tests/parameters.test.ts`.
 | `register` | `low` 33–57, `mid` 50–74, `high` 65–89 | `voicings.ts` |
 | `fxId` | `room`, `hall`, `close`, `tape` | `fx.ts` |
 | `moodId` | six chord banks | `moods.ts` |
+| `feel` | `straight`, `swung16`, `halftime`, `shuffle`, `bossa`, `breakbeat` | `feels.ts` |
 | `arc` | `flat`, `gentle`, `wandering`, `restless` | `sections.ts` |
 | `bpm`, `swing`, `key`, `minutes` | ranges in `spec.ts` | — |
 
@@ -54,6 +55,20 @@ Fourteen, all level-matched (§4). `VOICE_LIBRARY` in `voices.ts`.
 | Modal | `modal-marimba`, `modal-vibraphone`, `modal-kalimba`, `modal-bell` | resonator bank + separate mallet |
 | Pad | `pad-warm`, `pad-glass` | filter on its own clock |
 | Formant | `vox-ah-oo`, `vox-oo-ee` | vowel drift on the same clock |
+
+### Feel
+
+Six rhythm grammars, one function each — not a modifier on a shared pattern.
+`swung16` is the original generator moved into `feels.ts` unchanged and verified
+bit-identical: 96 bars, 1,470 drum hits, byte-for-byte the same as before the
+refactor. Placement is the grammar's; velocity shaping, ghosts, fills and the
+extras stay in `composeDrums`, because that craft is the same whatever the
+rhythm.
+
+Every pair of feels is asserted to differ in *placement* — Jaccard overlap of
+(kind, step) sets below 0.5 over sixteen bars. Level is deliberately not the
+measure: a grammar producing the same onsets more quietly would pass a loudness
+test and still be the same rhythm.
 
 ### Kits
 
@@ -98,10 +113,15 @@ implementation is a knob that turns and does nothing.
   ghost budget and the hat stride are fixed weights in `composeDrums`. Texture
   density does not exist. Implementing it means a density term threaded into
   those draws, which changes every existing pattern.
-- **`feel`** — `swing` covers swung against straight as a number. `halftime`,
-  `shuffle`, `bossa` and breakbeat are pattern grammars with no implementation,
-  and roughly half of SPEC-V2's fourteen styles are *defined* by one. This is
-  the largest gap and the one most likely to be discovered late.
+- **Tempo.** `BPM_RANGE` is 56–92. Measured against SPEC-V2 §3's table: four
+  styles fit (Chillhop, Felt Piano, Soul, Haze), four are clipped (Café Jazz,
+  Drift, City Pop, Chiptune) and **five are entirely unreachable** — Lo-fi House
+  110–122, Bossa 120–140, Halftime 130–150, Afro-lofi 108–115, Atmospheric DnB
+  165–175. `normalizeSpec` clamps silently, so a pack declaring 140 would render
+  at 92 and say nothing; `tests/packs.test.ts` now asserts a pack gets the tempo
+  it asked for, which turns that into a failure. Widening the range moves the
+  studio slider, the glossary text and the clamping of every existing spec, so
+  it is its own change.
 - **`arcBehaviour`** — reachable but not definable. A pack picks one of four
   arc presets; it cannot describe its own.
 
@@ -144,10 +164,34 @@ was failing.
 |---|---|---|
 | `tests/parameters.test.ts` | 80 cases: every kit, voice, voicing and FX parameter changes the output | `npm run test:unit` |
 | `tests/packs.test.ts` | each pack renders, and uses its own voices | `npm run test:unit` |
-| `tests/seams.test.ts`, `determinism.test.ts`, `loudness.test.ts` | the release properties | `npm run test:unit` |
+| `determinism.test.ts`, `loudness.test.ts` | release properties | `npm run test:unit` |
+| `tests/seams.test.ts` | **does not currently run — see below** | — |
 | `tests/a11y.test.ts` | WCAG, keyboard, target size | `npm run test:browser` |
 | `scripts/timbre-sheet.ts` | listening, five subjects | `npx tsx scripts/timbre-sheet.ts --subject <s>` |
 | `scripts/render-pack.ts` | a whole pack at listening length | `npx tsx scripts/render-pack.ts --pack chillhop` |
+
+### The seam gate does not run
+
+`tests/seams.test.ts` completes 1 of its 6 tests. The worker exits before any
+async test body executes (`tests 0ms`), so **the seam property is currently
+unverified by the suite**. The run exits 1, so it is not hiding.
+
+What has been ruled out, so the next attempt does not repeat it:
+
+- **Not this session's work.** It reproduces identically at `e621c11`, before
+  any of the voice architecture landed.
+- **Not the machine, and not memory.** It fails in isolation with nothing else
+  running, with `--max-old-space-size=4096`, and with a single fork.
+- **Not a leak in the render path.** Eight `renderChunk` calls plus a
+  `renderBars` in one plain `tsx` process complete fine, with RSS oscillating
+  148–277 MB and returning — consistent with the documented bound.
+- **Not the threads pool either.** `--pool=threads` segfaults (exit 139),
+  because the native audio library is not thread-safe. Forks is correct.
+
+Each test passes individually under `-t`; only the whole file crashes. That
+points at repeated `OfflineAudioContext` construction inside a forked worker
+rather than at anything in the engine. Worth attacking from the vitest side —
+splitting the file, or an isolated project config — rather than the audio side.
 
 **Keep `parameters.test.ts` permanent.** It is not a milestone artifact. It has
 caught two parameters that did nothing (`register`, and `filterScale` — which

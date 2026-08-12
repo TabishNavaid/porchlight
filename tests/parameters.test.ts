@@ -33,7 +33,8 @@ import {
   type FmVoice, type FormantVoice, type ModalVoice, type PadVoice, type PluckVoice,
   type VoiceSpec,
 } from "@/engine/voices";
-import { chordAt } from "@/engine/compose";
+import { chordAt, composeBar } from "@/engine/compose";
+import { FEEL_IDS } from "@/engine/feels";
 import { getFxProfile, type FxProfile } from "@/engine/fx";
 import { renderBars } from "@/render/offline";
 import { DEFAULT_SPEC, normalizeSpec } from "@/engine/spec";
@@ -363,4 +364,55 @@ describe("fx parameters change the render", () => {
       expect(difference(a, b)).toBeGreaterThan(AUDIBLE);
     }, 120_000);
   }
+});
+
+/* ------------------------------------------------------------------- feel */
+
+/**
+ * Two feels must differ in *where the hits land*, not in how loud they are.
+ *
+ * Level is explicitly not the measure here. A grammar that produced the same
+ * onsets a little quieter would pass an amplitude test and still be the same
+ * rhythm, which is exactly the failure this whole layer exists to prevent —
+ * five of SPEC-V2's fourteen styles are defined by their rhythm, and without
+ * this they would have been Chillhop with different chords.
+ *
+ * Compared as sets of (kind, step) over sixteen bars on one seed, so a
+ * difference means the pattern moved rather than a velocity draw landing
+ * elsewhere.
+ */
+function onsetSet(feel: (typeof FEEL_IDS)[number]): Set<string> {
+  const spec = normalizeSpec({ ...DEFAULT_SPEC, feel, arc: "flat", minutes: 6 });
+  const out = new Set<string>();
+  for (let bar = 0; bar < 16; bar++) {
+    for (const hit of composeBar(spec, bar).drums) out.add(`${bar}:${hit.kind}@${hit.step}`);
+  }
+  return out;
+}
+
+describe("feel changes where the hits land", () => {
+  const sets = new Map(FEEL_IDS.map((feel) => [feel, onsetSet(feel)]));
+
+  for (let i = 0; i < FEEL_IDS.length; i++) {
+    for (let j = i + 1; j < FEEL_IDS.length; j++) {
+      const a = FEEL_IDS[i];
+      const b = FEEL_IDS[j];
+      it(`${a} places hits differently from ${b}`, () => {
+        const left = sets.get(a)!;
+        const right = sets.get(b)!;
+        const shared = [...left].filter((onset) => right.has(onset)).length;
+        const union = new Set([...left, ...right]).size;
+        // Jaccard: at most half of the placements may coincide. Two grammars
+        // agreeing on the downbeat and the backbeat is expected; agreeing on
+        // most of the bar means one of them is a modifier, not a grammar.
+        expect(shared / union).toBeLessThan(0.5);
+      });
+    }
+  }
+
+  it("every feel actually produces drums", () => {
+    for (const feel of FEEL_IDS) {
+      expect(onsetSet(feel).size).toBeGreaterThan(16);
+    }
+  });
 });

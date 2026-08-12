@@ -17,6 +17,7 @@ import {
   barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement, type Section,
 } from "./sections";
 import type { TrackSpec } from "./spec";
+import { feelPattern } from "./feels";
 import { getDrumKit, LOG_DRUM_DEGREES } from "./kits";
 import { getRegister, isSequential, voiceChord } from "./voicings";
 import {
@@ -133,9 +134,6 @@ export function swungTime(step: number, sixteenth: number, swing: number): numbe
 
 /* ------------------------------------------------------------------- drums */
 
-const KICK_CANDIDATES = [3, 6, 7, 8, 10, 11, 14];
-const KICK_WEIGHTS = [2, 3, 1.5, 2.5, 3, 1.5, 2];
-
 function composeDrums(
   spec: TrackSpec,
   bar: number,
@@ -169,56 +167,53 @@ function composeDrums(
     return hits;
   }
 
-  // Kick: the downbeat is a given; everything else is drawn fresh each bar.
-  push(0, "kick", randRange(rng, 0.85, 1));
-  used.add(0);
-  const extraKicks = pickWeighted(rng, [1, 2, 3], [3, 5, 2]);
-  for (let i = 0; i < extraKicks; i++) {
-    const step = pickWeighted(rng, KICK_CANDIDATES, KICK_WEIGHTS);
-    // Two kicks a sixteenth apart reads as a stumble rather than a groove.
-    if (used.has(step) || used.has(step - 1) || used.has(step + 1)) continue;
-    used.add(step);
-    push(step, "kick", randRange(rng, 0.6, 0.9));
-  }
+  /**
+   * Placement comes from the feel; everything after it is craft.
+   *
+   * The grammar decides where the kick, snare, hat and rim land — six genuinely
+   * different functions, not one pattern with knobs. Ghosts, fills, the extras
+   * and the humanising drag are the same craft whatever the grammar, so they
+   * stay here.
+   */
+  const pattern = feelPattern(spec.feel, rng, bar);
 
-  // Snare on 2 and 4, occasionally shoved a sixteenth late for a lazier feel.
-  const backbeats = [4, 12];
-  for (const beat of backbeats) {
-    const displaced = chance(rng, 0.12) ? beat + 1 : beat;
-    used.add(displaced);
-    // A few milliseconds behind the grid is most of what makes a beat sound human.
-    push(displaced, "snare", randRange(rng, 0.7, 0.95), randRange(rng, 0.004, 0.016));
+  for (const placement of pattern.kick) {
+    used.add(placement.step);
+    push(placement.step, "kick", placement.accent);
+  }
+  for (const placement of pattern.snare) {
+    used.add(placement.step);
+    push(placement.step, "snare", placement.accent, placement.drag ?? 0);
   }
 
   // Ghost snares: quiet, probabilistic, and never on the backbeat itself. Kept
   // sparse on purpose — a ghost on every off-sixteenth stops being a detail and
-  // becomes the pattern.
+  // becomes the pattern. Drawn whatever the grammar says, so a feel that does
+  // not want them cannot shift the fill that comes after.
   const ghostBudget = pickWeighted(ghostRng, [0, 1, 2, 3], [1.5, 3, 3, 1.5]);
   let ghosts = 0;
   for (let step = 0; step < STEPS && ghosts < ghostBudget; step++) {
     if (used.has(step) || step % 4 === 0) continue;
     const odd = step % 2 === 1;
     if (chance(ghostRng, odd ? 0.3 : 0.1)) {
-      push(step, "ghost", randRange(ghostRng, 0.1, 0.26), randRange(ghostRng, 0, 0.012));
-      used.add(step);
+      if (pattern.ghosts) {
+        push(step, "ghost", randRange(ghostRng, 0.1, 0.26), randRange(ghostRng, 0, 0.012));
+        used.add(step);
+      } else {
+        randRange(ghostRng, 0.1, 0.26);
+        randRange(ghostRng, 0, 0.012);
+      }
       ghosts++;
     }
   }
 
-  // Hats: eighths or sixteenths, with an accent pattern and the odd open hat.
-  const sixteenthHats = chance(rng, 0.35);
-  const stride = sixteenthHats ? 1 : 2;
-  for (let step = 0; step < STEPS; step += stride) {
-    if (chance(rng, 0.06)) continue; // the occasional dropped hat
-    const accent = step % 4 === 0;
-    const open = chance(rng, step === 14 ? 0.22 : 0.03);
-    push(step, open ? "openhat" : "hat", accent ? randRange(rng, 0.42, 0.58) : randRange(rng, 0.2, 0.36));
+  for (const placement of pattern.hat) {
+    const open = pattern.openHatSteps.includes(placement.step);
+    push(placement.step, open ? "openhat" : "hat", placement.accent);
   }
 
-  // A rim click now and then, in place of nothing in particular.
-  if (chance(rng, 0.25)) {
-    const step = pick(rng, [6, 10, 11, 15]);
-    push(step, "rim", randRange(rng, 0.25, 0.45));
+  for (const placement of pattern.rim) {
+    push(placement.step, "rim", placement.accent);
   }
 
   /**

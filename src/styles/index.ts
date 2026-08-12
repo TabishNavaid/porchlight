@@ -7,11 +7,12 @@
  */
 
 import { CHILLHOP } from "./packs/chillhop";
+import { HALFTIME } from "./packs/halftime";
 import type { StylePack } from "./pack";
 
 export { packToSpec, type StylePack } from "./pack";
 
-export const PACKS: readonly StylePack[] = [CHILLHOP];
+export const PACKS: readonly StylePack[] = [CHILLHOP, HALFTIME];
 
 export function getPack(id: string): StylePack | undefined {
   return PACKS.find((pack) => pack.id === id);

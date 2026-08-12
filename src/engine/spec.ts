@@ -6,6 +6,7 @@
  * next to every render (for re-rendering later at a different length).
  */
 
+import { isFeelId, type FeelId } from "./feels";
 import { DEFAULT_FX_ID, isFxProfileId, type FxProfileId } from "./fx";
 import { DEFAULT_KIT_ID, isDrumKitId, type DrumKitId } from "./kits";
 import {
@@ -95,6 +96,14 @@ export interface TrackSpec {
    * decides what they are moving through.
    */
   fxId: FxProfileId;
+  /**
+   * The rhythm grammar: where the kick, snare, hat and rim land.
+   *
+   * Six different generators, not one pattern with knobs. `swung16` is the
+   * original and reproduces it exactly. Without this, half of SPEC-V2's
+   * fourteen styles would be the same music with different chords.
+   */
+  feel: FeelId;
   mix: MixSpec;
   /** Optional human title. Not part of the audio. */
   title?: string;
@@ -118,6 +127,7 @@ export const DEFAULT_SPEC: TrackSpec = {
   voicing: "spread",
   register: "mid",
   fxId: DEFAULT_FX_ID,
+  feel: "swung16",
   mix: { ...DEFAULT_MIX },
 };
 
@@ -156,6 +166,7 @@ export function normalizeSpec(input: Partial<TrackSpec> | undefined): TrackSpec 
     voicing: isVoicingStrategy(src.voicing) ? src.voicing : DEFAULT_SPEC.voicing,
     register: isRegisterId(src.register) ? src.register : DEFAULT_SPEC.register,
     fxId: isFxProfileId(src.fxId) ? src.fxId : DEFAULT_SPEC.fxId,
+    feel: isFeelId(src.feel) ? src.feel : DEFAULT_SPEC.feel,
     arc: typeof src.arc === "string" && (ARC_INTENSITIES as string[]).includes(src.arc)
       ? (src.arc as ArcIntensity)
       : DEFAULT_SPEC.arc,
@@ -205,6 +216,7 @@ export function specToParams(spec: TrackSpec): URLSearchParams {
   if (spec.voicing !== DEFAULT_SPEC.voicing) p.set("vc", spec.voicing);
   if (spec.register !== DEFAULT_SPEC.register) p.set("rg", spec.register);
   if (spec.fxId !== DEFAULT_SPEC.fxId) p.set("fx", spec.fxId);
+  if (spec.feel !== DEFAULT_SPEC.feel) p.set("fl", spec.feel);
   for (const k of MIX_KEYS) {
     if (spec.mix[k] !== DEFAULT_MIX[k]) p.set(MIX_PARAM[k], String(spec.mix[k]));
   }
@@ -242,6 +254,7 @@ export function specFromParams(params: URLSearchParams): TrackSpec {
     voicing: (params.get("vc") ?? undefined) as VoicingStrategy | undefined,
     register: (params.get("rg") ?? undefined) as RegisterId | undefined,
     fxId: (params.get("fx") ?? undefined) as FxProfileId | undefined,
+    feel: (params.get("fl") ?? undefined) as FeelId | undefined,
     mix: mix as MixSpec,
     title: params.get("title") ?? undefined,
   });

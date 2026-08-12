@@ -9,9 +9,6 @@
  * Everything here is a field with an implementation behind it. What Chillhop
  * cannot say yet, and would want to:
  *
- *  - `feel: "swung16"` — approximated by `swingDefault: 60`. For this style the
- *    approximation is close, because swung sixteenths *are* mostly a swing
- *    number. It will not be close for Bossa or Halftime.
  *  - `density` — the drums here are whatever `composeDrums` draws. A dusty boom
  *    bap pattern wants fewer hats and more ghosts than a Lo-fi House one, and
  *    that is not expressible.
@@ -28,6 +25,7 @@ export const CHILLHOP: StylePack = {
 
   tempo: { min: 70, max: 85, default: 75 },
   swingDefault: 60,
+  feel: "swung16",
 
   // Boom bap: 60 Hz kick falling three octaves in 25 ms, hard saturation, a
   // noise hat. The dusty part is the kit, not an effect over the top of it.

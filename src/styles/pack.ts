@@ -17,20 +17,20 @@
  *    Texture density does not exist. Adding this means a density term threaded
  *    into those draws, which changes every existing pattern.
  *
- *  - `feel: "swung16" | "straight" | "halftime" | "shuffle" | "bossa" | "free"`
- *    — `swing` covers swung against straight as a number. The rest are pattern
- *    grammars: halftime moves the backbeat, bossa is a clave, breakbeat is a
- *    different kit vocabulary entirely. None exists, and half the fourteen
- *    styles in SPEC-V2 are defined by one.
  *
  * `arcBehaviour` is here as `arc`, which is honest but smaller than SPEC-V2
  * intends: a pack picks one of four presets rather than describing its own.
+ *
+ * `tempo` is declared but the engine clamps bpm to 56–92, which five of the
+ * fourteen styles are entirely outside. `tests/packs.test.ts` asserts a pack
+ * gets the tempo it asked for, so the clamp fails loudly instead of silently.
  *
  * Everything else below is backed by an implementation and reachable from a
  * `TrackSpec`, which means a pack can be heard.
  */
 
 import type { DrumKitId } from "@/engine/kits";
+import type { FeelId } from "@/engine/feels";
 import type { FxProfileId } from "@/engine/fx";
 import type { MoodId } from "@/engine/moods";
 import { normalizeSpec, type ArcIntensity, type TrackSpec } from "@/engine/spec";
@@ -44,8 +44,10 @@ export interface StylePack {
   blurb: string;
 
   tempo: { min: number; max: number; default: number };
-  /** 0 rigid, 100 off-beats half a step late. Covers swung against straight. */
+  /** 0 rigid, 100 off-beats half a step late. Applied on top of the feel. */
   swingDefault: number;
+  /** The rhythm grammar. Six generators; see `feels.ts`. */
+  feel: FeelId;
 
   /** Which drum kit plays the pattern. */
   kitId: DrumKitId;
@@ -78,6 +80,7 @@ export function packToSpec(pack: StylePack, seed: number, overrides: Partial<Tra
     bpm: pack.tempo.default,
     swing: pack.swingDefault,
     kitId: pack.kitId,
+    feel: pack.feel,
     voicing: pack.voicing,
     register: pack.register,
     fxId: pack.fxId,

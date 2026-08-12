@@ -1,0 +1,285 @@
+/**
+ * Rhythm grammars.
+ *
+ * Not a modifier on one pattern — six different functions. A bossa clave and a
+ * boom-bap backbeat share no structure: one is a two-bar syncopated figure with
+ * the snare on a rim and the kick on the one and the four-and, the other is
+ * kick-on-one with a backbeat and ghosts between. Trying to reach one from the
+ * other with parameters is how five of SPEC-V2's fourteen styles would have
+ * come out as Chillhop with different chords, which is the complaint that
+ * started VOICES.md.
+ *
+ * Each generator returns step placements on a sixteen-step bar. What it does
+ * *not* decide is velocity shaping, humanising drag, ghosts, fills or the
+ * kit — those are the same craft whatever the grammar, and they stay in
+ * `composeDrums`.
+ *
+ * `swung16` is the original generator, moved here unchanged, so every existing
+ * track is bit-identical. The same discipline as `room` for FX and `spread` for
+ * voicing: the default reproduces what the engine already did, and everything
+ * new is genuinely new.
+ */
+
+import { chance, pick, pickWeighted, randRange, type Rng } from "./rng";
+
+export type FeelId =
+  | "straight" | "swung16" | "halftime" | "shuffle" | "bossa" | "breakbeat";
+
+export const FEEL_IDS: FeelId[] = [
+  "straight", "swung16", "halftime", "shuffle", "bossa", "breakbeat",
+];
+
+export function isFeelId(value: unknown): value is FeelId {
+  return typeof value === "string" && (FEEL_IDS as string[]).includes(value);
+}
+
+const STEPS = 16;
+
+/** One placement. Velocity and drag are decided by the caller. */
+export interface Placement {
+  step: number;
+  /** Relative weight, 0-1. The caller scales it into a real velocity. */
+  accent: number;
+  /**
+   * Seconds behind the grid. Part of the grammar, not a global humanising
+   * pass: a backbeat that drags is boom bap, a bossa rim that drags is wrong.
+   *
+   * It also has to be drawn here for a duller reason — in the original
+   * generator the drag was drawn immediately after the accent, so moving it
+   * anywhere else would shift every later draw and change every existing
+   * track.
+   */
+  drag?: number;
+}
+
+export interface FeelPattern {
+  kick: Placement[];
+  snare: Placement[];
+  /** Closed hats, and which of them open instead. */
+  hat: Placement[];
+  openHatSteps: number[];
+  /** Rim clicks. Bossa lives here; most grammars leave it empty. */
+  rim: Placement[];
+  /**
+   * Whether ghost snares suit this grammar.
+   *
+   * A four-on-the-floor house pattern with ghost snares is not house, and a
+   * bossa's sixteenth movement is already in the rim part. Ghosts are craft,
+   * but they are not universal craft.
+   */
+  ghosts: boolean;
+}
+
+const empty = (): FeelPattern => ({
+  kick: [], snare: [], hat: [], openHatSteps: [], rim: [], ghosts: false,
+});
+
+/* ------------------------------------------------------------------ swung16 */
+
+const KICK_CANDIDATES = [3, 6, 7, 8, 10, 11, 14];
+const KICK_WEIGHTS = [2, 3, 1.5, 2.5, 3, 1.5, 2];
+
+/**
+ * The original. Kick on one plus one to three drawn extras, backbeat on 2 and
+ * 4 occasionally shoved a sixteenth late, eighth or sixteenth hats with an
+ * accent every beat.
+ */
+function swung16(rng: Rng): FeelPattern {
+  const out = empty();
+  out.ghosts = true;
+
+  const used = new Set<number>([0]);
+  out.kick.push({ step: 0, accent: randRange(rng, 0.85, 1) });
+  const extraKicks = pickWeighted(rng, [1, 2, 3], [3, 5, 2]);
+  for (let i = 0; i < extraKicks; i++) {
+    const step = pickWeighted(rng, KICK_CANDIDATES, KICK_WEIGHTS);
+    // Two kicks a sixteenth apart reads as a stumble rather than a groove.
+    if (used.has(step) || used.has(step - 1) || used.has(step + 1)) continue;
+    used.add(step);
+    out.kick.push({ step, accent: randRange(rng, 0.6, 0.9) });
+  }
+
+  for (const beat of [4, 12]) {
+    const displaced = chance(rng, 0.12) ? beat + 1 : beat;
+    // A few milliseconds behind the grid is most of what makes a beat human.
+    out.snare.push({
+      step: displaced,
+      accent: randRange(rng, 0.7, 0.95),
+      drag: randRange(rng, 0.004, 0.016),
+    });
+  }
+
+  const stride = chance(rng, 0.35) ? 1 : 2;
+  for (let step = 0; step < STEPS; step += stride) {
+    if (chance(rng, 0.06)) continue;
+    const accent = step % 4 === 0;
+    if (chance(rng, step === 14 ? 0.22 : 0.03)) out.openHatSteps.push(step);
+    out.hat.push({ step, accent: accent ? randRange(rng, 0.42, 0.58) : randRange(rng, 0.2, 0.36) });
+  }
+
+  if (chance(rng, 0.25)) {
+    out.rim.push({ step: pick(rng, [6, 10, 11, 15]), accent: randRange(rng, 0.25, 0.45) });
+  }
+  return out;
+}
+
+/* ----------------------------------------------------------------- straight */
+
+/**
+ * Four on the floor. Kick every beat, backbeat on 2 and 4, offbeat open hats.
+ *
+ * The kick is the metronome, so nothing is drawn for it — a house kick that
+ * sometimes skips a beat is a broken house kick. All the variation is in the
+ * hats, which is where house puts it.
+ */
+function straight(rng: Rng): FeelPattern {
+  const out = empty();
+  for (const step of [0, 4, 8, 12]) {
+    out.kick.push({ step, accent: step === 0 ? 1 : randRange(rng, 0.82, 0.94) });
+  }
+  for (const step of [4, 12]) out.snare.push({ step, accent: randRange(rng, 0.66, 0.86) });
+
+  for (let step = 0; step < STEPS; step += 2) {
+    if (chance(rng, 0.05)) continue;
+    const offbeat = step % 4 === 2;
+    // The open hat on the "and" is the genre's signature.
+    if (offbeat && chance(rng, 0.55)) out.openHatSteps.push(step);
+    out.hat.push({ step, accent: offbeat ? randRange(rng, 0.4, 0.56) : randRange(rng, 0.22, 0.34) });
+  }
+  return out;
+}
+
+/* ----------------------------------------------------------------- halftime */
+
+/**
+ * One snare, on beat 3, and everything around it given twice the room.
+ *
+ * Halftime is not half tempo — the hats keep the original rate, which is what
+ * makes the snare feel like it arrives late even though it is exactly on 3.
+ * Sparse kicks, because the space is the point.
+ */
+function halftime(rng: Rng): FeelPattern {
+  const out = empty();
+  out.ghosts = true;
+
+  out.kick.push({ step: 0, accent: randRange(rng, 0.9, 1) });
+  const extras = pickWeighted(rng, [0, 1, 2], [2, 4, 2]);
+  for (let i = 0; i < extras; i++) {
+    const step = pick(rng, [3, 6, 10, 11, 14]);
+    if (out.kick.some((k) => Math.abs(k.step - step) <= 1)) continue;
+    out.kick.push({ step, accent: randRange(rng, 0.55, 0.8) });
+  }
+
+  // The one snare. Displaced a sixteenth now and then, never doubled.
+  out.snare.push({ step: chance(rng, 0.15) ? 9 : 8, accent: randRange(rng, 0.8, 1) });
+
+  for (let step = 0; step < STEPS; step += chance(rng, 0.5) ? 1 : 2) {
+    if (chance(rng, 0.1)) continue;
+    if (chance(rng, step === 14 ? 0.18 : 0.02)) out.openHatSteps.push(step);
+    out.hat.push({ step, accent: step % 4 === 0 ? randRange(rng, 0.38, 0.52) : randRange(rng, 0.16, 0.3) });
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ shuffle */
+
+/**
+ * Triplet feel: hats on the first and third of each triplet.
+ *
+ * A sixteen-step grid cannot express triplets exactly, so the third of each
+ * triplet lands on the step nearest two thirds of the beat — 0 and 3 of every
+ * four. That is the standard approximation and it reads correctly once swing
+ * is applied on top.
+ */
+function shuffle(rng: Rng): FeelPattern {
+  const out = empty();
+  out.ghosts = true;
+
+  out.kick.push({ step: 0, accent: randRange(rng, 0.85, 1) });
+  if (chance(rng, 0.7)) out.kick.push({ step: 8, accent: randRange(rng, 0.7, 0.9) });
+  if (chance(rng, 0.4)) out.kick.push({ step: pick(rng, [6, 11, 14]), accent: randRange(rng, 0.55, 0.8) });
+
+  for (const beat of [4, 12]) out.snare.push({ step: beat, accent: randRange(rng, 0.72, 0.95) });
+
+  for (let beat = 0; beat < 4; beat++) {
+    for (const offset of [0, 3]) {
+      const step = beat * 4 + offset;
+      if (chance(rng, 0.07)) continue;
+      out.hat.push({ step, accent: offset === 0 ? randRange(rng, 0.42, 0.58) : randRange(rng, 0.2, 0.32) });
+    }
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------- bossa */
+
+/**
+ * The clave, which is a two-bar figure.
+ *
+ * `bar % 2` selects the half, so the pattern genuinely takes two bars to
+ * complete rather than repeating every one — that alternation is most of what
+ * makes it recognisable. The snare is a rim click throughout: a bossa played
+ * with a backbeat snare is not a bossa.
+ */
+function bossa(rng: Rng, bar: number): FeelPattern {
+  const out = empty();
+
+  // Surdo-ish: the one and the "and" of three.
+  out.kick.push({ step: 0, accent: randRange(rng, 0.8, 0.95) });
+  out.kick.push({ step: 10, accent: randRange(rng, 0.6, 0.8) });
+
+  const clave = bar % 2 === 0 ? [0, 3, 6] : [10, 12];
+  for (const step of clave) {
+    out.rim.push({ step, accent: randRange(rng, 0.45, 0.7) });
+  }
+
+  // Continuous eighths, softly — the shaker part, played on the closed hat.
+  for (let step = 0; step < STEPS; step += 2) {
+    out.hat.push({ step, accent: step % 4 === 0 ? randRange(rng, 0.3, 0.42) : randRange(rng, 0.18, 0.28) });
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- breakbeat */
+
+/**
+ * The Amen skeleton: kick on 1 and the "and" of 3, snare on 2 and 4 with the
+ * second one pushed, and busy sixteenth hats.
+ *
+ * At the tempo Atmospheric DnB runs this reads as halftime to the ear even
+ * though every element is on the fast grid, which is the trick the genre is
+ * built on.
+ */
+function breakbeat(rng: Rng): FeelPattern {
+  const out = empty();
+  out.ghosts = true;
+
+  out.kick.push({ step: 0, accent: randRange(rng, 0.9, 1) });
+  out.kick.push({ step: 10, accent: randRange(rng, 0.7, 0.9) });
+  if (chance(rng, 0.45)) out.kick.push({ step: 6, accent: randRange(rng, 0.55, 0.75) });
+
+  out.snare.push({ step: 4, accent: randRange(rng, 0.85, 1) });
+  out.snare.push({ step: chance(rng, 0.4) ? 13 : 12, accent: randRange(rng, 0.8, 0.95) });
+  if (chance(rng, 0.35)) out.snare.push({ step: 15, accent: randRange(rng, 0.4, 0.6) });
+
+  for (let step = 0; step < STEPS; step++) {
+    if (chance(rng, 0.18)) continue;
+    if (chance(rng, step === 14 ? 0.2 : 0.02)) out.openHatSteps.push(step);
+    out.hat.push({ step, accent: step % 4 === 0 ? randRange(rng, 0.4, 0.55) : randRange(rng, 0.15, 0.28) });
+  }
+  return out;
+}
+
+/** The grammar for one bar. Pure in (feel, rng, bar). */
+export function feelPattern(feel: FeelId, rng: Rng, bar: number): FeelPattern {
+  switch (feel) {
+    case "straight": return straight(rng);
+    case "halftime": return halftime(rng);
+    case "shuffle": return shuffle(rng);
+    case "bossa": return bossa(rng, bar);
+    case "breakbeat": return breakbeat(rng);
+    case "swung16":
+    default:
+      return swung16(rng);
+  }
+}
