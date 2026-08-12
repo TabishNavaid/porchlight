@@ -45,15 +45,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <div aria-hidden className="pointer-events-none fixed inset-0 z-0 lamp-falloff" />
         <div aria-hidden className="pointer-events-none fixed inset-0 z-0 grain" />
 
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-panel-raised focus:px-4 focus:py-2 focus:text-bone"
-        >
+        <a href="#main" className="sr-only skip-link">
           Skip to content
         </a>
         <div className="relative z-10 flex min-h-full flex-1 flex-col">
           <SiteNav />
-          <div id="main" className="flex flex-1 flex-col">
+          {/*
+            `tabindex="-1"` is what makes the skip link skip. Without it the
+            browser scrolls to this div and leaves focus on the link, so the
+            next Tab goes straight back into the nav the visitor just asked to
+            step over.
+          */}
+          <div id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">
             {children}
           </div>
         </div>

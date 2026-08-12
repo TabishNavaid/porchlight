@@ -167,7 +167,11 @@ Stop after each and report in two or three sentences.
 4. Studio: loop strip promoted, controls receded, disc component adapted per §4.
 5. Render queue as a watchable process.
 6. Library and guide.
-7. Accessibility and performance pass, contrast re-checked against grain.
+7. Accessibility and performance pass. Four parts:
+   - Text contrast re-measured against the composited grain and lamp, not the flat token, on every rebuilt page.
+   - Lighthouse re-run against a production build with the landing page's idle render actually running.
+   - Idle states that read as faults — em-dashes and dashed-out gauges — replaced with what has not happened yet.
+   - A keyboard pass by hand: skip link, focus order, visible ring on every control, no traps.
 
 ## 11. How to work
 

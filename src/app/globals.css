@@ -238,3 +238,32 @@ input[type="range"]:disabled {
   white-space: nowrap;
   border-width: 0;
 }
+
+/**
+ * The skip link, which has to become visible when it has focus.
+ *
+ * `focus:not-sr-only` could not do this on its own. Tailwind's utility and the
+ * `.sr-only` above are both single-class selectors, and `.sr-only` is written
+ * here, after the import — so it won on source order and held the link at one
+ * pixel square while focused. A keyboard visitor landed on a target they could
+ * not see, and axe cannot catch it: nothing is wrong with the DOM, only with
+ * what is painted. Class plus pseudo-class outranks both, so this settles it
+ * regardless of order.
+ */
+.skip-link:focus {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 50;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: nowrap;
+  border-radius: 4px;
+  background: var(--color-panel-raised);
+  color: var(--color-bone);
+}

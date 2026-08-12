@@ -195,8 +195,7 @@ export function HeroStage() {
   const label =
     status === "loading" ? "Working out a track…"
       : status === "playing" ? "Sounding"
-        : status === "silent" ? "Generating, muted"
-          : "Ready";
+        : "Generating, muted";
 
   return (
     <section className="relative isolate flex min-h-[86svh] flex-col justify-end overflow-hidden">

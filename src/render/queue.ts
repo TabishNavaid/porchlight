@@ -268,6 +268,7 @@ export class RenderQueue {
       job.phase = "render";
       job.framesWritten = job.totalFrames;
       job.finishedAt = Date.now();
+      job.integratedLufs = report.integratedLufs;
     } catch (error) {
       const cancelled = error instanceof DOMException && error.name === "AbortError";
       job.status = cancelled ? "cancelled" : "failed";

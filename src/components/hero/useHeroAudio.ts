@@ -9,12 +9,20 @@
  * before the visitor clicks anything there is no audio clock and an analyser
  * tapping the destination returns silence forever.
  *
- * So there are two sources and one interface. Before the gesture the engine
- * renders a passage offline — which needs no gesture, is what the renderer does
- * all day, and is a real track from a real seed rather than a canned loop — and
- * the band energies are measured from it once and played back. After the
- * gesture the same numbers come from a `Tone.Analyser` on the destination, and
- * the music the visitor hears is the passage they were already watching.
+ * So there are three sources and one interface.
+ *
+ * The opening passage's band energies are measured ahead of time, by
+ * `scripts/hero-timeline.ts`, from a real render of the seed the page opens on.
+ * They are the engine's own numbers — the same arithmetic in `bands.ts` that
+ * measures the live ones — but they cost the tab nothing, so the hero moves on
+ * its first frame instead of after a second of blocking work nobody asked for.
+ * The engine is a pure function of the seed, so there is nothing to compute in
+ * the tab that is not already known.
+ *
+ * Ask for a different seed and it renders that one here, offline, on idle — a
+ * gesture is a reasonable moment to spend a thread. Press play and the numbers
+ * come from a `Tone.Analyser` on the destination instead, and the music is the
+ * passage that was already moving.
  *
  * Nothing here is React state. Band energies move sixty times a second and
  * belong in a ref the drawing loop reads, not in a render.
@@ -22,113 +30,62 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { hashString } from "@/engine/rng";
+import {
+  BAND_COUNT, BAND_EDGES, FFT_SIZE, FRAMES_PER_SECOND,
+  PREVIEW_BARS, PREVIEW_CHUNK_BARS, PREVIEW_RATE,
+  measure, unpackTimeline, type BandTimeline,
+} from "@/components/hero/bands";
+import { HERO_SEED, HERO_TIMELINE } from "@/content/hero-timeline";
 
-export const BAND_COUNT = 6;
-const BAND_EDGES: [number, number][] = [
-  [30, 120], [120, 300], [300, 800], [800, 2000], [2000, 5000], [5000, 11000],
-];
-
-/** Cheap enough to render on idle, long enough not to hear the join. */
-const PREVIEW_BARS = 8;
-const PREVIEW_RATE = 22050;
-const FRAMES_PER_SECOND = 30;
-const FFT_SIZE = 1024;
-
-export type HeroStatus = "waiting" | "loading" | "silent" | "playing";
-
-/* ------------------------------------------------------------------- fft */
-
-function fft(re: Float64Array, im: Float64Array): void {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
-    }
-  }
-  for (let len = 2; len <= n; len <<= 1) {
-    const ang = (-2 * Math.PI) / len;
-    const wr = Math.cos(ang);
-    const wi = Math.sin(ang);
-    for (let i = 0; i < n; i += len) {
-      let cr = 1;
-      let ci = 0;
-      for (let k = 0; k < len / 2; k++) {
-        const ur = re[i + k];
-        const ui = im[i + k];
-        const vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci;
-        const vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
-        re[i + k] = ur + vr;
-        im[i + k] = ui + vi;
-        re[i + k + len / 2] = ur - vr;
-        im[i + k + len / 2] = ui - vi;
-        const nr = cr * wr - ci * wi;
-        ci = cr * wi + ci * wr;
-        cr = nr;
-      }
-    }
-  }
-}
+export { BAND_COUNT };
 
 /**
- * Band energies over time, measured once from the rendered passage.
- *
- * Doing the analysis up front rather than per frame means the reading loop
- * costs an array index and a lerp, which is what lets this run on the landing
- * page without showing up in the performance trace.
+ * There is no "waiting" any more. It existed for the second or two before the
+ * first render finished, and the shipped timeline removed that state entirely —
+ * the hero is generating and muted from the first frame.
  */
-function measure(channel: Float32Array, sampleRate: number): { frames: Float32Array; count: number } {
-  const hop = Math.round(sampleRate / FRAMES_PER_SECOND);
-  const count = Math.max(1, Math.floor((channel.length - FFT_SIZE) / hop));
-  const frames = new Float32Array(count * BAND_COUNT);
-  const re = new Float64Array(FFT_SIZE);
-  const im = new Float64Array(FFT_SIZE);
-  const bin = (hz: number) => Math.min(FFT_SIZE / 2 - 1, Math.round((hz * FFT_SIZE) / sampleRate));
-
-  for (let f = 0; f < count; f++) {
-    const start = f * hop;
-    im.fill(0);
-    for (let i = 0; i < FFT_SIZE; i++) {
-      const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (FFT_SIZE - 1));
-      re[i] = (channel[start + i] ?? 0) * w;
-    }
-    fft(re, im);
-    for (let b = 0; b < BAND_COUNT; b++) {
-      const [lo, hi] = BAND_EDGES[b];
-      let sum = 0;
-      let n = 0;
-      for (let k = bin(lo); k <= bin(hi); k++) {
-        sum += Math.hypot(re[k], im[k]);
-        n++;
-      }
-      // Square-rooted, the way a meter reads rather than the way a number does.
-      frames[f * BAND_COUNT + b] = Math.sqrt(sum / Math.max(1, n) / (FFT_SIZE / 4));
-    }
-  }
-  return { frames, count };
-}
+export type HeroStatus = "loading" | "silent" | "playing";
 
 /* ------------------------------------------------------------------ hook */
 
 export function useHeroAudio(enabled: boolean) {
-  const [status, setStatus] = useState<HeroStatus>("waiting");
-  const [seed, setSeed] = useState<number>(() => hashString("porchlight"));
+  // Muted, not waiting: there is a passage to show before anything is asked of
+  // the engine, so there is no state in which this page has nothing to say.
+  const [status, setStatus] = useState<HeroStatus>("silent");
+  const [seed, setSeed] = useState<number>(HERO_SEED);
 
   const bands = useRef<Float32Array>(new Float32Array(BAND_COUNT));
-  const timeline = useRef<{ frames: Float32Array; count: number } | null>(null);
-  const started = useRef(0);
+
+  /**
+   * Unpacked on the first render rather than in an effect, so the very first
+   * frame the drawing loop asks for already has numbers behind it — which is
+   * the whole point of shipping them. Decoding 3 kB of base64 is not work worth
+   * deferring, and the clock starts with it so the passage opens at its first
+   * frame rather than wherever `now % count` happens to land.
+   */
+  const [opening] = useState(() => ({
+    timeline: unpackTimeline(HERO_TIMELINE),
+    started: performance.now(),
+  }));
+
+  const timeline = useRef<BandTimeline>(opening.timeline);
+  const started = useRef(opening.started);
   const analyser = useRef<{ getValue(): Float32Array | Float32Array[] } | null>(null);
   const player = useRef<{ start(b?: number): Promise<void>; stop(): void; dispose(): void } | null>(null);
   const smoothed = useRef<Float32Array>(new Float32Array(BAND_COUNT));
 
-  /* ---- before the gesture: render a passage and measure it -------------- */
+  /* ---- a seed we have no timeline for: render one, on idle --------------- */
 
   useEffect(() => {
     if (!enabled) return;
+    /**
+     * The opening seed is already measured and shipped, so the common case —
+     * someone arrives, reads, and leaves — never runs the engine at all. This
+     * only runs because a visitor asked for a different track, which is both a
+     * gesture and a moment where a little work is expected.
+     */
+    if (seed === HERO_SEED) return;
+
     let cancelled = false;
 
     const build = async () => {
@@ -145,9 +102,38 @@ export function useHeroAudio(enabled: boolean) {
           minutes: 20,
           mix: { ...DEFAULT_MIX, rain: 0 },
         });
-        const channels = await renderBars(spec, 0, PREVIEW_BARS, PREVIEW_RATE, 2);
-        if (cancelled) return;
-        timeline.current = measure(channels[0], PREVIEW_RATE);
+
+        /**
+         * A bar at a time, yielding in between. The total work is the same;
+         * what changes is that it arrives as several short tasks instead of one
+         * long one, so a click during the render is answered rather than
+         * queued behind it.
+         */
+        const pieces: BandTimeline[] = [];
+        for (let bar = 0; bar < PREVIEW_BARS; bar += PREVIEW_CHUNK_BARS) {
+          const last = bar + PREVIEW_CHUNK_BARS >= PREVIEW_BARS;
+          const channels = await renderBars(
+            spec,
+            bar,
+            Math.min(bar + PREVIEW_CHUNK_BARS, PREVIEW_BARS),
+            PREVIEW_RATE,
+            last ? 2 : 0,
+          );
+          if (cancelled) return;
+          pieces.push(measure(channels[0], PREVIEW_RATE));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (cancelled) return;
+        }
+
+        const count = pieces.reduce((total, piece) => total + piece.count, 0);
+        const frames = new Float32Array(count * BAND_COUNT);
+        let at = 0;
+        for (const piece of pieces) {
+          frames.set(piece.frames, at);
+          at += piece.count * BAND_COUNT;
+        }
+
+        timeline.current = { frames, count };
         started.current = performance.now();
         setStatus((s) => (s === "playing" ? s : "silent"));
       } catch (error) {
@@ -158,9 +144,11 @@ export function useHeroAudio(enabled: boolean) {
       }
     };
 
+    // On idle, not on a timer. There is nothing to keep out of the way of any
+    // more — the page is long since interactive by the time anyone clicks.
     const idle = window.requestIdleCallback
-      ? window.requestIdleCallback(() => void build(), { timeout: 2500 })
-      : window.setTimeout(() => void build(), 600);
+      ? window.requestIdleCallback(() => void build(), { timeout: 2000 })
+      : window.setTimeout(() => void build(), 0);
 
     return () => {
       cancelled = true;
@@ -205,8 +193,12 @@ export function useHeroAudio(enabled: boolean) {
     player.current?.dispose();
     player.current = null;
     analyser.current = null;
-    timeline.current = null;
-    setStatus("waiting");
+    /**
+     * The old timeline keeps running while the new one is worked out. Clearing
+     * it here used to drop the hero to a flat line for the length of a render,
+     * which read as the page breaking rather than as it thinking.
+     */
+    setStatus("loading");
     setSeed(() => (Math.floor(Math.random() * 0xfffffff) >>> 0) || 1);
   }, []);
 

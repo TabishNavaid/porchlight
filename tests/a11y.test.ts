@@ -63,6 +63,42 @@ describe("accessibility", () => {
     }, 120_000);
   }
 
+  /**
+   * The skip link, which axe cannot judge.
+   *
+   * Nothing about it is wrong in the DOM — it has a name, a target and a place
+   * in the order — so a violation scan passes it either way. Both halves of it
+   * were broken: `focus:not-sr-only` lost to the hand-written `.sr-only` rule,
+   * so it stayed one pixel square while focused, and `#main` had no tabindex,
+   * so activating it scrolled without moving focus and the next Tab went
+   * straight back into the nav it had just skipped.
+   */
+  it("gives the keyboard a skip link that is visible and actually skips", async () => {
+    const page = await open("/studio");
+    try {
+      await page.keyboard.press("Tab");
+
+      const link = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement;
+        const box = active.getBoundingClientRect();
+        return { text: active.textContent?.trim(), width: box.width, height: box.height };
+      });
+      expect(link.text).toBe("Skip to content");
+      // A focus ring around a one-pixel box is not a visible focus indicator.
+      expect(link.width).toBeGreaterThanOrEqual(80);
+      expect(link.height).toBeGreaterThanOrEqual(24);
+
+      await page.keyboard.press("Enter");
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("main");
+
+      // And the next stop is inside the content, not back at the top.
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest("#main")))).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
   it("keeps the studio usable from the keyboard alone", async () => {
     const page = await open("/studio");
     try {

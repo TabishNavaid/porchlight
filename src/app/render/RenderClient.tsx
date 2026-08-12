@@ -206,7 +206,7 @@ export function RenderClient() {
   const measuredLufs = active
     ? snapshot.runningLufs
     : onStage?.status === "done"
-      ? null
+      ? onStage.integratedLufs ?? null
       : null;
 
   const stageStatus = active
@@ -270,9 +270,19 @@ export function RenderClient() {
           <dl className="grid min-w-[168px] gap-3">
             <div>
               <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Loudness</dt>
+              {/* A gauge showing dashes reads as a fault rather than as a
+                  thing that has not happened yet. Name which nothing it is. */}
               <dd className="font-mono text-lg text-bone">
-                {measuredLufs === null ? "\u2212\u2212.\u2212" : measuredLufs.toFixed(1)}{" "}
-                <span className="text-sm text-bone-faint">LUFS</span>
+                {measuredLufs === null ? (
+                  <span className="text-sm text-bone-faint">
+                    {active ? "measuring\u2026" : "not measured yet"}
+                  </span>
+                ) : (
+                  <>
+                    {measuredLufs.toFixed(1)}{" "}
+                    <span className="text-sm text-bone-faint">LUFS</span>
+                  </>
+                )}
               </dd>
               {/* Settling toward the target rather than stating it: the bar is
                   how far the running measurement is from -14, and it shortens. */}
@@ -286,20 +296,26 @@ export function RenderClient() {
                   }}
                 />
               </dd>
+              {/* Follows the number, not the status: a job finished before the
+                  queue started recording loudness has no value to describe. */}
               <dd className="mt-1 font-mono text-[11px] text-bone-faint">
-                {onStage?.status === "done"
-                  ? "measured in the finished file"
-                  : measuredLufs === null
-                    ? "target \u221214.0"
-                    : `settling toward \u221214.0`}
+                {measuredLufs !== null
+                  ? onStage?.status === "done"
+                    ? "measured in the finished file"
+                    : "settling toward \u221214.0"
+                  : onStage?.status === "done"
+                    ? "not recorded for this render"
+                    : "target \u221214.0"}
               </dd>
             </div>
             <div>
               {/* Audio written, not wall-clock time. Calling it elapsed would
                   be wrong by a factor of nineteen. */}
               <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Written</dt>
+              {/* Zero of twenty is a fact about a track that has not started.
+                  An em-dash is what a broken readout looks like. */}
               <dd className="font-mono text-lg text-bone">
-                {active ? `${Math.round(snapshot.progress * stageSpec.minutes * 10) / 10} of ${stageSpec.minutes} min` : "—"}
+                {Math.round(stageProgress * stageSpec.minutes * 10) / 10} of {stageSpec.minutes} min
               </dd>
             </div>
           </dl>

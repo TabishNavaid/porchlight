@@ -31,6 +31,12 @@ export interface RenderJob {
   error?: string;
   /** File the job is writing, so a resumed session can find it again. */
   fileName?: string;
+  /**
+   * Integrated loudness of the finished file. Set once, on completion, so the
+   * render stage can show what was actually measured rather than a placeholder
+   * next to the words "measured in the finished file". Absent until then.
+   */
+  integratedLufs?: number;
 }
 
 export interface LibraryTrack {

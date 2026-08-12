@@ -11,6 +11,12 @@ import type { NextConfig } from "next";
  * invisible to `performance.memory`.
  */
 const nextConfig: NextConfig = {
+  /**
+   * The browser suites build into a directory of their own so a production
+   * build cannot land under a dev server watching `.next`. Unset in normal use.
+   */
+  distDir: process.env.PORCHLIGHT_DIST_DIR ?? ".next",
+
   async headers() {
     return [
       {
