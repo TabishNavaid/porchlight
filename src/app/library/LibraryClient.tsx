@@ -8,7 +8,7 @@ import { SeedSigil, sigilTint } from "@/components/SeedSigil";
 import { formatClock } from "@/components/TimeReadout";
 import { getMood } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
-import { LENGTH_PRESETS, specToQuery, normalizeSpec } from "@/engine/spec";
+import { ENGINE_VERSION, LENGTH_PRESETS, specToQuery, normalizeSpec } from "@/engine/spec";
 import { deleteTrack, loadOutputFolder, loadTracks, type LibraryTrack } from "@/library/db";
 
 export function LibraryClient() {
@@ -89,6 +89,18 @@ export function LibraryClient() {
           {tracks.map((track) => {
             const mood = getMood(track.spec.moodId);
             const onTarget = Math.abs(track.integratedLufs - track.sidecar.loudness.targetLufs) <= 0.5;
+            /**
+             * The engine that made this file may no longer exist.
+             *
+             * Determinism is a promise about one engine, not across all of
+             * them: the same spec through 1.0.0 and through 1.1.0 is two
+             * different pieces of music, because 1.1.0 rebuilt the drum kits
+             * and the voice levels. That is exactly what the version field is
+             * for, and until now nothing read it — so "Render again at 45m" on
+             * an older track would have quietly produced something that is not
+             * a longer version of the file sitting on disk.
+             */
+            const stale = track.sidecar.engine !== ENGINE_VERSION;
             return (
               <li key={track.id} className="px-4 odd:bg-room/35">
                 <details className="group">
@@ -110,6 +122,14 @@ export function LibraryClient() {
                     <span className="w-[13ch] font-mono text-xs text-bone-faint">
                       {new Date(track.renderedAt).toLocaleDateString()}
                     </span>
+                    {stale ? (
+                      <span
+                        className="rounded-sm border border-rust/50 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-rust"
+                        title={`Made by engine ${track.sidecar.engine}; this is ${ENGINE_VERSION}`}
+                      >
+                        engine {track.sidecar.engine}
+                      </span>
+                    ) : null}
                     <span
                       aria-hidden
                       className="font-mono text-xs text-dim transition-transform group-open:rotate-90"
@@ -175,7 +195,7 @@ export function LibraryClient() {
                         <label htmlFor={`rerender-${track.id}`} className="text-bone-dim">
                           Render again at
                         </label>
-                        <RerenderLink track={track} id={`rerender-${track.id}`} />
+                        <RerenderLink track={track} id={`rerender-${track.id}`} stale={stale} />
                       </span>
 
                       {/*
@@ -196,6 +216,14 @@ export function LibraryClient() {
                     <p className="mt-2 text-xs text-bone-faint">
                       Removing takes it out of this index. The file in your folder is untouched.
                     </p>
+                    {stale ? (
+                      <p className="mt-2 max-w-[70ch] text-xs text-rust">
+                        This file was made by engine {track.sidecar.engine}. The engine is now{" "}
+                        {ENGINE_VERSION}, and the same seed no longer produces the same audio —
+                        rendering it again gives a different track, not a longer copy of this one.
+                        The file in your folder is the only copy of what you have.
+                      </p>
+                    ) : null}
                   </div>
                 </details>
               </li>
@@ -248,7 +276,7 @@ export function LibraryClient() {
  * Re-rendering is not a special case: the sidecar holds the whole spec, so a
  * different length is just the same spec with one number changed.
  */
-function RerenderLink({ track, id }: { track: LibraryTrack; id: string }) {
+function RerenderLink({ track, id, stale }: { track: LibraryTrack; id: string; stale: boolean }) {
   const [minutes, setMinutes] = useState(track.spec.minutes);
   const query = specToQuery(normalizeSpec({ ...track.spec, minutes }));
 
@@ -264,8 +292,17 @@ function RerenderLink({ track, id }: { track: LibraryTrack; id: string }) {
           <option key={preset} value={preset}>{preset}m</option>
         ))}
       </select>
-      <Link href={`/render?${query}`} className="text-sage underline hover:text-bone">
-        Queue it
+      {/*
+        The wording changes rather than the button disappearing. A stale track
+        can still be re-rendered and the result is a perfectly good track — it
+        is just not this one, and that has to be said before the click, not
+        discovered afterwards from a file that sounds wrong.
+      */}
+      <Link
+        href={`/render?${query}`}
+        className={stale ? "text-rust underline hover:text-bone" : "text-sage underline hover:text-bone"}
+      >
+        {stale ? "Queue it — will sound different" : "Queue it"}
       </Link>
     </>
   );
