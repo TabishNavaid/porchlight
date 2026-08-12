@@ -15,7 +15,8 @@ import {
   type JobPhase, type LibraryTrack, type RenderJob,
 } from "@/library/db";
 
-import { FileSystemWavTarget, supportsFileSystemAccess, writeSidecar } from "./fs-target";
+import { FileSystemWavTarget, supportsFileSystemAccess, writeSidecar, writeText } from "./fs-target";
+import { metadataFileName, trackMetadataText } from "./metadata";
 import { planChunks, renderTrack, type RenderProgress } from "./offline";
 import { createAudioProcessor } from "./worker-processor";
 import { MemoryWavTarget, type WavTarget } from "./wav";
@@ -239,13 +240,30 @@ export class RenderQueue {
         origin: this.options.origin,
       });
 
+      /**
+       * Three files per track, not one.
+       *
+       * The `.json` is for the machine — it re-renders the track. The `.txt` is
+       * for the person: the description block and the chapter list, ready to
+       * paste. Writing it here rather than offering it in the library is the
+       * whole point of it. Somebody rendering twenty tracks for a channel needs
+       * twenty descriptions, and twenty visits to the library to copy them one
+       * at a time is the difference between a tool used for a channel and a tool
+       * used once.
+       */
+      const metadata = trackMetadataText(sidecar);
       if (directory && supportsFileSystemAccess()) {
         await writeSidecar(directory, `${job.name}.json`, sidecar);
+        await writeText(directory, metadataFileName(job.name), metadata);
       } else if (target instanceof MemoryWavTarget && target.result) {
         this.options.onDownload?.(fileName, target.result);
         this.options.onDownload?.(
           `${job.name}.json`,
           new Blob([JSON.stringify(sidecar, null, 2)], { type: "application/json" }),
+        );
+        this.options.onDownload?.(
+          metadataFileName(job.name),
+          new Blob([metadata], { type: "text/plain" }),
         );
       }
 

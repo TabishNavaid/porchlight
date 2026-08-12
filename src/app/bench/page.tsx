@@ -318,13 +318,35 @@ export default function BenchPage() {
     // Now look at the folder, not at what the queue said it did.
     const wavs: string[] = [];
     const sidecars: string[] = [];
+    const metadata: string[] = [];
     for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) {
       if (name.endsWith(".wav")) wavs.push(name);
       if (name.endsWith(".json")) sidecars.push(name);
+      if (name.endsWith(".txt")) metadata.push(name);
     }
     wavs.sort();
     sidecars.sort();
-    add("files", `${wavs.length} wav, ${sidecars.length} json`);
+    metadata.sort();
+    add("files", `${wavs.length} wav, ${sidecars.length} json, ${metadata.length} txt`);
+
+    /**
+     * The batch-metadata claim, checked against the folder.
+     *
+     * Twenty rendered tracks are supposed to leave twenty pasteable
+     * descriptions behind them. The thing that would break silently is the
+     * `.txt` being written but empty, or holding the description without the
+     * chapters, so both halves are looked for in the file itself.
+     */
+    for (const name of metadata) {
+      const text = await (await (await root.getFileHandle(name)).getFile()).text();
+      const hasChapters = /\n0:00 \S/.test(text);
+      const hasLicence = text.includes("You own it.");
+      add(name, [
+        `${text.length} chars`,
+        hasLicence ? "description ok" : "NO DESCRIPTION",
+        hasChapters ? "chapters ok" : "NO CHAPTERS",
+      ].join(" · "));
+    }
 
     const seeds = new Set<number>();
     for (const name of wavs) {

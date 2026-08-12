@@ -106,6 +106,24 @@ export function LibraryClient() {
     }
   }, [directory, still]);
 
+  /**
+   * The description block and the chapter list, on the clipboard.
+   *
+   * The same text the queue already wrote beside the WAV — this is for the
+   * track somebody rendered before that existed, and for the moment when the
+   * folder is not to hand. One button rather than two: a description and its
+   * chapters go into the same box on YouTube, in that order.
+   */
+  const copyDescription = useCallback(async (track: LibraryTrack) => {
+    const { trackMetadataText } = await import("@/render/metadata");
+    try {
+      await navigator.clipboard.writeText(trackMetadataText(track.sidecar));
+      setNotice(`Copied the description and chapters for ${track.name}.`);
+    } catch {
+      setNotice("This browser would not let the page write to the clipboard.");
+    }
+  }, []);
+
   const remove = useCallback(async (track: LibraryTrack) => {
     await deleteTrack(track.id);
     setTracks((value) => value.filter((candidate) => candidate.id !== track.id));
@@ -268,6 +286,13 @@ export function LibraryClient() {
                         className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
                       >
                         Play the file
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyDescription(track)}
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                      >
+                        Copy the description
                       </button>
                       <button
                         type="button"

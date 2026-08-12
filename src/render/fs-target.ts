@@ -124,6 +124,18 @@ export class FileSystemWavTarget extends BaseWavTarget {
 }
 
 /** Write the JSON sidecar next to the WAV. */
+/** A plain text file beside the audio. The description block lands this way. */
+export async function writeText(
+  directory: FileSystemDirectoryHandle,
+  fileName: string,
+  text: string,
+): Promise<void> {
+  const handle = await directory.getFileHandle(fileName, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(new Blob([text], { type: "text/plain" }));
+  await writable.close();
+}
+
 export async function writeSidecar(
   directory: FileSystemDirectoryHandle,
   fileName: string,

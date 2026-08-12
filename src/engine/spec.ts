@@ -121,6 +121,18 @@ export interface TrackSpec {
    * field and not a delivery setting.
    */
   loopSafe: boolean;
+  /**
+   * Which style pack this came from, if it came from one.
+   *
+   * Not read by the engine — every field a pack sets is already on the spec by
+   * the time a render starts, so nothing sounds different for this being here.
+   * It is here because the pack's *name* is a product surface: the description
+   * block a creator pastes under a video should say "Chillhop", and until now
+   * the only way to recover that was to guess the pack back from a kit, a feel
+   * and a voicing. Optional, because a spec built by hand in the studio belongs
+   * to no pack and should not claim one.
+   */
+  packId?: string;
   /** Optional human title. Not part of the audio. */
   title?: string;
 }
@@ -204,6 +216,7 @@ export function normalizeSpec(input: Partial<TrackSpec> | undefined): TrackSpec 
     mix,
     loopSafe: src.loopSafe === true,
   };
+  if (typeof src.packId === "string" && src.packId.trim() !== "") spec.packId = src.packId.trim();
   if (typeof src.title === "string" && src.title.trim() !== "") spec.title = src.title.trim();
   return spec;
 }
@@ -250,6 +263,7 @@ export function specToParams(spec: TrackSpec): URLSearchParams {
   if (spec.fxId !== DEFAULT_SPEC.fxId) p.set("fx", spec.fxId);
   if (spec.feel !== DEFAULT_SPEC.feel) p.set("fl", spec.feel);
   if (spec.loopSafe) p.set("loop", "1");
+  if (spec.packId) p.set("pack", spec.packId);
   for (const k of MIX_KEYS) {
     if (spec.mix[k] !== DEFAULT_MIX[k]) p.set(MIX_PARAM[k], String(spec.mix[k]));
   }
@@ -289,6 +303,7 @@ export function specFromParams(params: URLSearchParams): TrackSpec {
     fxId: (params.get("fx") ?? undefined) as FxProfileId | undefined,
     feel: (params.get("fl") ?? undefined) as FeelId | undefined,
     loopSafe: params.get("loop") === "1",
+    packId: params.get("pack") ?? undefined,
     mix: mix as MixSpec,
     title: params.get("title") ?? undefined,
   });

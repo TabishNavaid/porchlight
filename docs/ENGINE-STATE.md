@@ -329,6 +329,28 @@ was failing.
 | `scripts/pack-distance.ts` | are the packs distinct; per-pack level | `npx tsx scripts/pack-distance.ts` |
 | `/bench?mode=video&minutes=60` | does an hour-long MP4 encode finish | open it and press run |
 
+### What is verified end to end, and what stops at the button
+
+Two paths in this product begin with a **native file picker**, and a native
+dialog has no automation surface at all — no selector, no synthetic event, no
+headless equivalent. So for those two, everything below the dialog is exercised
+and the click itself is not. That is a real limit and it is not going to be
+fixed; what matters is that nobody later reads a green suite as covering more
+than it does.
+
+| Path | Covered | Not covered |
+|---|---|---|
+| Batch render → WAV + sidecar + description | **End to end.** `tests/queue.test.ts` runs the real queue against a real `FileSystemDirectoryHandle` and then reads the folder back — three WAVs, three sidecars, three `.txt` files, headers and loudness checked in the files themselves | — |
+| Choosing the output folder | The handle, and everything downstream of it: `showDirectoryPicker()` returns exactly the interface the origin private file system hands the suite | `showDirectoryPicker()` itself, and the permission prompt |
+| MP4 export | The encode: `tests/video.browser.test.ts` loads the real encoder in a real browser, mounts a WAV, and checks the container that comes out. The hour-long case is `/bench?mode=video&minutes=60`, run by hand | The **"Make an MP4" button in the library**, because it reads from a folder handle that only the picker can produce. The wiring between the click and `encodeStillMp4` is typed, not tested |
+| Loop-safe render | **End to end**, in `tests/loop.test.ts` — rendered through `renderTrack` into a real target and measured from the delivered bytes | — |
+| Description and chapters | **End to end** for the batch path above; `tests/metadata.test.ts` pins the formatting | The clipboard button in the library |
+
+The pattern to notice: the gap is always a browser-mediated *user gesture*, never
+a piece of logic. Where a gesture blocks a path, the fix is to make the code
+below it reachable from a handle the suite can create — which is what the origin
+private file system is doing in three of the five rows.
+
 ### `npm run test:unit` has the seam suite's memory problem too
 
 Measured 2026-08-12, on unmodified `main`: three consecutive runs gave one clean

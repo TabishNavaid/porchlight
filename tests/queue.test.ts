@@ -12,8 +12,9 @@ import { baseUrl } from "./server";
  * the origin private file system, and from that point on it is the same code
  * writing through the same target. What is verified here is the part that could
  * silently break: that pressing start once produces the right number of files,
- * that each is a valid WAV of the right length, that each has a sidecar, and
- * that the copies got different seeds rather than being the same track N times.
+ * that each is a valid WAV of the right length, that each has a sidecar and a
+ * pasteable `.txt` beside it, and that the copies got different seeds rather
+ * than being the same track N times.
  */
 
 let browser: Browser;
@@ -54,7 +55,11 @@ describe("render queue", () => {
       const report = rows.join("\n");
 
       expect(failures).toEqual([]);
-      expect(report).toContain("3 wav, 3 json");
+      expect(report).toContain("3 wav, 3 json, 3 txt");
+      // Batch metadata: a description and a chapter list beside every WAV, so a
+      // channel's worth of tracks needs no visits to the library at all.
+      expect(report).not.toContain("NO DESCRIPTION");
+      expect(report).not.toContain("NO CHAPTERS");
       expect(report).toContain("distinct seeds — 3 of 3");
       expect(report).not.toContain("HEADER BAD");
       expect(report).not.toContain("OFF TARGET");

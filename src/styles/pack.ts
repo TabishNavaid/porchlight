@@ -135,6 +135,7 @@ export function packToSpec(pack: StylePack, seed: number, overrides: Partial<Tra
 
   return normalizeSpec({
     seed,
+    packId: pack.id,
     moodId: pack.moodIds[0],
     bpm: pack.tempo.default,
     swing: pack.swingDefault,
