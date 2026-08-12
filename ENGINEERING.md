@@ -62,26 +62,71 @@ still true: a temporary page that calls `renderBars` twice with different
 `windowSeconds` and diffs the output is about forty lines and answers it in a
 minute.
 
-## A verification path that cannot fail is not verification
+## A check that can be satisfied by the wrong artifact is not a check
 
-**Found 2026-08-10, on the landing hero.** The hero renders a passage offline to
-drive its visual. The `catch` around that render set the same status as the
-success path, so a dead engine and a working one produced identical UI, and the
-canvas sat still while the status text said everything was fine. It took a
-detour through the wrong hypothesis — that the animation loop was broken — to
-notice that the two outcomes were indistinguishable by construction.
+**A check must be able to distinguish the thing under test both from its own
+failure and from anything that could stand in for it.** Ask what would still go
+green if the subject were removed entirely.
 
-The rule: if a fallback renders the same thing as success, it is not a fallback,
-it is a way to lose information. Either surface the failure or log it. The same
-mistake shows up as a test that passes whether or not the code under it works —
-the fill-window test that read identically at one beat and sixteen, and the
-first seam test written for the mixer overhang, which passed with the bug
-deliberately reinstated.
+The rule started narrower — *a verification path that cannot fail is not
+verification* — from the landing hero's `catch`, which set the same status on
+failure as on success, and from the accessibility suite whose dead `beforeAll`
+reported its tests as *skipped* so a green run hid the gate for four milestones.
+Those are about a check that cannot fail. The five below all failed or passed
+perfectly well; they were answering about something else. Every one was found by
+a result that made no sense, not by a failing test.
 
-A related trap, from measuring the sigils: a measurement taken in a hidden
-browser tab reports no animation, because `requestAnimationFrame` does not run
-there at all. Check `document.visibilityState` before concluding that something
-static is broken.
+| The check | The wrong artifact it measured |
+|---|---|
+| Browser suite reusing whatever answered on its ports | A **dev server** — unminified, dev overlay in the DOM, gating a build that does not ship |
+| Readiness probe on the suite's own port | A **leaked server** from an interrupted run: the spawn failed to bind and the stranger's 200 was accepted |
+| Voice level calibration against a reference constant | A **guessed constant**, low by an order of magnitude, so every gain hit the clamp floor while the printed table read as equalised |
+| Gate build into a directory a server was reading | A **stale build**: the previous commit's markup, reported as a successful compile |
+| `register`, threaded through spec, URL and composer | An **ignored parameter**: `spreadVoicing` takes a `center` and does nothing with it, so three registers returned identical notes |
+
+The two habits that actually catch these: **make the check say what it measured**
+— the browser suite printing its server and build is what made the two server
+cases findable — and **prove a new gate red once, deliberately, before trusting it green.**
+
+Where a check depends on an environment it did not create, verify the
+environment is the one it meant: the port is free before binding it, the build
+is fresh, the document has focus before concluding that `:focus` does not match,
+and the tab is visible before concluding that nothing is animating —
+`requestAnimationFrame` does not run in a hidden tab at all.
+
+The last one is a test rather than a note, because it is the one about to recur
+at scale: fourteen style packs will each set a dozen parameters. See
+`tests/parameters.test.ts` — every parameter on the kit, voice and voicing specs
+is rendered at two values and has to change the output by a stated amount on a
+stated measure. A parameter that cannot be shown to change the audio fails.
+
+## The tonal hat cost the kits their brightness separator, and that is correct
+
+**Measured 2026-08-11.** Do not "fix" the metallic hat back to noise. It will
+look like an improvement on one number and it is a regression.
+
+The metallic hat path was six square waves behind a one-pole highpass. Six
+squares are thirty-odd partials once the odd harmonics are counted, spread
+inharmonically across the top of the spectrum, which is a definition of noise —
+and it measured as noise: **0.727 spectral flatness through 6–14 kHz against the
+noise path's 0.733**. Two paths, indistinguishable, one of them carrying the
+complexity of a square bank for nothing. Rebuilt with three or four partials
+through a resonant bandpass it measures **0.195–0.198 against 0.827–0.852**.
+
+The side effect is the thing to know about. Boom bap is on the noise path, the
+808 on the metallic one, and the new hat puts **+3.4 dB of presence** into the
+808 — which is the kit with the darkest body, so the extra top cancels against
+it. **The centroid distance between the two kits fell from 975 Hz to 34 Hz.**
+
+That reads as the kits having lost their separation, and a later pass looking at
+centroid alone will reach for the hat. It should not. The body separation is
+untouched and large — vlow +30.5 dB, punch −7.8, lowmid −8.3 for the 808 — and
+the old number was produced by a bug: a metallic path that was silently noise
+made the 808 darker than it was ever meant to be. The separator that
+disappeared was measuring the defect.
+
+If the kits need more brightness distance, it belongs in `tone` and
+`metalBase` per kit, or in the snare band, not in undoing the hat.
 
 ## Draw every random number, even the ones you throw away
 

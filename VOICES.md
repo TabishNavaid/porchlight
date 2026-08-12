@@ -108,56 +108,116 @@ loop:
 ```
 Three parameters carry the instrument: `brightness` (high content in the initial burst), `damping` (0.99 sustaining harp, 0.90 muted thumb pluck), `pickPosition` (comb-filter the burst at `N * position` — 0.5 hollow, 0.1 nasal and bright).
 Use a fractional-delay allpass for tuning, or low notes will be measurably sharp.
-### 4.3 Modal resonator — struck bars and bells
-A bank of resonant bandpass filters excited by a short impulse. The frequency ratios are the material:
-| Instrument | Partial ratios |
-|---|---|
-| Marimba | 1 : 3.9 : 9.2 |
-| Vibraphone | 1 : 4 : 10, slow tremolo on output |
-| Kalimba | 1 : 5.4 : 13 |
-| Bell / glockenspiel | 1 : 2.76 : 5.40 : 8.93 |
-| Tubular / gamelan | 1 : 2.0 : 3.01 : 4.15, detuned a few cents |
-Per-partial decay times matter as much as ratios — higher partials must die faster or it sounds synthetic. Three to five partials is enough.
-### 4.4 Subtractive pad with real filter motion
-1–3 second attack, filter cutoff and resonance moving slowly and independently of amplitude, three to seven detuned saw or triangle oscillators spread across the stereo field. This is Drift, Drone and Haze.
-### 4.5 Formant / vox pad
-A saw or pulse through three fixed resonant peaks. First three formant centres in Hz:
-- "ah" 730 / 1090 / 2440
-- "oo" 300 / 870 / 2240
-- "ee" 270 / 2290 / 3010
-Drifting between two vowels over 8–16 bars gives a choir-ish texture with no samples. Immediately reads as not-a-synth-pad.
----
-## 5. Drums — where most of the sameness lives
-Rhythm identity is what people hear first. Replace the three fixed drum voices with parameterised synthesis.
+### 4.3 Modal resonator — struck bars and bells — BUILT
+`ModalVoice` in `voices.ts`. A bank of two-pole resonators, all struck by one exciter, plus a separate mallet transient. Built with the ratios below; the per-partial decays are not in this table and were chosen against measurement.
+| Instrument | Partial ratios | Per-partial decay to −60 dB | Mallet |
+|---|---|---|---|
+| Marimba | 1 : 3.9 : 9.2 | 0.62 / 0.16 / 0.06 s | 4.8 kHz, Q 2.0, 2.5 ms, level 0.14 |
+| Vibraphone | 1 : 4 : 10, tremolo 4.5 Hz depth 0.3 | 2.6 / 0.9 / 0.3 s | 2.1 kHz, Q 1.8, 5.5 ms, level 0.06 |
+| Kalimba | 1 : 5.4 : 13 | 0.85 / 0.2 / 0.07 s | 3.4 kHz, Q 2.2, 3.5 ms, level 0.11 |
+| Bell | 1 : 2.76 : 5.40 : 8.93 | 3.4 / 1.7 / 0.7 / 0.28 s | 2.6 kHz, Q 1.8, 6.5 ms, level 0.07 |
+| Tubular / gamelan | 1 : 2.0 : 3.01 : 4.15, detuned a few cents | not built | — |
+**The mallet is not optional and it is not the modes.** Built with the resonator bank alone, marimba and bell separated from each other correctly — 946 vs 2123 ms T40, 38.8% vs 13.2% silence, 11 dB of mid — and had no attack at all. A struck bar has two sources and the bank is only one of them. The upper modes are deliberately steep, so they are gone before they can supply any top, and slowing them to recover the attack would make the bar wrong to fix the mallet. So the strike is its own short filtered noise burst, banded and levelled per instrument.
+
+Evidence, on the rendered segment through the full graph:
+
+| | before the mallet | after |
+|---|---|---|
+| marimba centroid | 511 Hz | **878 Hz** |
+| marimba top band | −25.5 dB | **−5.4 dB** |
+| attack time, marimba / bell / tine | — | **16.6 / 34.6 / 158.3 ms** |
+
+Attack time is the number to trust here. It orders the three instruments correctly and needs no reference level, whereas a presence figure depends entirely on how it is taken: measured as mean power over the rendered segment the marimba sits about 15 dB below the FM tine through 3–8 kHz, and that is *correct* — a marimba is darker than a Rhodes in sustain, because its energy is in the attack and its modes die fast. Measured as total energy inside a single window at the onset it comes out near 0 dB, which is an artifact of the voice level trim equalising total energy and the window containing all of one voice and part of the other. State the basis or do not quote the number.
+Modes above Nyquist are skipped rather than folded back — a bell's 8.93 ratio on a high note is past 20 kHz, and aliasing it puts a whistle exactly where the instrument should be silent.
+### 4.4 Subtractive pad with real filter motion — BUILT
+`PadVoice`. Three to seven detuned saws or triangles through a topology-preserving state-variable lowpass, cutoff and resonance each on their own slow cycle.
+| Preset | Oscillators | Detune | Wave | Swell | Filter cycle | Resonance cycle |
+|---|---|---|---|---|---|---|
+| `pad-warm` | 5 | 20 ¢ | saw | 2 s | 19 s, 900 ± 550 Hz | 29 s, 2.2 ± 1.4 |
+| `pad-glass` | 7 | 34 ¢ | triangle | 3 s | 23 s, 1800 ± 900 Hz | 37 s, 1.6 ± 0.9 |
+**The envelopes must not agree, and that required a clock.** A cutoff that opens as the amplitude opens is heard as part of the note — one gesture per chord, a synth preset. The filter has to already be somewhere else in its own cycle when a chord arrives. That is impossible from inside a note, so `NoteRequest` gained `time`: absolute seconds from the start of the track, passed by the graph. The filter is a function of track time and knows nothing about note onsets. It also keeps a chunked render identical to a continuous one, for the same reason the graph's own LFOs take a phase rather than a start.
+The two cycle lengths are deliberately unrelated to each other and to any bar length the engine can produce, so the pair never resolves into one repeating gesture.
+#### Stereo width — named future work, not built
+Measured stereo correlation across the sustain sheet is **0.956**: effectively mono. Pads are the one voice where width does half the work, so this is a real gap rather than a footnote.
+**What it would take.** Three things widen together, and none of them is useful alone:
+- **The `Voice` contract.** `render(out, offset, note, rng)` writes one mono buffer. It becomes a pair, or takes a channel index, or returns a position — and every existing voice has to answer for what it does with it.
+- **The mixer.** `OneShotMixer` allocates one working buffer per bus and carries one overhang region. Stereo doubles both, and the carry logic has to keep the channels in step across window joins — the place seam bugs come from.
+- **The bus layout.** `CH_MELODIC`, `CH_DRUMS` and `CH_TEXTURE` are mono channels into Tone nodes. The melodic bus at least becomes a stereo pair before the duck, the tone filter and the tape delays, all of which currently assume one channel.
+**What it costs.** Roughly double the mixer's memory — peak is currently 260–310 MB and bounded, and that bound is a release requirement — and a re-run of the seam and determinism gates, because the carry is exactly what those protect.
+**Why the interim is acceptable.** Detuning five to seven oscillators gives the beating that fills a pad out, which is most of the effect at the source; the shared space stage still opens the image downstream. What is missing is per-voice placement, so two pads cannot sit in different parts of the field. That matters for packs, not for one pad.
+**Do it as its own piece of work, with the seam and memory gates re-run**, not inside a voice milestone.
+### 4.5 Formant / vox pad — BUILT
+`FormantVoice`. A saw-plus-breath source through three state-variable bands, drifting between two vowels.
+| Preset | Vowels | Drift | Q |
+|---|---|---|---|
+| `vox-ah-oo` | ah 730/1090/2440 → oo 300/870/2240 | 42 s | 9 |
+| `vox-oo-ee` | oo 300/870/2240 → ee 270/2290/3010 | 58 s | 11 |
+Formants are absolute, not scaled by the note — a soprano and a bass singing "ah" put energy in the same places, and that is most of what makes this read as a voice instead of a filtered saw. The drift is the rest of it, and it runs off the same track clock as the pad.
+**Attack times are engine-side numbers.** A rendered segment cannot give one for a pad: notes overlap, so the envelope never returns to the floor an onset detector needs, and the measurement comes back at six seconds. The swell is `ampAttack` — 2 s for `pad-warm`, 3 s for `pad-glass` — and what the render confirms instead is that these are sustain voices at all: silence 0.5% and 0.0% against a struck voice's tens of per cent.
+**The drift is a parameter-efficacy case, not a claim.** `tests/parameters.test.ts` measures where F1 sits at two points in the cycle and requires it to have moved more than 150 Hz; ah→oo moves it about 430. Proven red by freezing the blend, which also caught `vowelB` and `driftSeconds` going inert at the same time.
+### Window sizing for long tails
+`overhangFor` was checked before rendering anything long, since a pad is the worst case it has faced. It is bar-at-slowest-tempo + longest tail + margin, so pad-glass takes it from 5.89 s to **10.79 s** — longer than the 8 s mixing window, meaning a tail now outlives more than one window and the carry has to survive two hops. It does: rendering 16 bars at 56 bpm, the largest sample-to-sample jump relative to RMS is **0.48 for pad-glass and 0.99 for pad-warm, against 2.28 for the existing keys voice**. A truncated tail would be a step far above RMS, not below it.
+
+## 5. Drums — where most of the sameness lives — BUILT
+`kits.ts` holds the parameters, `samples.ts` synthesises from them, `spec.kitId` selects one and it round-trips through the share URL. Four kits built: boom bap, 808 sub, house, brushed.
 ### Kick
-Parameters: `baseFreq`, `pitchDropOctaves`, `pitchDropTime`, `bodyDecay`, `clickAmount`, `saturation`.
-| Kit | base | drop | dropTime | decay | Notes |
-|---|---|---|---|---|---|
-| Boom bap | 60 Hz | 3 oct | 25 ms | 0.35 s | High click, hard saturation |
-| 808 sub | 45 Hz | 2 oct | 60 ms | 1.2 s | Almost no click, long sine tail |
-| House | 55 Hz | 4 oct | 15 ms | 0.28 s | Tight, minimal tail |
-| Brushed | 70 Hz | 2 oct | 40 ms | 0.20 s | Very soft, nearly absent |
+Parameters: `baseFreq`, `pitchDropOctaves`, `pitchDropTime`, `bodyDecay`, `clickAmount`, `saturation`, plus a per-kit `subFloorHz`.
+| Kit | base | drop | dropTime | decay | click | sat | measured to −40 dB |
+|---|---|---|---|---|---|---|---|
+| Boom bap | 60 Hz | 3 oct | 25 ms | 0.35 s | 0.55 | 0.7 | 0.49 s |
+| 808 sub | 45 Hz | 2 oct | 60 ms | 1.2 s | 0.06 | 0.18 | 1.12 s |
+| House | 55 Hz | 4 oct | 15 ms | 0.28 s | 0.4 | 0.45 | 0.42 s |
+| Brushed | 70 Hz | 2 oct | 40 ms | 0.20 s | 0.04 | 0.08 | 0.34 s |
+**`bodyDecay` is a time to −40 dB, not a time constant.** Read as a time constant the 808's 1.2 s is −8.7 dB at 1.2 s and needs 5.5 s to reach −40, so at 68 bpm that kick was still sounding when the next one arrived and its low band could not be measured between hits at all. Silence in the rendered pattern went from 5.9% to 22.7% when this was corrected.
+**`subFloorHz` rolls off below 30–34 Hz at 24 dB/octave.** Inaudible on a laptop, a phone or most headphones, entirely real to a loudness meter, and therefore paid for by everything audible when the track is normalised to −14 LUFS. The 808 kick's energy below 30 Hz now sits 52.2 dB under its 30–200 Hz band.
 ### Snare
-Parameters: `noiseBand` (centre + Q), `bodyFreqs` (two detuned sines, typically ~180 and ~330 Hz), `noiseBodyMix`, `decay`, `brush`.
-The brush flag is not a filter setting. A brush is amplitude-modulated noise with a slow attack (30–80 ms) and no transient — the swirl of wire on a head. Implement as noise multiplied by a low-frequency shaped envelope, not as a quieter snare. Café Jazz depends on this entirely.
+Parameters: `noiseCentre`, `noiseQ`, `bodyFreqs`, `noiseBodyMix`, `decay`, `brush`, `brushAttack`, `brushSwirlHz`, `brushSwirlDepth`.
+`noiseQ` drives a biquad bandpass. It was two one-poles, which is not a Q — no resonance and no way to make the band narrow — so the parameter did not do what it claimed.
+The brush flag is not a filter setting. A brush is amplitude-modulated noise with a slow attack (30–80 ms) and no transient — the swirl of wire on a head. Implemented as noise under a slow-attack envelope with a 6.5 Hz swirl, not as a quieter snare. Café Jazz depends on this entirely. Measured against the stick snares: **78.9 ms to peak against boom bap's 5.1, and 3.1% of peak at 2 ms against 66.7%.**
 ### Hats and percussion
-Two synthesis paths:
-- **Noise** — bandpassed white noise, short decay. What exists now.
-- **Metallic** — six square oscillators at inharmonic ratios (roughly 1 : 1.34 : 1.61 : 1.92 : 2.28 : 2.66), summed and highpassed. This is how the 808 hat works and sounds nothing like filtered noise. About ten lines.
-Also needed as distinct voices: rim click (very short bandpassed noise plus a pitched tick near 800 Hz), shaker (noise, fast attack-decay, emphasis 6–8 kHz, subtle double-hit), log drum (pitched sine with a fast downward pitch envelope, tuned to scale degrees — this is what makes Afro-lofi recognisable).
+Two synthesis paths, and they share nothing but a name:
+- **Noise** — bandpassed white noise, short decay. Boom bap and brushed.
+- **Metallic** — three or four squares at the inharmonic ratios 1 : 1.34 : 1.61 : 1.92 : 2.28 : 2.66, through a resonant bandpass. 808 sub and house.
+Six squares behind a one-pole highpass — the first attempt — measured 0.727 spectral flatness against the noise path's 0.733, which is to say it was noise. Three or four through a resonant band measures 0.195–0.198 against 0.827–0.852. See ENGINEERING.md before changing this back; it cost the kits their centroid separator and that was correct.
+**Not built:** shaker and log drum. Both need a composer that knows when to trigger them, which is milestone 6, and a voice nothing plays is dead code that looks like progress. Rim click exists and is not yet parameterised.
+### Level parity
+Every voice of every kit is trimmed to a reference energy for its role, boom bap being the reference, with peak winning if a trim would clip. Peak-normalising alone left the kits 4.5 dB apart in perceived level, so changing kit changed loudness for reasons unrelated to the music. Kick spread is now ≤2.4 dB, snare ≤1.4, hat ≤1.6. The same was done for melodic voices at `buildVoice` time, where the raw library spanned 12.6 dB.
 ---
-## 6. Voicing strategy
-There is one voicing algorithm: ascending spread with the root omitted. Even with fourteen new synth voices, one algorithm gives every pack the same harmonic fingerprint. Make it a per-pack property:
-- **Close** — within an octave, mid register. City Pop, Soul.
-- **Spread** — the current algorithm. Chillhop.
-- **Open** — root and fifth low, extensions two octaves up. Felt Piano, Drift.
-- **Arpeggiated** — sequential across the bar rather than struck together. Bossa, Haze.
-- **Quartal** — stacked fourths. Modal and ambiguous. Afro-lofi, Drone.
-- **Cluster** — adjacent tones, deliberately dense. Haze, Drone.
-Register range is part of this. Chords between MIDI 55–79 and chords between 36–60 sound like different music before timbre enters.
+## 6. Voicing strategy — BUILT
+`voicings.ts`. Six strategies plus a named register, both on the spec and both in the share URL. `spread` is the original algorithm and is still the default, so nothing that existed before moves unless a pack asks it to. Measured over 64 bars of the default progression:
+| Strategy | Notes | Span | Min gap | Mean gap | Pitch classes | Packs |
+|---|---|---|---|---|---|---|
+| Close | 5.0 | 10.0 st | 1 | 2.5 | 9 | City Pop, Soul |
+| Spread | 4.0 | 17.7 st | 3 | 5.9 | 9 | Chillhop |
+| Open | 5.0 | 34.0 st | 1 | 8.5 | 9 | Felt Piano, Drift |
+| Arpeggiated | 4.0 | 17.7 st | 3 | 5.9 | 9 | Bossa, Haze |
+| Quartal | 4.0 | 15.0 st | 5 | 5.0 | 12 | Afro-lofi, Drone |
+| Cluster | 4.8 | 6.5 st | 1 | 1.7 | 10 | Haze, Drone |
+**Arpeggiated is a decision about time, not pitch.** It returns the same notes as `spread` — the difference is `isSequential`, which the keys part reads to lay them across the bar. Onsets span 2.90 s of the bar against a block chord's 1.30 s, and one note lands in the first 50 ms against 3.2.
+**Cluster had to be built from seconds, not from compression.** Folding a chord's own tones into one octave is close position, and when cluster did that the two measured almost identically — 9.3 st span against 10.0, mean gaps 2.3 against 2.5. Each anchor tone now brings the note a whole step above it.
+### Register
+Named ranges rather than four numbers, so a spec carries one in a URL: `low` 33–57, `mid` 50–74, `high` 65–89. Two octaves each, centres pulled apart, giving **30 semitones** between low and high.
+The first attempt was 36–60 / 48–84 / 55–91 and gave only 20 — not enough for Felt Piano's wide-open low chords and City Pop's close mid ones to read as different instruments. The cause was `mid` spanning three octaves: a shape that already fits a range is never moved, so the middle register constrained nothing.
+The register is applied in `voiceChord`, for every strategy, rather than trusted to each one. `spreadVoicing` takes a `center` and ignores it — asked for 48, 66 and 73 it returns the same four notes, because its own anchor and its hard-coded 48–84 clamp decide the octave between them. It is the original algorithm and other callers depend on its placement, so it was left alone and the register contract moved up a level.
+### Shaker and log drum
+Built here rather than in §5, because both needed a composer that knows when to trigger them. Kits carry an `extras` flag; the draws happen for every kit so the RNG stream cannot shift, and only the scheduling is gated. The log drum is tuned — hits carry a `variant` and the graph resamples the one buffer to a minor pentatonic, which is the difference between a tongue drum and a tom. Measured: brushed 6.3 shakers a bar, Afro-lofi 6.3 shakers and 2.0 log drums using all five degrees, the other three kits none.
+`afroLofi` is a **fixture, not a shipping kit**. It exists so the log drum and the shaker have a caller; its kick and snare are boom bap's unedited. It is excluded from `SHIPPING_KIT_IDS`, which is what any picker or pack list reads, and kept in `DRUM_KIT_IDS` so tests and the timbre sheet can reach it. **Delete it when SPEC-V2's packs land — do not promote it.**
+### Parameter efficacy
+`tests/parameters.test.ts`, 52 cases. Every parameter on the kit, voice and voicing specs is rendered at two distinct values and has to change the output: 2% relative L2 after level equalisation for audio, a different pitch set for voicings, and more than 3 semitones of centre movement per register step. Proven red by reinstating the original register defect. It exists because fourteen packs will each set a dozen of these, and a parameter can be threaded through spec, URL and composer while doing nothing.
 ---
-## 7. Space per pack
-Reverb size and pre-delay, saturation, stereo width, wow/flutter depth, filter cutoff and slope. Every pack currently shares one FX profile. A felt piano in a large room and a Rhodes in a small dead room are different worlds playing the same notes.
+## 7. Space per pack — BUILT
+`fx.ts`. Four profiles, selected by `spec.fxId`, round-tripping through the share URL like `kitId`. The mix faders stay the user's controls; a profile decides what those faders move through, so `space` at 45 means one thing in a booth and another in a hall.
+| Profile | Reverb | Pre-delay | Saturation | Filter | Wow / flutter |
+|---|---|---|---|---|---|
+| `room` (default) | 2.9 s | 22 ms | 0 | ×1.0, −12 dB/oct | ×1.0 / ×1.0 |
+| `hall` | 5.4 s | 55 ms | 0.12 | ×0.86, −24 | ×0.7 / ×0.6 |
+| `close` | 0.9 s | 6 ms | 0.20 | ×1.15, −12 | ×1.3 / ×1.4 |
+| `tape` | 2.2 s | 30 ms | 0.62 | ×0.72, −48 | ×2.2 / ×2.6 |
+`room` reproduces what the engine always did, so nothing existing moves. Saturation is a `WaveShaper` whose curve is the identity at zero, placed after the tone filter and before the wobble — the physical order, since the tape is what saturates and the tape is what wows.
+**Stereo width is not here.** It was listed in this section and belongs with the pad; see §4.4 for the scope.
+**A profile has nothing to attach to yet.** There are no packs, so `fxId` is a spec field with a wired default, exactly as `kitId` was. What works today: choosing a profile by id, in a URL or a spec, and hearing it. What does not exist: any mapping from a style to a profile, because the style layer is SPEC-V2 §10. A wired default is not a working feature.
+**Every parameter has an efficacy case**, rendered through the graph rather than measured in isolation — which caught `filterScale` doing nothing on the first run. It was applied when the filter was constructed and then recomputed without it by `toneCutoffFor`, which runs on every section and phrase change, so the cutoff was right for one bar and quietly wrong afterwards. The profile is now resolved once onto the graph and read from there.
+
 ---
 ## 8. Recorded decisions
 - Both keys voices stay. Timbre becomes a per-pack property in `InstrumentSpec`.
@@ -169,7 +229,7 @@ Reverb size and pre-delay, saturation, stereo width, wow/flutter depth, filter c
 None of this will sound like a recording of an upright bass or a real brushed kit. It will sound like a set of distinct *synthesized* instruments, which is the achievable goal and what keeps the licence position intact.
 If real instrument recordings are wanted later, the clean route is optional CC0 sample packs loaded at runtime, kept separate from the synthesis path. Do not build that now.
 ---
-## 10. How to judge the result
+## 10. The timbre sheet — BUILT, and now the standing instrument
 Build `scripts/timbre-sheet.ts`: the same eight bars, same seed, same chord progression, rendered through every voice configuration and concatenated into one WAV with two seconds of silence between each.
 That file is the evaluation instrument. Two configurations that are indistinguishable back to back need a different voice or a different voicing strategy, not a different chord bank.
 Regenerate it after each milestone. It cannot be judged programmatically — attach it and hand it over for listening.
@@ -184,7 +244,7 @@ Stop after each and report in two or three sentences.
 6. Voicing strategies.
 7. Pad and formant voices.
 8. Per-pack FX profiles.
-9. `timbre-sheet.ts`.
+9. `timbre-sheet.ts`. **Done — built early and grown since; five subjects (`keys`, `modal`, `kits`, `voicing`, `sustain`) and a drums mode. It has caught three real defects.**
 ---
 ## 12. How to work
 Deliver what this document asks, at the scope it intends. Make routine judgment calls yourself and check in only where different readings would produce materially different work. If something here is wrong or a better approach exists, say so in a sentence and continue rather than quietly substituting your own plan.
