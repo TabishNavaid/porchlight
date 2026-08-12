@@ -175,6 +175,7 @@ export async function renderChunk(
   spec: TrackSpec,
   chunk: ChunkPlan,
   sampleRate = SAMPLE_RATE,
+  graphOptions: Partial<GraphOptions> = {},
 ): Promise<Float32Array[]> {
   const arrangement = getArrangement(spec);
   // Snap the segment's time origin to the track's sample grid, so a bar's local
@@ -187,6 +188,7 @@ export async function renderChunk(
       const graph = buildGraph(spec, {
         timeOffset: fromTime,
         windowSeconds: MIX_WINDOW_SECONDS,
+        ...graphOptions,
       });
       primeGraph(graph, chunk.fromBar, 0);
       // One bar past the end, except on the last segment. The keys part
@@ -318,6 +320,16 @@ export interface RenderTrackOptions extends PlanOptions {
   /** Let the host breathe between chunks. Defaults to a macrotask yield. */
   yieldToHost?: () => Promise<void>;
   /**
+   * Passed straight to `buildGraph` for every segment.
+   *
+   * A style pack's `instruments` arrive this way. Until packs existed only
+   * `renderBars` — the scripts-and-tests path — could set them, so the real
+   * render path could not have changed a voice: a pack could pick its kit, its
+   * voicing and its room, and would have been rendered with the default piano
+   * regardless. Found by rendering one pack end to end.
+   */
+  graphOptions?: Partial<GraphOptions>;
+  /**
    * Where the metering, PCM conversion and limiting happen. The browser passes
    * a Worker-backed one so the page stays responsive; scripts and tests use the
    * inline one, which runs identical code.
@@ -440,7 +452,7 @@ export async function renderTrack(
       abortIfCancelled();
       if (chunk.endSample <= resumeFrom) continue;
 
-      const channels = await renderChunk(spec, chunk, sampleRate);
+      const channels = await renderChunk(spec, chunk, sampleRate, options.graphOptions);
       applyFades(channels, chunk.startSample, plan.totalSamples, sampleRate, fadeSeconds);
       // Measured before ingest. The Worker-backed processor copies rather than
       // transfers today, but reading a buffer after handing it away is the kind
