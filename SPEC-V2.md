@@ -76,7 +76,8 @@ Everything must survive the accessibility gate in §8. Audio-reactive visuals ne
 ## 6. Export — what creators actually need
 - **Formats.** WAV (primary), MP3 320kbps, and MP4 with a still image, via ffmpeg.wasm. FLAC if it's cheap.
 - **Lengths.** 3, 10, 20, 30, 45, 60, 90 minutes and 3 hours. The 3-minute option exists for previewing a seed before committing to an hour.
-- **Loop-safe export.** A mode that renders a track whose end joins its start with no discontinuity — crossfade the tail into the head and verify with the same seam test from v1. Essential for background video that repeats.
+- **Loop-safe export.** A mode that renders a track whose end joins its start with no discontinuity — crossfade the tail into the head, fold in the reverb tail that would otherwise be cut off, and verify the wrap with the same seam comparison used at chunk joins. Essential for background video that repeats, and the first thing to build (§10).
+- **A video loop.** A short seamless MP4 of the seed's own sigil, tinted by its pack, to run under the audio. Same seed, same mark, same music. Nothing sample-based can offer this, which is why it is in the build order rather than in a wishlist (§10 step 9).
 - **Stems.** Separate WAVs for drums, keys, bass, and ambience. This is the single feature that makes video editors adopt a tool, because it lets them duck one layer under a voiceover.
 - **Chapter markers.** A `.txt` of timestamps at section boundaries, formatted for a YouTube description.
 - **A description block.** Auto-generated text the creator can paste: track name, seed, style, length, and one licence sentence. Include a "copy" button.
@@ -109,15 +110,19 @@ Add to `/guide` a short section per style explaining, without jargon, what makes
 ---
 ## 10. Build order
 Stop after each and report in two or three sentences.
-1. Verify the folder picker by hand. Listen to a full 20-minute track. Resolve the wavetable-versus-FM question by ear.
-2. Style pack architecture. Refactor moods to sit inside packs; port Chillhop as the reference pack; prove nothing regressed.
-3. The remaining thirteen packs, with tests.
-4. Vibes layer and the one-button path.
-5. Export expansion: stems, loop-safe, MP3/MP4, chapters, description block.
-6. Frontend rebuild against §5, including the audio-reactive hero.
-7. Guide and glossary extension.
-8. Accessibility, performance, determinism fixtures.
-9. GitHub polish: README, CONTRIBUTING, ENGINEERING, demo deploy.
+**Steps 1–3 are done.** The folder picker was clicked by hand and a full track listened to; the style pack layer landed with Chillhop as the reference pack; the remaining thirteen shipped and were then measured pairwise, so "fourteen styles" is a claim with a number behind it rather than fourteen entries in a registry. `docs/ENGINE-STATE.md` carries the numbers.
+**Export moved ahead of vibes.** Export is what stands between this and publishing: a track that cannot be looped, cannot be turned into an upload and cannot be captioned is not a finished product however many styles it has. A vibe card is a better front door onto something that already ships than onto something that does not, so it comes after.
+4. **Loop-safe export.** Background video repeats, and a track whose end does not join its start is unusable under it. Crossfade the tail into the head, and verify the wrap point with the same discontinuity comparison `scripts/analyse.ts` runs at chunk joins — the wrap either measures like the audio around it or it does not. Two things make this more than a fade: the reverb tail that would be cut off at the end has to be folded back into the head rather than truncated, and the crossfade region is a place where the arrangement plays over itself, so it wants to land somewhere musically dull rather than on a fill. §8 already requires the seam gate to cover it.
+5. **MP4 with a still image, via ffmpeg.wasm.** So a finished upload needs no external tooling. This also builds the encode path step 9 needs.
+6. **Chapter markers.** A `.txt` of section timestamps at section boundaries, formatted to paste straight into a YouTube description.
+7. **A description block.** Seed, style, length and one licence sentence, with a copy button. Same words as the README and the guide — §7's one-name-per-thing rule applies hardest here, because this is the text that leaves the product.
+8. **Stems.** Separate WAVs for drums, keys, bass and ambience. Genuinely useful to video editors, who use them to duck one layer under a voiceover — and not needed to publish, which is why it is last of the five.
+9. **Video loop generator.** The piece nothing else in this space can do: the seed sigil rotating slowly, tinted by its pack, over the dusk palette, exported as a short seamless MP4 that loops under the audio. Same seed produces the same mark and the same music, which is a real hook and not a feature list item. `src/components/SeedSigil.tsx` is the visual system; the encode is step 5's. The clip's own loop has to be seamless on the same terms as step 4 — a whole number of turns, no frame at the wrap that is not also a frame in the middle — and the file has to stay small enough that downloading it is obviously worth it.
+10. Vibes layer and the one-button path.
+11. Frontend rebuild against §5, including the audio-reactive hero.
+12. Guide and glossary extension.
+13. Accessibility, performance, determinism fixtures.
+14. GitHub polish: README, CONTRIBUTING, ENGINEERING, demo deploy.
 ---
 ## 11. How to work
 Deliver what this spec asks, at the scope it intends. Make routine judgment calls yourself; check in only where different readings would produce materially different work. If something here is wrong or a better approach exists, say so in a sentence and continue rather than quietly substituting your own plan.

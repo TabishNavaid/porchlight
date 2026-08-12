@@ -1,8 +1,10 @@
 # Porchlight — engine state
 
 What the audio engine can do, with the numbers, and what it cannot. Written at
-the end of `VOICES.md` (milestones 1–9 complete) and before SPEC-V2 §10's
-fourteen style packs.
+the end of `VOICES.md` (milestones 1–9 complete), extended as the fourteen style
+packs landed. SPEC-V2 §10 steps 1–3 are done; the next work is export, starting
+with loop-safe render (§10 step 4), which is the first thing in this document's
+territory rather than the frontend's.
 
 If you are about to build packs: §2 is the list of things a pack can reach,
 §5 is the list of things it cannot, and §6 is the one pack that exists.

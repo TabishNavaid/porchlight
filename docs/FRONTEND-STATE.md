@@ -209,6 +209,10 @@ match and every result meaningless.
 ## 7. Not done here
 
 Out of scope for `FRONTEND.md` and still open: the audio engine and voice
-architecture (`VOICES.md`, milestone 4 onward), the fourteen style packs and the
-vibes layer (`SPEC-V2.md` §10 steps 3–4), stems and loop-safe export, and the
-video-player prompt that was mentioned but never arrived.
+architecture (`VOICES.md`, milestone 4 onward) and everything from `SPEC-V2.md`
+§10 step 4 onward — the export expansion (loop-safe, MP4, chapters, description
+block, stems), the video loop generator, and the vibes layer. The style packs are
+done; the vibes layer now comes after export rather than before it.
+
+The video-player prompt that was mentioned but never arrived is answered by §10
+step 9: the thing to play is a loop of the seed's own sigil.
