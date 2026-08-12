@@ -35,4 +35,10 @@ export const FELT_PIANO: StylePack = {
   moodIds: ["paper-cranes", "slow-elevator"],
   arc: "flat",
   mix: { drums: 0, bass: 0, melody: 0, space: 58, crackle: 44, tapeDust: 46 },
+  /**
+   * No trim, deliberately. Measured −31.8 dB RMS, nine decibels below where the
+   * other thirteen are put — and "piano and room tone only" is supposed to be
+   * the quiet one. The exception is the point of it.
+   */
+  trimDb: 0,
 };

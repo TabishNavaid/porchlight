@@ -128,6 +128,52 @@ disappeared was measuring the defect.
 If the kits need more brightness distance, it belongs in `tone` and
 `metalBase` per kit, or in the snare band, not in undoing the hat.
 
+### And that last sentence is wrong — kit brightness is not mix brightness
+
+**Measured 2026-08-12**, trying to separate Afro-lofi from Chillhop by giving its
+kit a crisper hat. `tone` 6600 → 8400 with a shorter decay, which is
+unambiguously a brighter hat, made the **mix darker**: high band (3–10 kHz)
+80.4 → 79.6, centroid 2579 → 2411 Hz, and the pack moved *towards* the one it
+was being separated from.
+
+The mechanism is the level trim meeting the tape filter. Each kit voice is
+trimmed to boom bap's energy for its role (`samples.ts`), and that happens before
+anything downstream sees it. `warmth` then lowpasses the whole mix at about
+4.2 kHz at the default. So pushing a hat's content above the filter's corner
+spends its energy budget in a band the chain throws away, and the trim happily
+certifies that the two hats have the same energy while one of them is inaudible.
+
+What did work was `warmth` on the pack, which is the filter itself. **Kit
+parameters decide what an instrument is; the pack's faders decide what survives
+to the file.** Reach for the second when a *mix* measurement is the target.
+
+## The pluck is only level-calibrated near the note it was calibrated at
+
+**Measured 2026-08-12.** `PLUCK_MUTED` as a *bass* renders about 17 dB hotter
+than the wavetable bass in 3–10 kHz and with 15 dB less relative energy under
+120 Hz. It is not a dark, round bass with a bright top; it is mostly excitation
+noise with a note somewhere in it.
+
+`pluckBurst` sets a note's level by measuring the part of the burst that survives
+a one-pole lowpass cornered at **twice the note frequency** — the right idea,
+because only that part is still there after the loop filter has run. But the
+divisor scales with the note. At MIDI 36 the corner is 130 Hz, so the burst is
+divided by the energy under 130 Hz while the `brightness * (white - core)` half
+of it, which is broadband, is left at whatever the division made it. Two octaves
+down from where a pluck was auditioned is two octaves of drift in what its
+velocity means.
+
+This matters beyond the one voice: it is the shape of every level calibration in
+the engine. Voices are trimmed at *a* calibration note (`voices.ts` §4), kits at
+one hit, packs at one thirty-second render. A trim measured at one point on a
+parameter is a trim that is only true at that point, and the failure is silent —
+everything reports as equalised.
+
+Nothing is broken for the voices as used today, because plucks are keys voices
+and are played near where they were measured. Do not promote one to bass without
+fixing the calibration first, and do not read a distance measurement that a
+register change bought without asking which of these it came from.
+
 ## Draw every random number, even the ones you throw away
 
 **Found 2026-08-10, in the seed sigil.** Each of the mark's four rings decides

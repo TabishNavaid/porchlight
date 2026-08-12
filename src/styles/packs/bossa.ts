@@ -34,4 +34,6 @@ export const BOSSA: StylePack = {
 
   moodIds: ["two-sugars", "slow-elevator"],
   arc: "gentle",
+  /** Measured −22.44 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: 0.4,
 };

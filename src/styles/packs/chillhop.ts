@@ -50,4 +50,6 @@ export const CHILLHOP: StylePack = {
 
   moodIds: ["late-library", "two-sugars", "night-bus", "overcast"],
   arc: "gentle",
+  /** Measured −25.96 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: 4,
 };

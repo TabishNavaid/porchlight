@@ -34,4 +34,6 @@ export const SOUL: StylePack = {
   moodIds: ["two-sugars", "late-library"],
   arc: "wandering",
   mix: { keys: 76 },
+  /** Measured −25.17 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: 3.2,
 };

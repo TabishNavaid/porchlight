@@ -137,10 +137,12 @@ export interface DrumKitParams {
  */
 export const LOG_DRUM_DEGREES = [0, 3, 5, 7, 10];
 
-export type DrumKitId = "boomBap" | "sub808" | "house" | "brushed" | "afroLofi";
+export type DrumKitId = "boomBap" | "sub808" | "house" | "brushed" | "afroLofi" | "breaks";
 
 /** Every kit that exists. */
-export const DRUM_KIT_IDS: DrumKitId[] = ["boomBap", "sub808", "house", "brushed", "afroLofi"];
+export const DRUM_KIT_IDS: DrumKitId[] = [
+  "boomBap", "sub808", "house", "brushed", "afroLofi", "breaks",
+];
 
 /**
  * The kits a person may actually be given.
@@ -149,7 +151,7 @@ export const DRUM_KIT_IDS: DrumKitId[] = ["boomBap", "sub808", "house", "brushed
  * its own list because the next fixture will want somewhere to not be.
  */
 export const SHIPPING_KIT_IDS: DrumKitId[] = [
-  "boomBap", "sub808", "house", "brushed", "afroLofi",
+  "boomBap", "sub808", "house", "brushed", "afroLofi", "breaks",
 ];
 
 /**
@@ -250,18 +252,84 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
   afroLofi: {
     id: "afroLofi",
     label: "Afro-lofi",
+    /**
+     * Higher and tighter than boom bap, which is the opposite of where this
+     * started.
+     *
+     * It began at 54 Hz with a 0.3 s body — *lower* than boom bap's 60 Hz and
+     * almost as long — on the reasoning that the log drum needed the room. That
+     * was the wrong reading twice over. The log drum lives at 220–390 Hz, so it
+     * was never competing down there; and a kick a few Hz either side of boom
+     * bap's, with the same decay and the same saturation family, is boom bap.
+     * Measured across the fourteen-pack sheet, Afro-lofi and Chillhop came out
+     * the closest pair in the set — the kit was the fixture showing through.
+     *
+     * 76 Hz with a 0.17 s body is a different instrument: the pitch is audible
+     * as a pitch rather than as weight, and it is gone before the next
+     * sixteenth. The 46 Hz floor is what keeps it out of the bass's way, which
+     * is what the old comment was reaching for and the old numbers did not do.
+     */
     kick: {
-      baseFreq: 54, pitchDropOctaves: 3, pitchDropTime: 0.03,
-      bodyDecay: 0.3, clickAmount: 0.32, saturation: 0.4,
+      baseFreq: 76, pitchDropOctaves: 2, pitchDropTime: 0.016,
+      bodyDecay: 0.17, clickAmount: 0.34, saturation: 0.3,
     },
     snare: {
       noiseCentre: 2000, noiseQ: 1.0, bodyFreqs: [186, 338],
       noiseBodyMix: 0.7, decay: 0.18,
       brush: false, brushAttack: 0.045, brushSwirlHz: 7, brushSwirlDepth: 0.35,
     },
+    /**
+     * Left where it was, and the attempt to brighten it is worth recording.
+     *
+     * Raising `tone` from 6600 to 8400 and shortening the decay — a crisp tick
+     * next to the shaker — made the *mix* darker: high band 80.4 to 79.6,
+     * centroid 2579 to 2411, and Afro-lofi moved back towards Chillhop rather
+     * than away. The hat is energy-trimmed to boom bap's reference before the
+     * tape filter sees it, so pushing its content above the filter's corner
+     * spends that energy in a band the chain then throws away. Kit brightness is
+     * not mix brightness; `warmth` on the pack is, which is where this style's
+     * top end came from in the end. Same shape as the metallic-hat finding in
+     * ENGINEERING.md.
+     */
     hat: { path: "noise", decay: 0.05, openDecay: 0.3, tone: 6600, metalBase: 800, metalPartials: 4, metalQ: 3.5 },
-    subFloorHz: 31,
+    subFloorHz: 46,
     extras: { shaker: true, logDrum: true },
+  },
+
+  /**
+   * Breaks: a chopped break, not a slow kit played fast.
+   *
+   * Atmospheric DnB was on the 808, which is Halftime's kit, and the two
+   * measured as the same record — both dark, both empty, both with the sub
+   * carrying the mix. On paper they are 172 bpm breakbeat against 140 bpm
+   * halftime; in the ear both perceive around 70–85, and once the sub dominates
+   * whatever tempo difference is left stops being audible.
+   *
+   * So this kit is built the other way round from the 808. The kick is short —
+   * 0.14 s to −40 dB against the 808's 1.2 — high-tuned, clicky and driven,
+   * because in a break the kick is a *hit* and the bass is what sustains. The
+   * 58 Hz floor is the deliberate part: with nothing below it the sub band is
+   * the bass's alone, so the bassline sits above the kick instead of under it.
+   * The hat is fast and bright, because it has to survive being played on every
+   * sixteenth at 87 ms apart without turning into a wash.
+   */
+  breaks: {
+    id: "breaks",
+    label: "Breaks",
+    kick: {
+      baseFreq: 68, pitchDropOctaves: 2.4, pitchDropTime: 0.014,
+      bodyDecay: 0.14, clickAmount: 0.62, saturation: 0.55,
+    },
+    snare: {
+      noiseCentre: 2300, noiseQ: 1.15, bodyFreqs: [196, 352],
+      noiseBodyMix: 0.86, decay: 0.12,
+      brush: false, brushAttack: 0.045, brushSwirlHz: 7, brushSwirlDepth: 0.35,
+    },
+    hat: { path: "noise", decay: 0.032, openDecay: 0.2, tone: 7800, metalBase: 800, metalPartials: 4, metalQ: 3.5 },
+    // The one kit that makes no bass at all. Everything under here is the
+    // bass's, and that is the whole point of it.
+    subFloorHz: 58,
+    extras: { shaker: false, logDrum: false },
   },
 };
 

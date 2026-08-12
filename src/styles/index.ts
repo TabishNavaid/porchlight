@@ -27,7 +27,7 @@ import { LOFI_HOUSE } from "./packs/lofi-house";
 import { SOUL } from "./packs/soul";
 import type { StylePack } from "./pack";
 
-export { packToSpec, type StylePack } from "./pack";
+export { packToSpec, TRIMMED_FADERS, type StylePack } from "./pack";
 
 /** All fourteen. The order is the order the timbre sheet renders them in. */
 export const PACKS: readonly StylePack[] = [

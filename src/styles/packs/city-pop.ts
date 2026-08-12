@@ -34,4 +34,6 @@ export const CITY_POP: StylePack = {
   moodIds: ["two-sugars", "late-library"],
   arc: "gentle",
   mix: { melody: 66, keys: 78 },
+  /** Measured −23.97 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: 2,
 };

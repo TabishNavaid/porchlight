@@ -37,6 +37,7 @@ async function main(): Promise<void> {
 
   const segments: Float32Array[][] = [];
   const order: string[] = [];
+  const levels: { name: string; rms: number; peak: number }[] = [];
 
   for (const pack of PACKS) {
     const spec = packToSpec(pack, seed, { minutes: 6 });
@@ -52,15 +53,27 @@ async function main(): Promise<void> {
     const wanted = Math.min(channels[0].length, Math.round(seconds * SAMPLE_RATE));
     const clipped = channels.map((channel) => channel.subarray(0, wanted));
 
+    // Level per pack, printed here rather than left to a separate measurement:
+    // `trimDb` exists to keep this column flat, and a trim that has gone stale
+    // is only visible if the number is next to the render that produced it.
     let peak = 0;
-    for (let i = 0; i < clipped[0].length; i++) peak = Math.max(peak, Math.abs(clipped[0][i]));
+    let sumSquares = 0;
+    for (const channel of clipped) {
+      for (let i = 0; i < channel.length; i++) {
+        peak = Math.max(peak, Math.abs(channel[i]));
+        sumSquares += channel[i] * channel[i];
+      }
+    }
+    const rms = Math.sqrt(sumSquares / (clipped.length * clipped[0].length));
 
     segments.push(clipped.map((channel) => Float32Array.from(channel)));
     order.push(pack.name);
+    levels.push({ name: pack.name, rms: 20 * Math.log10(rms || 1e-9), peak: 20 * Math.log10(peak || 1e-9) });
     console.log(
       `  ${pack.name.padEnd(16)} ${String(spec.bpm).padStart(3)} bpm  ${pack.feel.padEnd(10)} ` +
       `${pack.kitId.padEnd(9)} ${pack.voicing.padEnd(12)} ${pack.fxId.padEnd(6)} ` +
-      `${((Date.now() - started) / 1000).toFixed(1)}s  peak ${(20 * Math.log10(peak || 1e-9)).toFixed(1)} dBFS`,
+      `${((Date.now() - started) / 1000).toFixed(1)}s  ` +
+      `rms ${(20 * Math.log10(rms || 1e-9)).toFixed(2)}  peak ${(20 * Math.log10(peak || 1e-9)).toFixed(1)} dBFS`,
     );
   }
 
@@ -84,8 +97,22 @@ async function main(): Promise<void> {
   console.log(`\nwrote ${path} — ${(frames / SAMPLE_RATE / 60).toFixed(1)} min`);
   order.forEach((name, i) => {
     const start = i * (seconds + GAP_SECONDS);
-    console.log(`  ${String(i + 1).padStart(2)}. ${String(Math.floor(start / 60))}:${String(Math.round(start % 60)).padStart(2, "0")}  ${name}`);
+    const level = levels[i];
+    console.log(
+      `  ${String(i + 1).padStart(2)}. ${String(Math.floor(start / 60))}:${String(Math.round(start % 60)).padStart(2, "0")}  ` +
+      `${name.padEnd(16)} ${level.rms.toFixed(2).padStart(7)} dB rms`,
+    );
   });
+
+  // The spread is the number the pack trims exist to hold down. Felt Piano is
+  // out of it on purpose — "piano and room tone only" is meant to be quiet — so
+  // it is reported separately rather than allowed to widen a range it is not in.
+  const trimmed = levels.filter((level) => level.name !== "Felt Piano").map((level) => level.rms);
+  const quiet = levels.find((level) => level.name === "Felt Piano");
+  console.log(
+    `\n  level spread ${(Math.max(...trimmed) - Math.min(...trimmed)).toFixed(2)} dB across ${trimmed.length}` +
+    `${quiet ? `, with Felt Piano ${(quiet.rms - Math.max(...trimmed)).toFixed(1)} dB below them by design` : ""}`,
+  );
 }
 
 main().then(() => process.exit(0), (error) => { console.error(error); process.exit(1); });

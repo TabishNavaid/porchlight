@@ -104,6 +104,37 @@ function fillFactor(feel: FeelId, density: number): number {
   return 1 + (density - 1) * response;
 }
 
+/**
+ * How many ghost snares a grammar wants, and how readily it takes them.
+ *
+ * Ghosts were one budget and one pair of probabilities for every grammar, which
+ * is the same mistake as one drum pattern with knobs. A break's ghost notes are
+ * not a detail on top of the groove — the chopped sixteenths between the kick
+ * and the snare *are* the break, and there are four or five of them in a bar.
+ * A halftime pattern's ghosts are a detail, and there are one or two.
+ *
+ * `budget` scales the drawn budget; `odd` and `even` replace the fixed 0.3 and
+ * 0.1 chances at odd and even sixteenths. Changing a probability costs no draws
+ * — `chance` consumes one number whatever it is asked — so a grammar's profile
+ * cannot shift the stream any other grammar reads. Every value here except
+ * breakbeat's is the number the shared code used, so nothing but the break
+ * changes.
+ */
+const GHOST_PROFILE: Record<FeelId, { budget: number; odd: number; even: number }> = {
+  swung16: { budget: 1, odd: 0.3, even: 0.1 },
+  straight: { budget: 1, odd: 0.3, even: 0.1 },
+  shuffle: { budget: 1, odd: 0.3, even: 0.1 },
+  bossa: { budget: 1, odd: 0.3, even: 0.1 },
+  halftime: { budget: 1, odd: 0.3, even: 0.1 },
+  // Three times the budget and three times as likely to spend it. The measured
+  // difference from halftime is the point: this is what "busy" is made of.
+  breakbeat: { budget: 3, odd: 0.9, even: 0.62 },
+};
+
+export function ghostProfile(feel: FeelId): { budget: number; odd: number; even: number } {
+  return GHOST_PROFILE[feel] ?? GHOST_PROFILE.swung16;
+}
+
 /* ------------------------------------------------------------------ swung16 */
 
 const KICK_CANDIDATES = [3, 6, 7, 8, 10, 11, 14];
@@ -292,7 +323,7 @@ function bossa(rng: Rng, bar: number): FeelPattern {
  * though every element is on the fast grid, which is the trick the genre is
  * built on.
  */
-function breakbeat(rng: Rng): FeelPattern {
+function breakbeat(rng: Rng, fill: number): FeelPattern {
   const out = empty();
   out.ghosts = true;
 
@@ -304,9 +335,21 @@ function breakbeat(rng: Rng): FeelPattern {
   out.snare.push({ step: chance(rng, 0.4) ? 13 : 12, accent: randRange(rng, 0.8, 0.95) });
   if (chance(rng, 0.35)) out.snare.push({ step: 15, accent: randRange(rng, 0.4, 0.6) });
 
+  /**
+   * The rolling top end, and why it is not a flat drop chance any more.
+   *
+   * It was 0.18 flat, which leaves thirteen hats a bar — the same count a
+   * halftime bar gets, and half the reason the two styles measured as one. A
+   * break's hats are continuous, and the ones that are missing are missing
+   * because the phrase is thin rather than because a coin came up tails: at 172
+   * bpm a sixteenth is 87 ms, and the ear reads a gap there as a chop, not as
+   * space. So the drop is small and answers the density wave, and the openings
+   * are frequent enough to break the run up.
+   */
+  const drop = Math.max(0.02, Math.min(0.32, 0.05 + (1 - fill) * 0.34));
   for (let step = 0; step < STEPS; step++) {
-    if (chance(rng, 0.18)) continue;
-    if (chance(rng, step === 14 ? 0.2 : 0.02)) out.openHatSteps.push(step);
+    if (chance(rng, drop)) continue;
+    if (chance(rng, step === 14 ? 0.24 : 0.05)) out.openHatSteps.push(step);
     out.hat.push({ step, accent: step % 4 === 0 ? randRange(rng, 0.4, 0.55) : randRange(rng, 0.15, 0.28) });
   }
   return out;
@@ -326,7 +369,7 @@ export function feelPattern(feel: FeelId, rng: Rng, bar: number, density = 1): F
     case "halftime": return halftime(rng, fill);
     case "shuffle": return shuffle(rng);
     case "bossa": return bossa(rng, bar);
-    case "breakbeat": return breakbeat(rng);
+    case "breakbeat": return breakbeat(rng, fill);
     case "swung16":
     default:
       return swung16(rng, fill);

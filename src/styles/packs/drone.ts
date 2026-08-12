@@ -35,4 +35,6 @@ export const DRONE: StylePack = {
   moodIds: ["paper-cranes", "overcast"],
   arc: "flat",
   mix: { drums: 0, melody: 22, space: 70, warmth: 34, crackle: 40 },
+  /** Measured −17.43 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: -4.6,
 };

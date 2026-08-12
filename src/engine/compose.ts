@@ -17,7 +17,7 @@ import {
   barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement, type Section,
 } from "./sections";
 import type { TrackSpec } from "./spec";
-import { feelPattern, ghostScale } from "./feels";
+import { feelPattern, ghostProfile, ghostScale } from "./feels";
 import { getDrumKit, LOG_DRUM_DEGREES } from "./kits";
 import { getRegister, isSequential, voiceChord } from "./voicings";
 import {
@@ -134,6 +134,63 @@ export function swungTime(step: number, sixteenth: number, swing: number): numbe
 
 /* ------------------------------------------------------------------- drums */
 
+/** One note of the log drum's line: where, which degree, how hard. */
+interface LogDrumNote {
+  step: number;
+  degree: number;
+  vel: number;
+}
+
+/**
+ * The log drum's line, drawn once for the track and two bars long.
+ *
+ * It used to accent: one to three hits a bar, each at a step picked at random
+ * and each on a degree picked at random, redrawn every bar. That is a
+ * decoration on a kit — nothing repeats, so there is nothing to learn, and the
+ * instrument that is supposed to make Afro-lofi recognisable within a bar was
+ * contributing an unpredictable ping. Measured against the rest of the sheet,
+ * Afro-lofi and Chillhop came out the closest pair in the set.
+ *
+ * A tongue drum in this music carries the hook, so this is a *line*: the same
+ * four to six notes in the same places every time round, moving mostly by
+ * neighbouring degrees because that is what makes a sequence of pitches read as
+ * a melody rather than as a random number with a pitch. Two bars long, because
+ * a one-bar figure at 112 bpm is a ringtone.
+ *
+ * Drawn from a track stream rather than a bar stream, which is what makes it the
+ * same line in bar 3 and in bar 403 — and means it cannot shift a single drum
+ * draw in any bar.
+ */
+function logDrumFigure(seed: number): LogDrumNote[][] {
+  const rng = trackRng(seed, 733);
+  const candidates = [0, 2, 3, 6, 8, 10, 11, 14];
+  const bars: LogDrumNote[][] = [[], []];
+  let degree = randInt(rng, 0, LOG_DRUM_DEGREES.length - 1);
+
+  for (let half = 0; half < 2; half++) {
+    // Four to six a bar, against the one to three the old accent drew. A part
+    // that plays on a third of the sixteenths is a part; one that plays twice a
+    // bar is a sound effect.
+    const count = pickWeighted(rng, [4, 5, 6], [2, 3, 2]);
+    // The first bar starts on the downbeat; the second answers it somewhere
+    // else, so the two halves are a phrase rather than a repeat.
+    const steps = new Set<number>([half === 0 ? 0 : pick(rng, [2, 3, 6])]);
+    let guard = 0;
+    while (steps.size < count && guard++ < 32) steps.add(pick(rng, candidates));
+
+    for (const step of [...steps].sort((a, b) => a - b)) {
+      const move = pickWeighted(rng, [-2, -1, 0, 1, 2], [1, 3, 1.5, 3, 1]);
+      degree = Math.max(0, Math.min(LOG_DRUM_DEGREES.length - 1, degree + move));
+      bars[half].push({
+        step,
+        degree,
+        vel: randRange(rng, 0.34, 0.5) * (step % 4 === 0 ? 1.15 : 1),
+      });
+    }
+  }
+  return bars;
+}
+
 function composeDrums(
   spec: TrackSpec,
   bar: number,
@@ -192,13 +249,19 @@ function composeDrums(
   // not want them cannot shift the fill that comes after.
   // Drawn first, then scaled by the phrase wave: the draw stays unconditional
   // so a thin phrase cannot shift the numbers every later part is given.
+  // How many, and how readily, is the grammar's — a break's chopped sixteenths
+  // are the break, and a halftime bar's one or two are a detail. See
+  // `GHOST_PROFILE`.
+  const ghostProfileForFeel = ghostProfile(spec.feel);
   const drawnGhosts = pickWeighted(ghostRng, [0, 1, 2, 3], [1.5, 3, 3, 1.5]);
-  const ghostBudget = Math.round(drawnGhosts * ghostScale(spec.feel, phrase.density));
+  const ghostBudget = Math.round(
+    drawnGhosts * ghostProfileForFeel.budget * ghostScale(spec.feel, phrase.density),
+  );
   let ghosts = 0;
   for (let step = 0; step < STEPS && ghosts < ghostBudget; step++) {
     if (used.has(step) || step % 4 === 0) continue;
     const odd = step % 2 === 1;
-    if (chance(ghostRng, odd ? 0.3 : 0.1)) {
+    if (chance(ghostRng, odd ? ghostProfileForFeel.odd : ghostProfileForFeel.even)) {
       if (pattern.ghosts) {
         push(step, "ghost", randRange(ghostRng, 0.1, 0.26), randRange(ghostRng, 0, 0.012));
         used.add(step);
@@ -229,7 +292,6 @@ function composeDrums(
   const extras = getDrumKit(spec.kitId).extras;
 
   const shakerSixteenths = chance(rng, 0.55);
-  const shakerBudget = pickWeighted(rng, [0, 1, 2], [1, 2, 2]);
   if (extras.shaker) {
     // Straight through the bar, quiet, accents where the hat is not.
     for (let step = shakerSixteenths ? 0 : 2; step < STEPS; step += shakerSixteenths ? 2 : 4) {
@@ -237,23 +299,19 @@ function composeDrums(
     }
   }
 
-  const logSteps = [0, 3, 6, 8, 11, 14];
-  const logCount = shakerBudget; // drawn above, so the gate cannot shift it
   if (extras.logDrum) {
-    const used = new Set<number>();
-    for (let i = 0; i < logCount + 1; i++) {
-      const step = pick(rng, logSteps);
-      if (used.has(step)) continue;
-      used.add(step);
-      // The degree is the musical part: a tongue drum plays notes, and which
-      // note is what separates this from a tom.
-      const degree = randInt(rng, 0, LOG_DRUM_DEGREES.length - 1);
+    // The line is the track's, not the bar's. All the bar decides is how hard
+    // it was hit this time round, which is the difference between a part being
+    // played and a part being triggered.
+    for (const note of logDrumFigure(spec.seed)[bar % 2]) {
       hits.push({
-        t: swungTime(step, sixteenth, spec.swing),
+        t: swungTime(note.step, sixteenth, spec.swing),
         kind: "logdrum",
-        vel: randRange(rng, 0.32, 0.55),
-        step,
-        variant: degree,
+        vel: note.vel * randRange(rng, 0.86, 1.06),
+        step: note.step,
+        // The degree is the musical part: a tongue drum plays notes, and which
+        // note is what separates this from a tom.
+        variant: note.degree,
       });
     }
   }

@@ -39,4 +39,6 @@ export const HAZE: StylePack = {
   moodIds: ["overcast", "paper-cranes"],
   arc: "gentle",
   mix: { space: 68, warmth: 40, drums: 48, keys: 56 },
+  /** Measured −12.92 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: -9.8,
 };

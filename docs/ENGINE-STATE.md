@@ -17,9 +17,12 @@ offline renderer schedule from it, which is what makes the preview a true
 prediction of the file. Voices are per-sample arithmetic written into a mixer
 buffer, not Web Audio nodes; Tone owns the buses and the FX only.
 
-`ENGINE_VERSION` is **1.2.0**. The voice architecture changed the audio for
-every spec, so tracks rendered by 1.0.0 cannot be reproduced. The library
-surfaces this per row rather than leaving it in a sidecar nobody reads.
+`ENGINE_VERSION` is **1.3.0**. The voice architecture changed the audio for every
+spec at 1.2.0; 1.3.0 changes it for two subsets — any spec on the `afroLofi` kit
+(its own kick now, and a log drum playing a line rather than an accent) and any
+spec on the `breakbeat` grammar (three times the ghost budget, near-continuous
+hats). The library surfaces this per row rather than leaving it in a sidecar
+nobody reads.
 
 ## 2. What a pack can reach
 
@@ -28,7 +31,7 @@ efficacy case in `tests/parameters.test.ts`.
 
 | Field | Values | Where |
 |---|---|---|
-| `kitId` | `boomBap`, `sub808`, `house`, `brushed` (+ `afroLofi` fixture) | `kits.ts` |
+| `kitId` | `boomBap`, `sub808`, `house`, `brushed`, `afroLofi`, `breaks` | `kits.ts` |
 | `voicing` | `close`, `spread`, `open`, `arpeggiated`, `quartal`, `cluster` | `voicings.ts` |
 | `register` | `low` 33–57, `mid` 50–74, `high` 65–89 | `voicings.ts` |
 | `fxId` | `room`, `hall`, `close`, `tape` | `fx.ts` |
@@ -69,6 +72,18 @@ Every pair of feels is asserted to differ in *placement* — Jaccard overlap of
 (kind, step) sets below 0.5 over sixteen bars. Level is deliberately not the
 measure: a grammar producing the same onsets more quietly would pass a loudness
 test and still be the same rhythm.
+
+**Ghosts are per grammar too**, since 2026-08-12. `GHOST_PROFILE` in `feels.ts`
+scales the drawn budget and replaces the fixed 0.3 / 0.1 chances at odd and even
+sixteenths. Every grammar keeps the old numbers except `breakbeat`, which gets
+three times the budget and three times the willingness to spend it — the chopped
+sixteenths between the kick and the snare are what a break *is*, and one shared
+budget made a 172 bpm break and a 140 bpm halftime bar the same density of
+event. Measured over 64 bars from seed `3f2a91c`: Atmospheric DnB **15.5 hits/s**
+against Halftime's **7.7**, ghosts 3.6 a bar against 1.3.
+
+Changing a probability costs no draws, so a grammar's profile cannot shift the
+stream another grammar reads. `swung16` is still bit-identical.
 
 ### Arrangement dynamics, and why per-bar RMS is the wrong meter for it
 
@@ -135,16 +150,35 @@ Anything added that drifts, sweeps or cycles should use this, not note time.
 
 ## 4. Level calibration
 
-Two layers, both at build time, both against a measured reference.
+Three layers now, all against a measured reference.
 
 - **Voices.** Each is trimmed to the energy of the default keys voice at a
   calibration note. Raw, the library spanned **12.6 dB**; it is now 0.02 dB.
 - **Kits.** Each voice is trimmed to boom bap's energy for its role, with peak
   winning if a trim would clip. Kick spread ≤2.4 dB, snare ≤1.4, hat ≤1.6.
+- **Packs.** `StylePack.trimDb`, added 2026-08-12. The fourteen packs rendered
+  **13.04 dB apart** — Haze −12.92 and Chiptune −13.03 against Chillhop −25.96 —
+  which is not a mixing preference but the same music arriving at the loudness
+  pass with two different jobs. Each pack is measured and trimmed onto −22 dB
+  RMS; the spread across thirteen is now **0.31 dB**, with Felt Piano left 9.9 dB
+  below on purpose.
 
-Both references are measured numbers written down, not guesses. If you change
-the default keys voice or the boom-bap parameters, re-measure them — there is a
-`REFERENCE_VOICE_ENERGY = 0` escape hatch for exactly that.
+The pack trim scales the source faders rather than a master gain, because
+`MixSpec` has no master and adding one would be a control with no fader for it.
+`faderGain` is `(v / 100) ^ 1.5`, so a fader is not a decibel scale: the trim
+multiplies by `10 ^ (dB / 30)`. Space, warmth, wobble and duck are untouched —
+they are character, not level. `tests/packs.test.ts` asserts no trimmed fader
+runs off the end of its range, because `normalizeSpec` clamps to 0–100 silently.
+
+All three references are measured numbers written down, not guesses. If you
+change the default keys voice or the boom-bap parameters, re-measure them — there
+is a `REFERENCE_VOICE_ENERGY = 0` escape hatch for exactly that. If you change a
+pack's kit, voices or faders, re-run `scripts/pack-distance.ts` and update its
+`trimDb`: a stale trim is worse than no trim, because it reads as measured.
+
+**A trim measured at one point is only true at that point.** See ENGINEERING.md
+on the pluck, which is calibrated by what survives a filter cornered at twice the
+note and is therefore two octaves out of calibration two octaves down.
 
 ## 5. What a pack cannot reach
 
@@ -158,17 +192,12 @@ implementation is a knob that turns and does nothing.
   ghost budget and the hat stride are fixed weights in `composeDrums`. Texture
   density does not exist. Implementing it means a density term threaded into
   those draws, which changes every existing pattern.
-- **Tempo.** `BPM_RANGE` is 56–92. Measured against SPEC-V2 §3's table: four
-  styles fit (Chillhop, Felt Piano, Soul, Haze), four are clipped (Café Jazz,
-  Drift, City Pop, Chiptune) and **five are entirely unreachable** — Lo-fi House
-  110–122, Bossa 120–140, Halftime 130–150, Afro-lofi 108–115, Atmospheric DnB
-  165–175. `normalizeSpec` clamps silently, so a pack declaring 140 would render
-  at 92 and say nothing; `tests/packs.test.ts` now asserts a pack gets the tempo
-  it asked for, which turns that into a failure. Widening the range moves the
-  studio slider, the glossary text and the clamping of every existing spec, so
-  it is its own change.
 - **`arcBehaviour`** — reachable but not definable. A pack picks one of four
   arc presets; it cannot describe its own.
+
+Tempo is no longer on this list: `BPM_RANGE` is 50–180, and every one of the
+fourteen declared ranges is reachable. `tests/packs.test.ts` asserts a pack gets
+the tempo it asked for, so a future narrowing fails instead of clamping silently.
 
 Also open, both named in `VOICES.md`:
 
@@ -178,9 +207,10 @@ Also open, both named in `VOICES.md`:
   together; roughly double the mixer's memory against a bounded 260–310 MB
   release requirement, plus a re-run of the seam and determinism gates. Pads are
   where this costs most. Do it as its own piece of work.
-- **The `afroLofi` fixture.** Exists so the log drum and shaker have a caller.
-  Excluded from `SHIPPING_KIT_IDS`. Delete it when the packs land; do not
-  promote it.
+- **The `afroLofi` fixture is no longer a fixture.** It has a pack behind it, its
+  own kick (76 Hz, 0.17 s to −40 dB, floor at 46) rather than boom bap's with a
+  log drum bolted on, and a log drum that plays a line. It is in
+  `SHIPPING_KIT_IDS` with the other five.
 
 ## 6. The pack layer
 
@@ -209,6 +239,46 @@ through `renderTrack` and `renderChunk`.
 Chillhop, 3 minutes, seed `3f2a91c`: 17.7× realtime, **−14.18 LUFS**, true peak
 **−1.15 dBTP**, both inside the release targets.
 
+### Are they fourteen styles? Measured, and two were not
+
+`scripts/pack-distance.ts` renders the same thirty seconds the sheet does and
+measures twelve features — four band levels, four spectral shapes, four dynamic
+— z-scored across the set, then plain Euclidean between every pair. For twelve
+uncorrelated features two random packs sit sqrt(2 × 12) = 4.90 apart, so a pair
+under 2.5 is not "similar", it is one point with noise on it.
+
+Two pairs were, and both are fixed at the layer that caused them:
+
+| Pair | Was | Now | What it was |
+|---|---|---|---|
+| Atmospheric DnB / Halftime | **1.32** (worst of 91) | **4.83** (rank 52, above the median) | Same kit, same register, same room, both dark and both empty |
+| Afro-lofi / Chillhop | **2.84** | **2.53** (rank 13, above p10) | Boom bap's kick with a log drum bolted on, and a log drum that accented rather than played |
+
+(Distances are on this script's feature set, which is not bit-for-bit the one the
+previous measurement used — it ranked the same pairs as close but in the other
+order. Read a distance against the p10 and median printed with it, never against
+a remembered number.)
+
+DnB moved because it stopped being Halftime: its own `breaks` kit making nothing
+below 58 Hz, `FM_HOLLOW` as a bass instead of the shared near-sine, the pad out
+of the `low` register where it was adding a sustained tone to the one band the
+style is trying to give away, and a grammar with triple the ghost budget. vlow
+121.8 → 93.9 dB, flux 0.27 → 0.30, centroid 1995 → 2354.
+
+Afro-lofi moved less, and the reason is worth knowing before someone spends a
+day on it. Eight of the twelve features measure gross level and band balance, and
+two full-band mid-tempo packs at the same loudness are close there whatever they
+are playing. The levers that remain are **stereo placement**, which does not
+exist yet (§5), and a pluck bass, which measures far away for a reason that is a
+defect rather than a sound (ENGINEERING.md). What did change is everything the
+ear uses: its own kick, a log drum carrying a two-bar line at four to six notes a
+bar, high register, a marimba lead, its own chord bank and a percussion-led mix.
+
+Two pairs sit below it now — Café Jazz / Soul at 1.39 and Bossa / Afro-lofi at
+1.89 — and both got closer when the pack trims landed, because level was doing
+work in the metric that loudness normalisation erases anyway. That is the trims
+being right and the metric having been flattering.
+
 `tests/packs.test.ts` runs SPEC-V2 §3's per-pack test — sixteen bars, no
 silence, no clipping, tempo default inside the declared range — plus one case
 asserting a pack's instruments actually reach the render, which is the one that
@@ -225,6 +295,19 @@ was failing.
 | `tests/a11y.test.ts` | WCAG, keyboard, target size | `npm run test:browser` |
 | `scripts/timbre-sheet.ts` | listening, five subjects | `npx tsx scripts/timbre-sheet.ts --subject <s>` |
 | `scripts/render-pack.ts` | a whole pack at listening length | `npx tsx scripts/render-pack.ts --pack chillhop` |
+| `scripts/pack-sheet.ts` | thirty seconds of each pack, with its RMS | `npx tsx scripts/pack-sheet.ts` |
+| `scripts/pack-distance.ts` | are the packs distinct; per-pack level | `npx tsx scripts/pack-distance.ts` |
+
+### `npm run test:unit` has the seam suite's memory problem too
+
+Measured 2026-08-12, on unmodified `main`: three consecutive runs gave one clean
+pass and **two worker deaths** — the same `Worker exited unexpectedly` with no
+heap error, from the same cause. `packs.test.ts` now renders forty-odd times in
+one fork, and an `OfflineAudioContext` holds its audio outside the JS heap.
+
+It is flaky, not failing: the run exits non-zero when it happens, and a re-run
+passes. Do not read a single red unit run as a regression without repeating it,
+and keep new render-based cases short — two bars where two bars will do.
 
 ### The seam gate: a machine ceiling, not a defect
 

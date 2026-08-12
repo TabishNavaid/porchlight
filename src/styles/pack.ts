@@ -21,9 +21,10 @@
  * `arcBehaviour` is here as `arc`, which is honest but smaller than SPEC-V2
  * intends: a pack picks one of four presets rather than describing its own.
  *
- * `tempo` is declared but the engine clamps bpm to 56–92, which five of the
- * fourteen styles are entirely outside. `tests/packs.test.ts` asserts a pack
- * gets the tempo it asked for, so the clamp fails loudly instead of silently.
+ * `tempo` is declared and now reachable — `BPM_RANGE` is 50–180, widened for
+ * the five styles that were entirely outside the old 56–92. `tests/packs.test.ts`
+ * asserts a pack gets the tempo it asked for, so a future narrowing fails loudly
+ * instead of silently clamping.
  *
  * Everything else below is backed by an implementation and reachable from a
  * `TrackSpec`, which means a pack can be heard.
@@ -33,7 +34,10 @@ import type { DrumKitId } from "@/engine/kits";
 import type { FeelId } from "@/engine/feels";
 import type { FxProfileId } from "@/engine/fx";
 import type { MoodId } from "@/engine/moods";
-import { DEFAULT_MIX, normalizeSpec, type ArcIntensity, type MixSpec, type TrackSpec } from "@/engine/spec";
+import {
+  DEFAULT_MIX, normalizeSpec,
+  type ArcIntensity, type MixKey, type MixSpec, type TrackSpec,
+} from "@/engine/spec";
 import type { InstrumentSpec } from "@/engine/voices";
 import type { RegisterId, VoicingStrategy } from "@/engine/voicings";
 
@@ -72,6 +76,46 @@ export interface StylePack {
    * spec.
    */
   mix?: Partial<MixSpec>;
+  /**
+   * Measured level offset for this pack, in dB. Negative is quieter.
+   *
+   * The third layer of level calibration, after voices (`voices.ts`) and kits
+   * (`samples.ts`), and needed for the same reason both of those were: the
+   * fourteen packs rendered thirteen decibels apart. Haze and Chiptune came in
+   * at −12.9 dB RMS and Chillhop at −26.0, which is not a mixing preference, it
+   * is the same music arriving at two different jobs — the loudness pass then
+   * has to find +13 dB of makeup gain for one pack and −1 for another, and at
+   * +13 the true-peak limiter is shaping transients on half the set and idling
+   * on the rest.
+   *
+   * So each pack is measured and trimmed onto one target. The number here is
+   * that measurement, from `scripts/pack-distance.ts` — re-run it if a pack's
+   * kit, voices or faders move, because a stale trim is worse than none.
+   *
+   * It scales the source faders, not a master gain: there is no master on
+   * `MixSpec`, and adding one would be a control with no fader for it. Space,
+   * warmth, wobble and duck are left alone — they are character, not level.
+   * Felt Piano keeps a deliberate 0: "piano and room tone only" is supposed to
+   * be the quiet one.
+   */
+  trimDb?: number;
+}
+
+/** Faders that carry level rather than character. The trim scales these. */
+export const TRIMMED_FADERS: MixKey[] = [
+  "keys", "bass", "melody", "drums", "tapeDust", "crackle", "rain",
+];
+
+/**
+ * A dB trim, as a multiplier on a fader position.
+ *
+ * `faderGain` in `graph.ts` is `(value / 100) ^ 1.5 * dbToGain(maxDb)`, so a
+ * fader is not a decibel scale and cannot be trimmed by adding to it. Inverting
+ * the exponent is the whole content of this function: a gain factor of g needs
+ * the fader multiplied by g^(2/3), which is 10^(dB / 30).
+ */
+function faderTrim(value: number, trimDb: number): number {
+  return value * Math.pow(10, trimDb / 30);
 }
 
 /**
@@ -84,6 +128,11 @@ export interface StylePack {
  * track currently reopens with the default instruments.
  */
 export function packToSpec(pack: StylePack, seed: number, overrides: Partial<TrackSpec> = {}): TrackSpec {
+  const mix: MixSpec = { ...DEFAULT_MIX, ...pack.mix };
+  if (pack.trimDb) {
+    for (const key of TRIMMED_FADERS) mix[key] = faderTrim(mix[key], pack.trimDb);
+  }
+
   return normalizeSpec({
     seed,
     moodId: pack.moodIds[0],
@@ -95,7 +144,7 @@ export function packToSpec(pack: StylePack, seed: number, overrides: Partial<Tra
     register: pack.register,
     fxId: pack.fxId,
     arc: pack.arc,
-    mix: { ...DEFAULT_MIX, ...pack.mix },
+    mix,
     ...overrides,
   });
 }

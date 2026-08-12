@@ -17,11 +17,11 @@
 
 import { describe, expect, it } from "vitest";
 
-import { SAMPLE_RATE } from "@/engine/spec";
+import { DEFAULT_MIX, MIX_KEYS, SAMPLE_RATE, type MixSpec } from "@/engine/spec";
 import { DEFAULT_INSTRUMENTS } from "@/engine/voices";
 import { renderBars } from "@/render/offline";
 import { CHILLHOP } from "@/styles/packs/chillhop";
-import { PACKS, packToSpec } from "@/styles";
+import { PACKS, packToSpec, TRIMMED_FADERS } from "@/styles";
 
 const SEED = 0x3f2a91c;
 const BARS = 16;
@@ -156,6 +156,60 @@ describe("every pack is a style, not a mood", () => {
   it("ships fourteen", () => {
     expect(PACKS.length).toBe(14);
   });
+
+  /**
+   * A trim that runs off the end of a fader is a trim that did not happen.
+   *
+   * `trimDb` scales the source faders, and `normalizeSpec` clamps every fader to
+   * 0–100 — silently, the same way it used to clamp bpm. So a pack whose trim
+   * pushes `keys` to 104 gets 100, arrives louder than it declared, and nothing
+   * says so. Chillhop is the closest to the ceiling at +4 dB, which puts its
+   * keys fader at 98.
+   */
+  it("keeps every trimmed fader inside its range", () => {
+    for (const pack of PACKS) {
+      const spec = packToSpec(pack, SEED);
+      const seeded: MixSpec = { ...DEFAULT_MIX, ...pack.mix };
+      for (const key of MIX_KEYS) {
+        const wanted = TRIMMED_FADERS.includes(key)
+          ? seeded[key] * Math.pow(10, (pack.trimDb ?? 0) / 30)
+          : seeded[key];
+        expect(spec.mix[key], `${pack.name}.${key} wanted ${wanted.toFixed(1)}`)
+          .toBe(Math.round(Math.min(100, Math.max(0, wanted))));
+        expect(wanted, `${pack.name}.${key} is off the end of the fader`).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+
+  /**
+   * And the trim has to reach the audio, not just the spec.
+   *
+   * The fader arithmetic above could be perfectly right against a `faderGain`
+   * that no longer looks like `(v / 100) ^ 1.5`, and the whole level-parity
+   * layer would then be a table of numbers that measure nothing. Haze carries
+   * the largest trim in the set, so it is the one where a broken exponent shows.
+   * The tolerance is wide because the tape drive is a nonlinearity: less signal
+   * into it is less saturation as well as less level, and the measured miss was
+   * 0.7 dB before the trims were tightened for it.
+   */
+  it("moves the rendered level by the trim it declares", async () => {
+    const haze = PACKS.find((pack) => pack.id === "haze")!;
+    const trimmed = packToSpec(haze, SEED, { minutes: 4 });
+    const raw = packToSpec({ ...haze, trimDb: 0 }, SEED, { minutes: 4 });
+
+    const level = async (spec: typeof trimmed) => {
+      // Two bars and a one-second tail: this file already renders forty-odd
+      // times, and an `OfflineAudioContext` holds its audio outside the JS heap
+      // where a fork dies around 250 MB with no heap error to show for it. See
+      // ENGINE-STATE §7. A level comparison does not need more than two bars.
+      const channels = await renderBars(spec, 0, 2, SAMPLE_RATE, 1, { instruments: haze.instruments });
+      return 20 * Math.log10(Math.max(1e-9, peakAndRms(channels).rms));
+    };
+
+    const moved = (await level(trimmed)) - (await level(raw));
+    expect(moved).toBeGreaterThan(haze.trimDb! - 1.5);
+    expect(moved).toBeLessThan(haze.trimDb! + 1.5);
+  }, 120_000);
 
   it("gives every pack a distinct id and name", () => {
     expect(new Set(PACKS.map((p) => p.id)).size).toBe(PACKS.length);

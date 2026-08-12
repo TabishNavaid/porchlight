@@ -44,4 +44,6 @@ export const HALFTIME: StylePack = {
 
   moodIds: ["overcast", "night-bus"],
   arc: "gentle",
+  /** Measured −21.78 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: -0.2,
 };

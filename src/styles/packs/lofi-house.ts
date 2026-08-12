@@ -36,4 +36,6 @@ export const LOFI_HOUSE: StylePack = {
   moodIds: ["night-bus", "overcast"],
   arc: "flat",
   mix: { melody: 0, drums: 72, warmth: 38 },
+  /** Measured −20.95 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: -1.1,
 };

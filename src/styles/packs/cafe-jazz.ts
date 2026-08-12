@@ -35,4 +35,6 @@ export const CAFE_JAZZ: StylePack = {
   moodIds: ["two-sugars", "late-library"],
   arc: "wandering",
   mix: { drums: 58 },
+  /** Measured −22.92 dB RMS on the pack sheet; this puts it on the −22 target. */
+  trimDb: 0.9,
 };
