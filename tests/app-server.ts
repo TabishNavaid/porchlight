@@ -51,6 +51,29 @@ async function isDevServer(url: string): Promise<boolean> {
   }
 }
 
+/**
+ * Whether the thing answering on this port is *this app*.
+ *
+ * The dev-server check below asks which build is being served and never asked
+ * which product. So a completely unrelated program listening on 3100 — an
+ * Electron app's helper, in the case that prompted this — answered 200, was not
+ * a dev server, and was accepted as the artifact under test. Ten accessibility
+ * failures came back naming `.auth-switch` and `.eyebrow`, elements that do not
+ * exist in this codebase.
+ *
+ * That is the third time the same shape has appeared here: a check that trusts
+ * an environment it did not create. Same fix as the other two — make the probe
+ * say what it found.
+ */
+async function isPorchlight(url: string): Promise<boolean> {
+  try {
+    const html = await (await fetch(url, { signal: AbortSignal.timeout(3000) })).text();
+    return /<title>[^<]*Porchlight/i.test(html);
+  } catch {
+    return false;
+  }
+}
+
 function run(command: string, args: string[], env?: NodeJS.ProcessEnv): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: "inherit", env: env ?? process.env });
@@ -83,6 +106,11 @@ export async function startServer(): Promise<string> {
   for (const port of CANDIDATE_PORTS) {
     const url = `http://localhost:${port}`;
     if (!(await reachable(url))) continue;
+
+    if (!(await isPorchlight(url))) {
+      console.log(`[app-server] ${url} answers but is not Porchlight; leaving it alone`);
+      continue;
+    }
 
     if (!(await isDevServer(url))) {
       console.log(`[app-server] reusing production server at ${url}`);

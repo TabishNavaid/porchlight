@@ -80,6 +80,7 @@ a result that made no sense, not by a failing test.
 |---|---|
 | Browser suite reusing whatever answered on its ports | A **dev server** — unminified, dev overlay in the DOM, gating a build that does not ship |
 | Readiness probe on the suite's own port | A **leaked server** from an interrupted run: the spawn failed to bind and the stranger's 200 was accepted |
+| Reuse probe on a candidate port, asking *which build* | **A different product entirely.** An unrelated desktop app was listening on 3100; it answered 200, it was not a dev server, and the whole browser suite gated against it. Ten accessibility failures came back naming `.auth-switch` and `.eyebrow`, which do not exist in this codebase. Fixed by also asking *which app* — see `isPorchlight` |
 | Voice level calibration against a reference constant | A **guessed constant**, low by an order of magnitude, so every gain hit the clamp floor while the printed table read as equalised |
 | Gate build into a directory a server was reading | A **stale build**: the previous commit's markup, reported as a successful compile |
 | `register`, threaded through spec, URL and composer | An **ignored parameter**: `spreadVoicing` takes a `center` and does nothing with it, so three registers returned identical notes |
@@ -174,6 +175,39 @@ Nothing is broken for the voices as used today, because plucks are keys voices
 and are played near where they were measured. Do not promote one to bass without
 fixing the calibration first, and do not read a distance measurement that a
 register change bought without asking which of these it came from.
+
+## ffmpeg.wasm: three ways to get "failed to import ffmpeg-core.js"
+
+**Measured 2026-08-12.** Self-hosting the encoder took three wrong turns, each
+of which reports almost nothing. Written down because the next person will hit
+them in the same order.
+
+`next.config.ts` sets `Cross-Origin-Embedder-Policy: require-corp` so the tab can
+measure its own memory, and under that policy a cross-origin script without CORP
+headers does not load at all. So the core has to be served from this origin —
+`scripts/copy-ffmpeg.mjs` puts it in `public/ffmpeg/` at build time. Then:
+
+1. **A root-relative `classWorkerURL` resolves against `file://`.** `FFmpeg.load`
+   builds the worker with `new Worker(new URL(classWorkerURL, import.meta.url))`,
+   and after bundling `import.meta.url` is a `file://` URL. `/ffmpeg/worker.js`
+   became `file:///ffmpeg/worker.js` and the browser refused it. Pass an absolute
+   URL; it ignores the base.
+2. **`worker.js` imports its siblings.** It is a module worker doing
+   `import { CORE_URL } from "./const.js"`. Copying the one file leaves that
+   pointing at a URL that does not exist, and the failure is *silent* — the
+   request for `worker.js` sits pending forever, nothing reaches the console, and
+   the page simply never finishes loading the encoder. Copy the whole ESM
+   directory; it is 40 kB.
+3. **The UMD core cannot be used at all.** `FFmpeg.load` always passes
+   `{ type: "module" }`. A module worker has no `importScripts`, so `worker.js`
+   falls through to `(await import(coreURL)).default` — and the UMD build has no
+   default export. The error is `Error: failed to import ffmpeg-core.js` with
+   nothing else in it. Use `@ffmpeg/core/dist/esm/`.
+
+**And the file is mounted, not written.** `ffmpeg.writeFile` copies into the wasm
+heap, which is a 32-bit address space; an hour of stereo WAV is 635 MB and would
+not fit beside the encoder's own working set. `mount(WORKERFS)` exposes a `Blob`
+and reads it lazily in blocks.
 
 ## Draw every random number, even the ones you throw away
 

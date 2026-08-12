@@ -17,6 +17,11 @@ export function LibraryClient() {
   const [playing, setPlaying] = useState<{ id: string; url: string } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [encoding, setEncoding] = useState<{ id: string; message: string } | null>(null);
+  // One picture for the session rather than one per row: somebody exporting
+  // twenty tracks for a channel wants the same artwork on all twenty, and a
+  // file input on every row would be twenty chances to pick the wrong one.
+  const [still, setStill] = useState<File | null>(null);
 
   useEffect(() => {
     void loadTracks().then((value) => {
@@ -50,6 +55,57 @@ export function LibraryClient() {
     }
   }, [directory, playing]);
 
+  /**
+   * Turn a finished WAV into an MP4 with a still, next to it in the same folder.
+   *
+   * The encoder is 31 MB of wasm and it is loaded here, on this click, rather
+   * than with the page — most renders never become videos and the landing
+   * page's budget was fought for once already. The first export of a session
+   * pays the download; the rest do not.
+   *
+   * The still is the track's own seed sigil, tinted the same way the row's mark
+   * is, so the picture in the video and the mark in the library are the same
+   * object. `still.ts` takes a supplied image instead when one is given.
+   */
+  const makeVideo = useCallback(async (track: LibraryTrack) => {
+    if (!directory) {
+      setNotice("Reconnect the output folder on the render page to make an MP4.");
+      return;
+    }
+    setNotice(null);
+    setEncoding({ id: track.id, message: "loading the encoder" });
+    try {
+      const [{ encodeStillMp4 }, { sigilStillPng }] = await Promise.all([
+        import("@/render/video"),
+        import("@/render/still"),
+      ]);
+      const audio = await (await directory.getFileHandle(track.fileName)).getFile();
+      const image = still ?? await sigilStillPng({
+        seed: track.spec.seed,
+        tint: sigilTint(track.spec.moodId, track.spec.seed),
+      });
+
+      const mp4 = await encodeStillMp4({
+        audio,
+        image,
+        durationSeconds: track.durationSeconds,
+        onProgress: ({ fraction }) => {
+          setEncoding({ id: track.id, message: `${Math.round(fraction * 100)}% encoded` });
+        },
+      });
+
+      const name = track.fileName.replace(/\.wav$/i, ".mp4");
+      const writable = await (await directory.getFileHandle(name, { create: true })).createWritable();
+      await writable.write(mp4);
+      await writable.close();
+      setNotice(`Wrote ${name} — ${(mp4.size / 1e6).toFixed(1)} MB, ready to upload.`);
+    } catch (error) {
+      setNotice(`Could not make the MP4: ${(error as Error).message}`);
+    } finally {
+      setEncoding(null);
+    }
+  }, [directory, still]);
+
   const remove = useCallback(async (track: LibraryTrack) => {
     await deleteTrack(track.id);
     setTracks((value) => value.filter((candidate) => candidate.id !== track.id));
@@ -67,6 +123,34 @@ export function LibraryClient() {
       <p aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm text-lamp">
         {notice}
       </p>
+
+      {tracks.length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-bone-dim">
+          <span className="flex items-center gap-2">
+            Picture for MP4s
+            <GlossaryTip id="mp4" />
+          </span>
+          <span>{still ? still.name : "each track's own mark"}</span>
+          <label className="min-h-[24px] cursor-pointer text-sage underline decoration-dotted underline-offset-4 hover:text-bone">
+            Use my own image
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => setStill(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          {still ? (
+            <button
+              type="button"
+              onClick={() => setStill(null)}
+              className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+            >
+              Back to the mark
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {!loaded ? (
         <p className="mt-8 text-bone-dim">Loading…</p>
@@ -184,6 +268,14 @@ export function LibraryClient() {
                         className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
                       >
                         Play the file
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => makeVideo(track)}
+                        disabled={encoding !== null}
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone disabled:text-bone-faint disabled:no-underline"
+                      >
+                        {encoding?.id === track.id ? encoding.message : "Make an MP4"}
                       </button>
                       <Link
                         href={`/studio?${specToQuery(track.spec)}`}

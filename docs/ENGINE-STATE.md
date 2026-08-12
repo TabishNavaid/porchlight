@@ -322,10 +322,12 @@ was failing.
 | `tests/seams/*` | chunk-boundary audibility, one file at a time | `npm run test:seams` |
 | `tests/loop.test.ts` | where a loop wraps, and that the wrap holds | `npm run test:unit` |
 | `tests/a11y.test.ts` | WCAG, keyboard, target size | `npm run test:browser` |
+| `tests/video.browser.test.ts` | the MP4 export loads, mounts and encodes | `npm run test:browser` |
 | `scripts/timbre-sheet.ts` | listening, five subjects | `npx tsx scripts/timbre-sheet.ts --subject <s>` |
 | `scripts/render-pack.ts` | a whole pack at listening length | `npx tsx scripts/render-pack.ts --pack chillhop` |
 | `scripts/pack-sheet.ts` | thirty seconds of each pack, with its RMS | `npx tsx scripts/pack-sheet.ts` |
 | `scripts/pack-distance.ts` | are the packs distinct; per-pack level | `npx tsx scripts/pack-distance.ts` |
+| `/bench?mode=video&minutes=60` | does an hour-long MP4 encode finish | open it and press run |
 
 ### `npm run test:unit` has the seam suite's memory problem too
 

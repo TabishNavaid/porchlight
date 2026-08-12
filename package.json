@@ -17,9 +17,15 @@
     "hero:timeline": "tsx scripts/hero-timeline.ts",
     "contrast": "tsx scripts/contrast-check.ts",
     "lighthouse": "tsx scripts/lighthouse-check.ts",
-    "start:test": "PORCHLIGHT_DIST_DIR=.next-preview next build && PORCHLIGHT_DIST_DIR=.next-preview next start --port 3200"
+    "start:test": "PORCHLIGHT_DIST_DIR=.next-preview next build && PORCHLIGHT_DIST_DIR=.next-preview next start --port 3200",
+    "ffmpeg:copy": "node scripts/copy-ffmpeg.mjs",
+    "predev": "node scripts/copy-ffmpeg.mjs",
+    "prebuild": "node scripts/copy-ffmpeg.mjs"
   },
   "dependencies": {
+    "@ffmpeg/core": "^0.12.10",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
     "idb": "^8.0.3",
     "next": "16.3.0",
     "react": "19.2.8",

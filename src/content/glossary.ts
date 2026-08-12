@@ -219,6 +219,17 @@ export const GLOSSARY: GlossaryEntry[] = [
     group: "structure",
   },
   {
+    id: "mp4",
+    label: "MP4",
+    short: "The track as a video file with one still picture, ready to upload.",
+    plain:
+      "Most places that host music want a video file rather than an audio one. This makes one: your track, with a single picture held on screen for its whole length. The picture is the track's own mark by default — the same shape shown next to it in the library, drawn from the same number that made the music — or you can supply your own image instead. Nothing is uploaded to make it; the conversion happens in this tab, like everything else here.",
+    hear: "Make one from a short track first. The file plays in any browser, so you can check it before you use it for something long.",
+    range:
+      "The first MP4 you make in a session downloads a 31 MB converter, which takes a few seconds on a normal connection and is then reused for the rest of the session. After that an hour of audio takes a few minutes to convert. The file is roughly a tenth the size of the WAV, because the audio is compressed and a picture that never changes costs almost nothing.",
+    group: "files",
+  },
+  {
     id: "loop-safe",
     label: "Loops seamlessly",
     short: "The end of the file runs back into the start, so it can repeat with no join.",
