@@ -1,7 +1,7 @@
 /**
  * Bossa. Nylon guitar and a rim clave, played gently and never quite on the beat.
  *
- * The clave is a two-bar figure and the snare is a rim throughout — a bossa
+ * The clave is a two-bar figure and the snare is a rim throughout. A bossa
  * played with a backbeat is not a bossa. Nylon guitar is the muted pluck: a
  * thumb near the bridge rather than a fingernail, which is most of the
  * difference between this and a harp.
@@ -34,6 +34,6 @@ export const BOSSA: StylePack = {
 
   moodIds: ["two-sugars", "slow-elevator"],
   arc: "gentle",
-  /** Measured −22.44 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -22.44 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: 0.4,
 };

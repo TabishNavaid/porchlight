@@ -6,7 +6,7 @@
  * This is the one place in the product allowed to be bold: the chord
  * progression laid out flat, a playhead sliding across it, and the drum pattern
  * the generator actually produced for the current bar underneath. Everything
- * else — the queue, the library — stays quiet so this reads.
+ * else (the queue, the library) stays quiet so this reads.
  *
  * The playhead is written straight to the element's transform from the frame
  * loop. Putting it in React state would re-render the studio sixty times a
@@ -66,8 +66,8 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
     /*
       Tier one, and the only thing on the page at this elevation. No border: at
       this size the strip does not need a line drawn round it to be read as one
-      object, and a border here is what put it at the same rank as the seed
-      input it used to sit above.
+      object, and a border would put it at the same rank as the controls
+      below it.
     */
     <section aria-labelledby="loop-heading" className="relative">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
@@ -136,11 +136,10 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
 /**
  * The notes the engine is playing for this chord, as a small piano roll.
  *
- * Placed by onset across the bar and by pitch up it, which is the difference
- * between notation and a loading skeleton. The first version put every mark at
- * the left edge and varied only its width, and rows of ragged bars stacked at
- * the top of a card is exactly the visual language of content that has not
- * arrived — right information, borrowed form.
+ * Marks are placed by onset across the bar and by pitch up it, which is the
+ * difference between notation and a loading skeleton. Placing every mark at the
+ * left edge and varying only its width gives rows of ragged bars stacked at the
+ * top of a card, which is the visual language of content that has not arrived.
  *
  * The chord name says which chord; this says where it sits, how it is spaced
  * and when it lands, which is what a chord symbol leaves out and the reason two
@@ -164,11 +163,10 @@ function Voicing({
   /*
    * A head and a tail rather than one long bar.
    *
-   * A held chord genuinely is four long notes, and drawing them at their true
-   * length is honest and reads as a loading skeleton — four ragged bars stacked
-   * at the top of a card is that pattern exactly. The attack is the part the
-   * eye should find first, so it gets a short solid mark and the sustain gets a
-   * hairline behind it.
+   * A held chord is four long notes, and drawing them at their true length
+   * reads as a loading skeleton. The attack is the part the eye should find
+   * first, so it gets a short solid mark and the sustain gets a hairline behind
+   * it.
    */
   const mark = (note: Note, key: string, head: string, line: string, thickness: string) => (
     <span key={key}>
@@ -233,10 +231,10 @@ function describe(events: BarEvents): string {
  * Horizontal spread per sixteenth.
  *
  * The viewBox's aspect decides how the grid lands in its box, because
- * preserveAspectRatio fits without distorting — at twelve per step the drawing
- * is four times wider than tall and gets letterboxed into the middle third of
- * a strip that is fifteen times wider than tall. Forty-two puts the natural
- * aspect near the box's own, so it fills it, and nothing is stretched.
+ * preserveAspectRatio fits without distorting. At twelve per step the drawing
+ * is four times wider than tall and gets letterboxed into the middle third of a
+ * strip that is fifteen times wider than tall. Forty-two puts the natural
+ * aspect near the box's own, so it fills the box with nothing stretched.
  */
 const STEP_WIDTH = 42;
 

@@ -1,16 +1,15 @@
 /**
  * The picture that goes in the MP4.
  *
- * A still is a real decision, not a placeholder. The default is the track's own
- * seed sigil on the dusk ground, because that mark is already derived from the
- * number that generated the audio — send someone a seed and they get the same
- * music and the same mark, which is the one thing nothing sample-based can say.
- * A user-supplied image is allowed and simply replaces it.
+ * The default is the track's own seed sigil on the dusk ground. That mark is
+ * derived from the same number that generated the audio, so passing someone a
+ * seed reproduces both the music and the mark. A caller can supply its own
+ * image instead, which simply replaces it.
  *
- * Drawn by rasterising the same SVG `SeedSigil` renders rather than
- * reimplementing the geometry on a canvas. That is not laziness: SPEC-V2 §10
- * step 9 animates this mark into a looping clip, and a second drawing path would
- * mean the video and the page could drift apart with nothing to catch it.
+ * Drawn by rasterising the same SVG that `SeedSigil` renders, rather than
+ * reimplementing the geometry on a canvas. A second drawing path would let the
+ * video and the page drift apart with nothing to catch it, and that matters
+ * more once the mark is animated into a looping clip.
  */
 
 import { arcPath, sigil, SIGIL_TINT_DEFAULT } from "@/components/SeedSigil";
@@ -35,9 +34,9 @@ export interface StillOptions {
 /**
  * The sigil as standalone SVG markup.
  *
- * Exported because the video loop will want frames of it and an `<img>` cannot
- * load a React element. Deliberately self-contained — no CSS variables, no
- * external font — because it has to render inside an image decoder that has no
+ * Exported because an `<img>` cannot load a React element and the video path
+ * needs frames of it. The markup is self-contained (no CSS variables, no
+ * external font) because it has to render inside an image decoder that has no
  * document to inherit from.
  */
 export function sigilSvg({ seed, tint = SIGIL_TINT_DEFAULT }: { seed: number; tint?: string }): string {
@@ -71,9 +70,9 @@ export function sigilSvg({ seed, tint = SIGIL_TINT_DEFAULT }: { seed: number; ti
 /**
  * Rasterise the still to a PNG.
  *
- * Browser only — it needs an image decoder and a canvas. The SVG goes in as a
- * data URL rather than a blob URL because a blob URL has to be revoked and this
- * is one image, not a stream of them.
+ * Browser only: it needs an image decoder and a canvas. The SVG goes in as a
+ * data URL rather than a blob URL, because a blob URL would have to be revoked
+ * and this is a single image rather than a stream of them.
  */
 export async function sigilStillPng(options: StillOptions): Promise<Blob> {
   const width = options.width ?? STILL_WIDTH;

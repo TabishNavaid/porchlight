@@ -1,9 +1,9 @@
 /**
  * Live playback.
  *
- * The studio is a preview of the file, not a different instrument, so this
- * schedules bars through exactly the same `buildGraph` and `scheduleBar` the
- * offline renderer uses. The only difference is *when* bars are handed over:
+ * The studio previews the file it would render, so it schedules bars through
+ * exactly the same `buildGraph` and `scheduleBar` the offline renderer uses.
+ * The only difference is *when* bars are handed over:
  * offline schedules the whole segment at once, live schedules a little ahead of
  * the playhead, because you cannot hand the audio thread a buffer that was
  * supposed to start a second ago.
@@ -62,7 +62,7 @@ export class LivePlayer {
 
   /**
    * Seconds into the track, from the audio clock. Read this from a rAF loop
-   * rather than storing it in component state — sixty React renders a second
+   * rather than storing it in component state; sixty React renders a second
    * would fight the audio thread for the main thread.
    */
   position(): number {

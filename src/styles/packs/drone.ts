@@ -3,7 +3,7 @@
  *
  * The one style with no rhythm at all. Drums are off entirely and the tempo is
  * the floor of the range, so bars pass slowly enough to stop counting them.
- * The vowel pad is the voice here — formants drifting between oo and ee over
+ * The vowel pad is the voice here, with formants drifting between oo and ee over
  * most of a minute is the only thing that changes.
  */
 
@@ -35,6 +35,6 @@ export const DRONE: StylePack = {
   moodIds: ["paper-cranes", "overcast"],
   arc: "flat",
   mix: { drums: 0, melody: 22, space: 70, warmth: 34, crackle: 40 },
-  /** Measured −17.43 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -17.43 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: -4.6,
 };

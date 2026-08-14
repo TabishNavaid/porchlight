@@ -4,9 +4,9 @@
  *
  * YouTube turns anything louder than about -14 LUFS down. Delivering hotter
  * than that wastes headroom and then gets quietly undone, so we measure the
- * finished render and apply a single static trim to land on target — one gain
- * for the whole file, never a moving one, because a moving one would be
- * compression and would change the music.
+ * finished render and apply a single static trim to land on target. One gain
+ * for the whole file, never a moving one: a moving gain would be compression
+ * and would change the music.
  *
  * Everything here streams. A 60-minute track is measured a segment at a time
  * and never held in memory.
@@ -237,7 +237,7 @@ function buildPhases(): Float32Array[] {
  * True peak around one sample.
  *
  * Interpolating every sample of an hour-long track costs billions of
- * multiplies, so callers only reach for this near a peak — below the guard
+ * multiplies, so callers only reach for this near a peak. Below the guard
  * threshold the stored sample is already a safe answer.
  */
 function truePeakNear(data: Float32Array, i: number): number {
@@ -310,8 +310,8 @@ export function gainForTarget(integratedLufs: number, target = TARGET_LUFS): num
  * Look-ahead true-peak limiter.
  *
  * Only the last decibel or two is ever caught, and only on transients, so this
- * is a safety net rather than a sound. Attack is instantaneous — the look-ahead
- * delay is what makes that possible without distortion — and release is slow
+ * is a safety net rather than a sound. Attack is instantaneous (the look-ahead
+ * delay is what makes that possible without distortion) and release is slow
  * enough that you do not hear it working.
  *
  * Streams: feed it segments in order and call `flush` at the end to get the
@@ -343,9 +343,9 @@ export class TruePeakLimiter {
     this.releaseCoefficient = Math.exp(-1 / ((releaseMs / 1000) * sampleRate));
     // Aim a little under the stated ceiling. Applying a gain that varies over
     // the release changes the shape of the waveform between samples, so the
-    // true peak of the output is not exactly the gain times the true peak of
-    // the input — without this margin the delivered file lands a few hundredths
-    // of a decibel over, which is still over.
+    // true peak of the output is only approximately the gain times the true
+    // peak of the input. Without this margin the delivered file lands a few
+    // hundredths of a decibel above the ceiling.
     this.ceiling = dbToGain(ceilingDb - 0.3);
     this.delay = Array.from({ length: channels }, () => new Float32Array(this.lookahead));
     this.queueGain = new Float32Array(this.lookahead + 2);

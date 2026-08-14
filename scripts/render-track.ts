@@ -1,6 +1,11 @@
 /**
- * Render a whole track from the command line, through the same chunked
- * pipeline the browser uses.
+ * Render a whole track from the command line, through the same chunked pipeline
+ * the browser uses.
+ *
+ * Writes the WAV and a `.json` sidecar beside it, showing progress while it
+ * runs. The summary reports the audio length, the render speed as a multiple of
+ * realtime, the integrated loudness and true peak, the gain the loudness pass
+ * applied, and the process's peak resident memory.
  *
  *   npx tsx scripts/render-track.ts --minutes 20 --out out/twenty.wav
  */

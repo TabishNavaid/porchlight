@@ -1,7 +1,30 @@
 {
-  "name": "soundlofiweb",
+  "name": "porchlight",
   "version": "0.1.0",
   "private": true,
+  "description": "Generative lofi music that runs in the browser. Every track is a pure function of a seed, rendered offline to WAV at about 19x realtime, with no samples and no audio model.",
+  "license": "MIT",
+  "author": "Tabish Navaid",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tabishnavaid/porchlight.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tabishnavaid/porchlight/issues"
+  },
+  "homepage": "https://github.com/tabishnavaid/porchlight#readme",
+  "keywords": [
+    "generative-music",
+    "lofi",
+    "web-audio",
+    "audio-synthesis",
+    "procedural",
+    "deterministic",
+    "tone.js",
+    "nextjs",
+    "offline-rendering",
+    "music-generator"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",

@@ -124,8 +124,8 @@ export const MOODS: Record<MoodId, Mood> = {
   /**
    * Suspended chords moved in parallel. With the third removed there is nothing
    * to tell you whether you are in a major or a minor key, so the progression
-   * reads as pure shape. Parallel motion is normally a mistake; here it is the
-   * whole point.
+   * reads as pure shape. Parallel motion is normally avoided; here it is
+   * deliberate.
    */
   "paper-cranes": {
     id: "paper-cranes",
@@ -146,7 +146,7 @@ export const MOODS: Record<MoodId, Mood> = {
    * Bossa-adjacent, except every dominant chord has been swapped for the chord
    * a tritone away. The two share their third and seventh, so the harmony still
    * works, but the roots now slide down by a semitone instead of leaping a
-   * fifth — which is the sound of a lounge rather than a jazz standard.
+   * fifth, which is the sound of a lounge rather than a jazz standard.
    */
   "slow-elevator": {
     id: "slow-elevator",

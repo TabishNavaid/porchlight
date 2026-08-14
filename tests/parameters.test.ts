@@ -1,23 +1,22 @@
 /**
  * Every parameter has to change the audio.
  *
- * This exists because `register` did not. It was declared on the spec, encoded
- * into the share URL, decoded back, passed through the composer and handed to
- * the voicing layer — and `spreadVoicing` accepted it and ignored it, so three
- * registers returned identical notes. Nothing failed. Every downstream number
- * looked plausible, because they were all real numbers about a real voicing;
- * they were just the same voicing three times.
+ * A parameter can be declared on the spec, encoded into the share URL, decoded
+ * back, passed through the composer and handed to the voicing layer, and still
+ * be ignored at the end of that chain. `register` was: `spreadVoicing` accepted
+ * it and returned identical notes for all three values. Nothing failed, because
+ * every downstream number was a real number about a real voicing, and it was the
+ * same voicing three times.
  *
- * Fourteen style packs are coming, each setting a dozen of these. A parameter
- * that silently does nothing is not a cosmetic problem at that scale: it is a
- * pack that does not sound like its own description, discovered by ear months
- * later, with no test that ever went red.
+ * Fourteen style packs each set a dozen of these. At that scale a parameter that
+ * silently does nothing becomes a pack that does not sound like its own
+ * description, discovered by ear, with no test that ever went red.
  *
- * So: render each parameter at two distinct values and require the output to
+ * Each parameter is rendered at two distinct values, and the output has to
  * differ by a stated amount on a stated measure. A parameter that cannot be
- * shown to change the audio fails here. The measures are deliberately blunt —
- * this asks "did anything happen", not "did the right thing happen", and the
- * timbre sheet is still what answers the second question.
+ * shown to change the audio fails here. The measures are deliberately blunt:
+ * they ask whether anything happened, and the timbre sheet answers whether the
+ * right thing happened.
  */
 
 import { describe, expect, it } from "vitest";
@@ -202,9 +201,10 @@ describe("voice parameters change the voice", () => {
 /* --------------------------------------------------------------- voicings */
 
 /**
- * Voicings are notes, not samples, so the measure is different: two voicings
- * differ if the pitches they produce differ. Averaged over a run of bars, so a
- * strategy that happens to agree on one chord does not pass on that alone.
+ * A voicing produces notes rather than samples, so the measure is different:
+ * two voicings differ if the pitches they produce differ. Averaged over a run
+ * of bars, so a strategy that happens to agree on one chord does not pass on
+ * that alone.
  */
 function voicingsOver(strategy: (typeof VOICING_STRATEGIES)[number], registerId: (typeof REGISTER_IDS)[number]) {
   const spec = normalizeSpec({ ...DEFAULT_SPEC, arc: "flat" });
@@ -244,9 +244,9 @@ describe("voicing parameters change the notes", () => {
   }
 
   /**
-   * The one that already failed silently. Two registers must not merely differ
-   * somewhere — their centres have to move, by more than a chord inversion
-   * would, or the parameter is decorative.
+   * Register is the parameter that failed silently. Two registers have to move
+   * their centres, by more than a chord inversion would, or the parameter is
+   * decorative.
    */
   it("every register puts the chords somewhere different", () => {
     const centres = REGISTER_IDS.map((id) => meanPitch(voicingsOver("spread", id)));
@@ -321,16 +321,17 @@ describe("sustain voices move on their own clock", () => {
 /* --------------------------------------------------------------------- fx */
 
 /**
- * FX parameters have to be rendered through the graph, not measured in
+ * FX parameters have to be rendered through the graph rather than measured in
  * isolation, because the graph is where one can go missing.
  *
- * `filterScale` proved that while this was being written: it was applied when
- * the filter was constructed and then recomputed without it by `toneCutoffFor`,
- * which runs on every section and phrase change. The cutoff would have been
- * right for one bar and quietly wrong afterwards — a parameter that half works
- * is worse than one that does nothing, because the first bar looks correct.
+ * `filterScale` shows why. It is applied when the filter is constructed, and
+ * `toneCutoffFor` recomputes the cutoff without it on every section and phrase
+ * change. The cutoff is then right for one bar and quietly wrong afterwards,
+ * which is harder to spot than a parameter that does nothing at all, because
+ * the first bar looks correct.
  *
- * Two bars is enough: the difference is in the processing, not the material.
+ * Two bars is enough, because the difference lies in the processing rather than
+ * the material.
  */
 const FX_BASE = getFxProfile("room");
 
@@ -369,16 +370,15 @@ describe("fx parameters change the render", () => {
 /* ------------------------------------------------------------------- feel */
 
 /**
- * Two feels must differ in *where the hits land*, not in how loud they are.
+ * Two feels have to differ in where the hits land.
  *
- * Level is explicitly not the measure here. A grammar that produced the same
- * onsets a little quieter would pass an amplitude test and still be the same
- * rhythm, which is exactly the failure this whole layer exists to prevent —
- * five of SPEC-V2's fourteen styles are defined by their rhythm, and without
- * this they would have been Chillhop with different chords.
+ * Level is deliberately excluded from the measure. A grammar that produced the
+ * same onsets a little quieter would pass an amplitude test while still being
+ * the same rhythm. Five of the fourteen styles are defined by their rhythm, so
+ * that would leave them as Chillhop with different chords.
  *
- * Compared as sets of (kind, step) over sixteen bars on one seed, so a
- * difference means the pattern moved rather than a velocity draw landing
+ * Feels are compared as sets of (kind, step) over sixteen bars on one seed, so
+ * a difference means the pattern moved rather than a velocity draw landing
  * elsewhere.
  */
 function onsetSet(feel: (typeof FEEL_IDS)[number]): Set<string> {
@@ -404,7 +404,8 @@ describe("feel changes where the hits land", () => {
         const union = new Set([...left, ...right]).size;
         // Jaccard: at most half of the placements may coincide. Two grammars
         // agreeing on the downbeat and the backbeat is expected; agreeing on
-        // most of the bar means one of them is a modifier, not a grammar.
+        // most of the bar means one of them modifies the other rather than
+        // being its own grammar.
         expect(shared / union).toBeLessThan(0.5);
       });
     }

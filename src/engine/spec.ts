@@ -76,17 +76,17 @@ export interface TrackSpec {
   arc: ArcIntensity;
   /**
    * Which drum kit synthesises the hits. The pattern is the mood's; this is
-   * what plays it. Style packs will set this per pack (SPEC-V2 §10); until then
-   * it is selectable so two kits can be compared on one seed.
+   * what plays it. Style packs set it, and the studio exposes it as well so two
+   * kits can be compared on one seed.
    */
   kitId: DrumKitId;
   /**
    * How a chord is laid out, and where it sits.
    *
-   * One voicing algorithm gave every mood the same harmonic fingerprint however
-   * many instruments played it — the shape of a chord is heard before its
-   * timbre. Register is half of the same decision, which is why it travels with
-   * it rather than being a constant.
+   * A single voicing algorithm gives every mood the same harmonic fingerprint
+   * however many instruments play it, because the shape of a chord is heard
+   * before its timbre. Register is half of the same decision, so it travels
+   * with the strategy rather than sitting in a constant.
    */
   voicing: VoicingStrategy;
   register: RegisterId;
@@ -99,9 +99,9 @@ export interface TrackSpec {
   /**
    * The rhythm grammar: where the kick, snare, hat and rim land.
    *
-   * Six different generators, not one pattern with knobs. `swung16` is the
-   * original and reproduces it exactly. Without this, half of SPEC-V2's
-   * fourteen styles would be the same music with different chords.
+   * Six different generators rather than one pattern with knobs. `swung16` is
+   * the engine's original grammar, kept unchanged. Without this field, half of
+   * the fourteen style packs would be the same music with different chords.
    */
   feel: FeelId;
   mix: MixSpec;
@@ -110,9 +110,10 @@ export interface TrackSpec {
    *
    * On the spec rather than on a render option, so it round-trips through the
    * share URL, lands in the sidecar and reaches the queue without a second
-   * channel — the queue already carries a spec per job and now needs no change
-   * at all. It is not a post-process: `planLoop` chooses where the wrap goes and
-   * `renderTrack` folds the material after it back over the head.
+   * channel; the queue already carries a spec per job. `planLoop` chooses where
+   * the wrap goes and `renderTrack` folds the material after it back over the
+   * head, so this changes what gets rendered rather than post-processing the
+   * finished file.
    *
    * It changes the arrangement as well as the file. A loop-safe track holds one
    * tempo (see `buildArrangement`), because two ends at different tempos cannot
@@ -124,13 +125,13 @@ export interface TrackSpec {
   /**
    * Which style pack this came from, if it came from one.
    *
-   * Not read by the engine — every field a pack sets is already on the spec by
-   * the time a render starts, so nothing sounds different for this being here.
-   * It is here because the pack's *name* is a product surface: the description
-   * block a creator pastes under a video should say "Chillhop", and until now
-   * the only way to recover that was to guess the pack back from a kit, a feel
-   * and a voicing. Optional, because a spec built by hand in the studio belongs
-   * to no pack and should not claim one.
+   * The engine does not read it. Every field a pack sets is already on the spec
+   * by the time a render starts, so nothing sounds different for this being
+   * here. It exists because the pack's *name* is a product surface: the
+   * description block a creator pastes under a video should say "Chillhop", and
+   * without this field the only way to recover that is to guess the pack back
+   * from a kit, a feel and a voicing. Optional, because a spec built by hand in
+   * the studio belongs to no pack and should not claim one.
    */
   packId?: string;
   /** Optional human title. Not part of the audio. */
@@ -142,16 +143,16 @@ export const LENGTH_PRESETS = [20, 30, 45, 60, 90] as const;
 /**
  * 50 to 180.
  *
- * It was 56–92, which is the right range for one genre and not for a product
- * that ships fourteen. Measured against SPEC-V2 §3's table, five styles were
- * entirely unreachable — Lo-fi House 110–122, Bossa 120–140, Halftime 130–150,
- * Afro-lofi 108–115, Atmospheric DnB 165–175 — and four more were clipped,
- * with `normalizeSpec` clamping silently so a pack asking for 140 would have
- * rendered at 92 and said nothing.
+ * A range of 56 to 92 suits one genre and not the fourteen style packs this
+ * ships. Five of them sit entirely outside it: Lo-fi House at 110 to 122, Bossa
+ * at 120 to 140, Halftime at 130 to 150, Afro-lofi at 108 to 115 and
+ * Atmospheric DnB at 165 to 175. Four more get clipped by it, and
+ * `normalizeSpec` clamps silently, so a pack asking for 140 would render at 92
+ * with no warning anywhere.
  *
- * The lofi core does not live in the tempo. It lives in the tape character,
- * the rolled-off highs, the timing imperfection and the surface noise, all of
- * which are unchanged at 165 bpm.
+ * The lofi character does not live in the tempo. It lives in the tape
+ * character, the rolled-off highs, the timing imperfection and the surface
+ * noise, all of which are unchanged at 165 bpm.
  */
 export const BPM_RANGE = [50, 180] as const;
 export const MINUTES_RANGE = [1, 180] as const;

@@ -1,21 +1,22 @@
 "use client";
 
 /**
- * A bench, not a feature.
+ * A measurement page, used to check the renderer in a real browser.
  *
- * Render speed and memory are the whole product promise, so they get measured
- * in the real target rather than assumed. Not linked from anywhere; open /bench
- * directly, or drive it from `scripts/memory-check.ts`.
+ * Render speed and memory decide whether the product works at all, so they get
+ * measured rather than assumed. Nothing links here; open /bench directly, or
+ * drive it from `scripts/memory-check.ts`.
  *
  * `?mode=memory` renders a full-length track into the origin private file
- * system — a real file, real read-back, no folder dialog — while sampling how
- * much memory the tab is actually using.
+ * system (a real file with real read-back and no folder dialog) while sampling
+ * how much memory the tab is using.
  *
- * `?mode=queue` runs the real batch queue against a real FileSystemDirectoryHandle
- * and then reads back what landed on disk. The handle comes from the origin
- * private file system rather than the folder picker, because a native dialog
- * cannot be automated — but `showDirectoryPicker` returns exactly this
- * interface, so everything downstream of the dialog is the same code.
+ * `?mode=queue` runs the real batch queue against a real
+ * FileSystemDirectoryHandle and then reads back what landed on disk. The handle
+ * comes from the origin private file system rather than the folder picker,
+ * because a native dialog cannot be automated. `showDirectoryPicker` returns
+ * exactly this interface, so everything downstream of the dialog is the same
+ * code.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -161,20 +162,18 @@ export default function BenchPage() {
   }, [add]);
 
   /**
-   * Does an hour-long MP4 encode actually finish?
+   * Whether an hour-long MP4 encode finishes at all.
    *
-   * The question worth answering before any UI is built on top of it. An hour
-   * of stereo WAV is about 635 MB and ffmpeg.wasm runs in a 32-bit address
-   * space, so "mount the file and encode it" either works or it dies with an
-   * out-of-memory abort that says nothing useful. If it dies, the shape that
-   * works is encoding from the chunks as they are written — the render is
-   * already chunked and the writer already streams — and that is a different
-   * enough design that finding out afterwards would mean building it twice.
+   * An hour of stereo WAV is about 635 MB and ffmpeg.wasm runs in a 32-bit
+   * address space, so mounting the whole file and encoding it either works or
+   * dies with an out-of-memory abort that says nothing useful. The fallback
+   * design is encoding from the chunks as they are written; the render is
+   * already chunked and the writer already streams.
    *
    * The audio is written straight into the origin private file system rather
-   * than rendered, because the encoder cannot tell music from noise and an hour
-   * of real synthesis would put three and a half minutes between each answer.
-   * Sizes, block reads and codec work are all identical.
+   * than synthesised, because the encoder cannot tell music from noise and an
+   * hour of real synthesis would put three and a half minutes between each
+   * answer. Sizes, block reads and codec work are all identical.
    */
   const runVideo = useCallback(async () => {
     const { encodeStillMp4 } = await import("@/render/video");
@@ -189,7 +188,8 @@ export default function BenchPage() {
     const handle = await root.getFileHandle("video-check.wav", { create: true });
 
     // Write the WAV a megabyte at a time so the source never exists in memory
-    // either — the point is to measure the encoder, not to fall over feeding it.
+    // either. This measures the encoder, so feeding it must not be what runs
+    // the tab out of memory.
     const writing = performance.now();
     const writable = await handle.createWritable();
     const frames = Math.round(seconds * SAMPLE_RATE);
@@ -247,10 +247,9 @@ export default function BenchPage() {
       await sampler;
 
       add("encoded", `${minutes} minutes into ${(mp4.size / 1e6).toFixed(1)} MB of MP4 in ${elapsed.toFixed(1)}s — ${(seconds / elapsed).toFixed(1)}x realtime`);
-      // Say which meter, because one of the two does not answer the question.
-      // `usedJSHeapSize` excludes the wasm heap, and the wasm heap is where the
-      // entire encoder lives — a small number from that source means nothing at
-      // all. What answers the feasibility question is that it finished.
+      // Say which meter produced the number. `usedJSHeapSize` excludes the wasm
+      // heap, and the wasm heap is where the entire encoder lives, so a small
+      // number from that source means nothing.
       add("peak memory", before?.source === "agent"
         ? `${(peak / 1e6).toFixed(1)} MB total for the tab, ${((peak - before.bytes) / 1e6).toFixed(1)} MB above baseline`
         : `${(peak / 1e6).toFixed(1)} MB of JS heap — this browser gave no agent-wide measure, and the wasm heap the encoder runs in is not in this number`);
@@ -315,7 +314,7 @@ export default function BenchPage() {
     await queue.start();
     add("elapsed", `${((performance.now() - started) / 1000).toFixed(1)}s for the whole batch`);
 
-    // Now look at the folder, not at what the queue said it did.
+    // Check the folder itself rather than what the queue reported.
     const wavs: string[] = [];
     const sidecars: string[] = [];
     const metadata: string[] = [];

@@ -1,13 +1,14 @@
 /**
- * Per-bar RMS across a rendered pack. The arrangement's dynamic range.
+ * Per-bar RMS across a rendered pack, reported as the arrangement's dynamic
+ * range.
  *
- * A track can be technically perfect and still be boring, and this is the
- * number that says which. Chillhop measured 0.63 dB of standard deviation
- * across four minutes — one structural event in the whole track — while
- * Halftime measured 1.90 dB from the same seed and the same phrase layer,
- * purely because sparser hits let bar-to-bar changes register.
+ * Prints the mean, the standard deviation and the range of per-bar level in dB.
+ * The standard deviation is the number to read. Chillhop measures 0.63 dB across
+ * four minutes, which is one structural event in the whole track, while Halftime
+ * measures 1.90 dB from the same seed and the same phrase layer, because sparser
+ * hits let bar-to-bar changes register.
  *
- * Fades are excluded: a fade is not arrangement.
+ * The first and last bar are excluded, because they carry the fades.
  *
  *   npx tsx scripts/arrangement-check.ts [--pack chillhop] [--minutes 4]
  */

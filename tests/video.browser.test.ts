@@ -7,20 +7,20 @@ import { baseUrl } from "./server";
  * MP4 export, in a real browser, because there is nowhere else it can run.
  *
  * ffmpeg.wasm needs a module worker, a wasm instance and an image decoder. Node
- * has none of the three, and the parts that could break are all environmental
- * rather than algorithmic — the wrong core build, a worker URL that resolves
- * against the wrong base, a policy header that blocks the fetch. Every one of
- * those failures happens only in the browser, so the test goes there.
+ * has none of the three, and the parts that can break are environmental rather
+ * than algorithmic: the wrong core build, a worker URL that resolves against the
+ * wrong base, a policy header that blocks the fetch. All of those fail only in a
+ * browser, so the test goes there.
  *
- * Driven through `/bench?mode=video`, the same page the hour-long feasibility
- * check runs on. What it asserts is what a broken export would get wrong:
+ * Driven through `/bench?mode=video`. The assertions cover what a broken export
+ * would get wrong:
  *
  *  - the encoder loads at all, from this origin, under `require-corp`
  *  - a mounted WAV is read rather than copied, which is what makes an hour work
  *  - the output is an MP4 with `ftyp`, both tracks, and `moov` at the front
  *
- * Five minutes rather than sixty: the mount path is the same at both lengths
- * and the hour is measured by hand on the bench, where it belongs.
+ * Five minutes rather than sixty: the mount path is the same at both lengths,
+ * so the hour-long case is measured by hand on the bench page.
  */
 
 let browser: Browser;

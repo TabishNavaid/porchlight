@@ -1,7 +1,7 @@
 /**
  * The generator.
  *
- * `composeBar(spec, bar)` returns every event in one bar as plain data — no
+ * `composeBar(spec, bar)` returns every event in one bar as plain data: no
  * audio, no Tone.js, no side effects. Both the live studio and the offline
  * renderer schedule from this same function, which is what makes the preview a
  * true prediction of the file. It is a pure function of (spec, bar): no state
@@ -102,8 +102,8 @@ export function chordAt(spec: TrackSpec, bar: number, arrangement?: Arrangement)
  */
 function voicingFor(spec: TrackSpec, bar: number, arrangement: Arrangement, center: number): number[] {
   const register = getRegister(spec.register);
-  // `center` still arrives from the drift layer, which nudges the whole track
-  // up and down over a section. It moves the register rather than replacing it.
+  // `center` comes from the drift layer, which nudges the whole track up and
+  // down over a section. It moves the register rather than replacing it.
   const nudge = center - 60;
   const shifted = { low: register.low + nudge, high: register.high + nudge };
 
@@ -124,8 +124,8 @@ function voicingFor(spec: TrackSpec, bar: number, arrangement: Arrangement, cent
 
 /**
  * Swing delays every other sixteenth. At 100 the off-beats land half a step
- * late; at 0 the grid is rigid. Only odd steps move — even steps stay put, or
- * the whole bar would just be late.
+ * late; at 0 the grid is rigid. Only odd steps move; even steps stay put, or
+ * the whole bar would simply be late.
  */
 export function swungTime(step: number, sixteenth: number, swing: number): number {
   const t = step * sixteenth;
@@ -144,22 +144,16 @@ interface LogDrumNote {
 /**
  * The log drum's line, drawn once for the track and two bars long.
  *
- * It used to accent: one to three hits a bar, each at a step picked at random
- * and each on a degree picked at random, redrawn every bar. That is a
- * decoration on a kit — nothing repeats, so there is nothing to learn, and the
- * instrument that is supposed to make Afro-lofi recognisable within a bar was
- * contributing an unpredictable ping. Measured against the rest of the sheet,
- * Afro-lofi and Chillhop came out the closest pair in the set.
+ * A tongue drum in this music carries the hook, so this is a line rather than
+ * an accent: the same four to six notes in the same places every time round,
+ * moving mostly by neighbouring degrees, because that is what makes a sequence
+ * of pitches read as a melody. Redrawing one to three random hits on random
+ * degrees every bar gives a listener nothing to learn, and it leaves Afro-lofi
+ * and Chillhop measuring as the closest pair of the fourteen style packs. Two
+ * bars long, because a one-bar figure at 112 bpm reads as a ringtone.
  *
- * A tongue drum in this music carries the hook, so this is a *line*: the same
- * four to six notes in the same places every time round, moving mostly by
- * neighbouring degrees because that is what makes a sequence of pitches read as
- * a melody rather than as a random number with a pitch. Two bars long, because
- * a one-bar figure at 112 bpm is a ringtone.
- *
- * Drawn from a track stream rather than a bar stream, which is what makes it the
- * same line in bar 3 and in bar 403 — and means it cannot shift a single drum
- * draw in any bar.
+ * Drawn from a track stream rather than a bar stream, so it is the same line in
+ * bar 3 and in bar 403, and it cannot shift a single drum draw in any bar.
  */
 function logDrumFigure(seed: number): LogDrumNote[][] {
   const rng = trackRng(seed, 733);
@@ -168,9 +162,8 @@ function logDrumFigure(seed: number): LogDrumNote[][] {
   let degree = randInt(rng, 0, LOG_DRUM_DEGREES.length - 1);
 
   for (let half = 0; half < 2; half++) {
-    // Four to six a bar, against the one to three the old accent drew. A part
-    // that plays on a third of the sixteenths is a part; one that plays twice a
-    // bar is a sound effect.
+    // Four to six a bar. A part that plays on a third of the sixteenths reads
+    // as a part; one that plays twice a bar reads as a sound effect.
     const count = pickWeighted(rng, [4, 5, 6], [2, 3, 2]);
     // The first bar starts on the downbeat; the second answers it somewhere
     // else, so the two halves are a phrase rather than a repeat.
@@ -227,10 +220,10 @@ function composeDrums(
   /**
    * Placement comes from the feel; everything after it is craft.
    *
-   * The grammar decides where the kick, snare, hat and rim land — six genuinely
-   * different functions, not one pattern with knobs. Ghosts, fills, the extras
-   * and the humanising drag are the same craft whatever the grammar, so they
-   * stay here.
+   * The grammar decides where the kick, snare, hat and rim land, through six
+   * genuinely different functions rather than one pattern with knobs. Ghosts,
+   * fills, the extras and the humanising drag are the same craft whatever the
+   * grammar, so they stay here.
    */
   const pattern = feelPattern(spec.feel, rng, bar, phrase.density);
 
@@ -244,14 +237,12 @@ function composeDrums(
   }
 
   // Ghost snares: quiet, probabilistic, and never on the backbeat itself. Kept
-  // sparse on purpose — a ghost on every off-sixteenth stops being a detail and
-  // becomes the pattern. Drawn whatever the grammar says, so a feel that does
-  // not want them cannot shift the fill that comes after.
-  // Drawn first, then scaled by the phrase wave: the draw stays unconditional
-  // so a thin phrase cannot shift the numbers every later part is given.
-  // How many, and how readily, is the grammar's — a break's chopped sixteenths
-  // are the break, and a halftime bar's one or two are a detail. See
-  // `GHOST_PROFILE`.
+  // sparse on purpose, because a ghost on every off-sixteenth stops being a
+  // detail and becomes the pattern. Drawn whatever the grammar says, so a feel
+  // that does not want them cannot shift the fill that comes after, and drawn
+  // before the phrase wave scales them, so a thin phrase cannot shift the
+  // numbers every later part is given. How many, and how readily, comes from
+  // the grammar: see `GHOST_PROFILE`.
   const ghostProfileForFeel = ghostProfile(spec.feel);
   const drawnGhosts = pickWeighted(ghostRng, [0, 1, 2, 3], [1.5, 3, 3, 1.5]);
   const ghostBudget = Math.round(
@@ -285,8 +276,8 @@ function composeDrums(
   /**
    * Percussion only the kits that ask for it get.
    *
-   * The draws happen either way — a kit without a shaker must not shift the
-   * fill that comes after — and only the pushes are gated. Same rule as the
+   * The draws happen either way, because a kit without a shaker must not shift
+   * the fill that comes after; only the pushes are gated. Same rule as the
    * kick's click and the metallic hat's unused noise.
    */
   const extras = getDrumKit(spec.kitId).extras;
@@ -300,9 +291,9 @@ function composeDrums(
   }
 
   if (extras.logDrum) {
-    // The line is the track's, not the bar's. All the bar decides is how hard
-    // it was hit this time round, which is the difference between a part being
-    // played and a part being triggered.
+    // The line belongs to the track rather than to the bar. All the bar decides
+    // is how hard it was hit this time round, which is the difference between a
+    // part being played and a part being triggered.
     for (const note of logDrumFigure(spec.seed)[bar % 2]) {
       hits.push({
         t: swungTime(note.step, sixteenth, spec.swing),
@@ -333,9 +324,9 @@ const FILL_STEPS = 4;
 /**
  * Turn the last beat of a bar into a fill.
  *
- * There are two kinds. The small one adds — an open hat where a closed one was,
- * or one extra kick leaning into the next bar — and that is what a fill in this
- * music usually is. The larger one is the groove getting out of the way: the
+ * There are two kinds. The small one adds something, an open hat where a closed
+ * one was or one extra kick leaning into the next bar, and that is what a fill
+ * in this music usually is. The larger one is the groove getting out of the way:
  * beat is cleared and rebuilt as a run that arrives somewhere. Clearing first
  * is what makes the second kind read as a fill rather than as the drummer
  * playing two things at once.
@@ -370,9 +361,8 @@ function applyFill(
   const density = 0.55 + 0.4 * size;
   for (let step = from; step < STEPS; step++) {
     const through = (step - from + 1) / FILL_STEPS;
-    // The last two sixteenths always sound. A fill has to reach the bar line,
-    // and one that draws its way down to a single hit is not a fill, it is a
-    // missing hat.
+    // The last two sixteenths always sound. A fill has to reach the bar line;
+    // one that draws its way down to a single hit reads as a missing hat.
     const certain = step >= STEPS - 2;
     if (!certain && !chance(rng, density * (0.7 + 0.5 * through))) continue;
     const kind: DrumKind = chance(rng, 0.45 - 0.3 * through) ? "ghost" : "snare";
@@ -401,8 +391,8 @@ function composeKeys(
   const rng = barRng(spec.seed, bar, Stream.KEYS);
   const events: NoteEvent[] = [];
 
-  // The chord usually lands on the downbeat, sometimes a sixteenth early —
-  // an anticipation, which is most of what makes a comp feel unhurried.
+  // The chord usually lands on the downbeat, sometimes a sixteenth early. That
+  // anticipation is most of what makes a comp feel unhurried.
   const anticipate = chance(rng, 0.22);
   const start = anticipate ? -sixteenth * (spec.swing > 50 ? 1 : 0.5) : 0;
   const spread = randRange(rng, 0.008, 0.032); // a slight roll, low note first
@@ -516,13 +506,13 @@ function composeMelody(
   const rng = barRng(spec.seed, bar, Stream.MELODY);
   const mood = getMood(section.moodId);
 
-  // Figures, not a continuous stream: most bars get a short one, some get
+  // Short figures rather than a continuous stream: most bars get one, some get
   // nothing at all, and the gaps are what stop it sounding like an exercise.
   // The drift moves that likelihood slowly across tens of bars, so the melody
   // thins out for a while and then comes back rather than being uniformly
   // sparse for an hour.
   // A fill belongs to the drums, but a drummer doing one does not make the
-  // pianist stop playing. Zeroing the melody here read as the arrangement
+  // pianist stop playing. Zeroing the melody here reads as the arrangement
   // obeying a rule; thinning it reads as the two parts making room.
   const playChance = (0.35 + mood.density * 0.5) * phrase.density * (1 - 0.5 * phrase.fill);
   if (!chance(rng, playChance)) return [];

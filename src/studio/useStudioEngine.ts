@@ -3,17 +3,19 @@
 /**
  * Wires the store to the player, and the player to the screen.
  *
- * Two deliberate choices here, both about not making the page wait:
+ * Two deliberate choices here, both about keeping the page out of the audio
+ * thread's way.
  *
- * The playhead is not React state. It moves sixty times a second, and
- * re-rendering the studio that often would compete with the audio thread for
- * the main thread — which you would hear, not see. The animation frame loop
- * writes straight to a ref's style, and React only hears about bar changes.
+ * The playhead stays out of React state. It moves sixty times a second, and
+ * re-rendering the studio that often competes with the audio thread for the
+ * main thread, which comes out as a dropout rather than as a slow frame. The
+ * animation frame loop writes straight to a ref's style, and React only hears
+ * about bar changes.
  *
- * The audio engine is not loaded until you press play. Tone.js and the graph
- * are a couple of hundred kilobytes that take about a second to parse and run,
- * and until you have asked for sound none of it is needed: the loop strip is
- * drawn from `composeBar`, which is arithmetic with no audio in it at all.
+ * The audio engine loads on the first press of play. Tone.js and the graph are
+ * a couple of hundred kilobytes that take about a second to parse and run, and
+ * nothing needs them until somebody asks for sound. The loop strip is drawn
+ * from `composeBar`, which is arithmetic with no audio in it.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";

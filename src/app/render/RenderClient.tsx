@@ -35,11 +35,10 @@ const STATUS_LABEL: Record<RenderJob["status"], string> = {
 export function RenderClient() {
   // Starts from the defaults rather than null so the page has something to
   // paint before hydration; the link's own settings replace them a moment
-  // later. Gating the whole page on that effect pushed the largest paint out to
-  // three seconds for no reason.
-  // The same starting point the studio uses, so opening /render directly does
-  // not show a track that belongs to no style while the studio shows one that
-  // does.
+  // later. Gating the whole page on that effect pushes the largest paint out to
+  // three seconds. This is also the starting point the studio uses, so opening
+  // /render directly does not show a track that belongs to no style while the
+  // studio shows one that does.
   const [spec, setSpec] = useState<TrackSpec>(() => packToSpec(defaultPack(), DEFAULT_SPEC.seed));
   const [snapshot, setSnapshot] = useState<QueueSnapshot>({
     jobs: [], running: false, progress: 0, activeId: null, message: null,
@@ -64,14 +63,14 @@ export function RenderClient() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSupported(supportsFileSystemAccess());
     // Only when the link actually carries settings. `specFromParams` on an
-    // empty query returns the bare defaults, which belong to no style — so
-    // opening /render directly used to replace the default pack with nothing
+    // empty query returns the bare defaults, which belong to no style, so
+    // applying it unconditionally would replace the default pack with nothing
     // and show a chord bank's name in the Style slot.
     const query = window.location.search.replace(/^\?/, "");
     if (query) setSpec(specFromParams(new URLSearchParams(query)));
 
-    // Show whatever was left over from a previous session without pulling in
-    // the render engine — that only loads when there is something to render.
+    // Show whatever was left over from an earlier visit without pulling in the
+    // render engine; that only loads when there is something to render.
     void loadJobs().then((jobs) => {
       setSnapshot((value) => ({ ...value, jobs }));
     });
@@ -206,9 +205,8 @@ export function RenderClient() {
 
   /**
    * What the stage shows. While something is rendering it is that job; when the
-   * queue is idle it is whatever is next, or the track the link describes. The
-   * page never has nothing on it, which is what made it end at two fifths of
-   * the viewport with a void underneath.
+   * queue is idle it is whatever is next, or the track the link describes, so
+   * the stage always has something on it.
    */
   const active = snapshot.jobs.find((job) => job.id === snapshot.activeId) ?? null;
   const next = snapshot.jobs.find((job) => job.status === "queued" || job.status === "interrupted") ?? null;
@@ -242,9 +240,9 @@ export function RenderClient() {
       <h1 className="sr-only">Render queue</h1>
 
       {/*
-        Three tiers, same as the studio. One: the render itself, at full width,
-        with no container — someone waits three minutes here and this is what
-        they watch. Two: the folder and the add controls, grouped by tone.
+        Three tiers, same as the studio. One: the render itself, at full width
+        with no container, because someone waits three minutes here and this is
+        what they watch. Two: the folder and the add controls, grouped by tone.
         Three: the queue as rows on the page.
       */}
 
@@ -291,7 +289,8 @@ export function RenderClient() {
             <div>
               <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Loudness</dt>
               {/* A gauge showing dashes reads as a fault rather than as a
-                  thing that has not happened yet. Name which nothing it is. */}
+                  measurement that has not happened yet, so the placeholder
+                  says which state it is in. */}
               <dd className="font-mono text-lg text-bone">
                 {measuredLufs === null ? (
                   <span className="text-sm text-bone-faint">
@@ -316,8 +315,9 @@ export function RenderClient() {
                   }}
                 />
               </dd>
-              {/* Follows the number, not the status: a job finished before the
-                  queue started recording loudness has no value to describe. */}
+              {/* Keyed on the number rather than the status: a job finished
+                  before the queue started recording loudness has no value to
+                  describe. */}
               <dd className="mt-1 font-mono text-[11px] text-bone-faint">
                 {measuredLufs !== null
                   ? onStage?.status === "done"
@@ -329,11 +329,11 @@ export function RenderClient() {
               </dd>
             </div>
             <div>
-              {/* Audio written, not wall-clock time. Calling it elapsed would
-                  be wrong by a factor of nineteen. */}
+              {/* This counts audio written rather than wall-clock time. Calling
+                  it elapsed would be wrong by a factor of nineteen. */}
               <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Written</dt>
               {/* Zero of twenty is a fact about a track that has not started.
-                  An em-dash is what a broken readout looks like. */}
+                  A placeholder dash here reads as a broken readout. */}
               <dd className="font-mono text-lg text-bone">
                 {Math.round(stageProgress * stageSpec.minutes * 10) / 10} of {stageSpec.minutes} min
               </dd>
@@ -428,10 +428,8 @@ export function RenderClient() {
         </dl>
 
         {/*
-          One export surface, not a row of controls that arrived separately.
-          What is being made, how long, whether it loops, how many, and — the
-          part that kept being left to the library — what actually lands in the
-          folder when it finishes.
+          One export surface: what is being made, how long, whether it loops,
+          how many, and what actually lands in the folder when it finishes.
         */}
         <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
           <div>
@@ -514,9 +512,9 @@ export function RenderClient() {
         </div>
 
         {/*
-          Said before the button, not discovered after it. Three files per track
-          is the thing that makes a batch usable for a channel, and it was
-          previously invisible until somebody went looking in the folder.
+          Stated before the button rather than discovered after it. Three files
+          land per track, which is what makes a batch usable for a channel, and
+          it is otherwise invisible until somebody looks in the folder.
         */}
         <div className="mt-6 border-t border-edge/60 pt-5">
           <h3 className="mb-3 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-dim">
@@ -525,7 +523,7 @@ export function RenderClient() {
           </h3>
           <ul className="grid max-w-[62ch] gap-2 text-sm text-bone-dim">
             {[
-              [".wav", `The audio. ${minutes} minutes, 44.1 kHz, 16-bit stereo, normalised to −14 LUFS.`],
+              [".wav", `The audio. ${minutes} minutes, 44.1 kHz, 16-bit stereo, normalised to -14 LUFS.`],
               [".json", "Every setting that made it, so the same track can be rebuilt later."],
               [".txt", "A description and a chapter list, ready to paste under a video."],
               ...(video ? [[".mp4", "The same audio with the track's own mark held on screen."] as const] : []),
@@ -606,9 +604,9 @@ export function RenderClient() {
           </div>
         </div>
 
-        {/* Raised when Start is pressed with nowhere to write, not while a
-            render is already at twenty-three per cent — by then it is advice
-            about a decision that has been made. */}
+        {/* Raised when Start is pressed with nowhere to write. Raising it part
+            way through a render would be advice about a decision already
+            made. */}
         {noFolderNotice ? (
           <p role="alert" className="mb-4 max-w-[62ch] text-sm text-lamp">
             No folder chosen, so these will be downloaded one at a time instead. Choose a

@@ -3,7 +3,7 @@
  *
  * A loop-safe render is a file whose end joins its start with no discontinuity,
  * so it can sit under a background video that repeats. The mechanism is in
- * `offline.ts`; this module decides the two numbers it needs — how many bars are
+ * `offline.ts`; this module decides the two numbers it needs: how many bars are
  * in the loop, and how many bars of the material *after* the loop get folded
  * back over its head.
  *
@@ -16,7 +16,7 @@
  *     out[i] = render[i]                               for X ≤ i < N
  *
  * where `tail` is the render of bars `[N, N+F)`. At j = 0 the weights are 0 and
- * 1, so `out[0]` is exactly `render[N]` — and the sample before it, when the file
+ * 1, so `out[0]` is exactly `render[N]`. The sample before it, when the file
  * loops, is `out[N-1] = render[N-1]`. The wrap is therefore the same
  * sample-to-sample step the uncut render had at bar N, which is no step at all.
  * The reverb tail that would otherwise be chopped off the end arrives with it,
@@ -28,18 +28,19 @@
  *
  * ## The crossfade is measured in bars
  *
- * Not seconds. Four seconds of fade across a bar line puts a bar's beat 1 over
- * the previous bar's beat 3, and the overlap smears the grid instead of
- * reinforcing it. A whole number of bars puts every downbeat in the overlap on
- * top of another downbeat. Two or four; four is smoother and is tried first.
+ * A length in seconds would misalign the grid: four seconds of fade across a
+ * bar line puts a bar's beat 1 over the previous bar's beat 3, and the overlap
+ * smears the pulse instead of reinforcing it. A whole number of bars puts every
+ * downbeat in the overlap on top of another downbeat. Two or four bars; four is
+ * smoother and is tried first.
  *
  * ## And it has to land somewhere dull
  *
  * The overlap is a stretch where the arrangement plays over itself. Two fills at
- * once reads as a defect, not as a texture — likewise a drop-out ending under a
- * groove that is still going, or a section change landing mid-fade. The phrase
- * layer already knows where all three are, so the loop length is searched
- * backwards from the requested one until both ends sit in quiet ground.
+ * once reads as a defect, and so does a drop-out ending under a groove that is
+ * still going, or a section change landing mid-fade. The phrase layer already
+ * knows where all three are, so the loop length is searched backwards from the
+ * requested one until both ends sit in quiet ground.
  */
 
 import { phraseStateAt } from "@/engine/phrases";
@@ -64,7 +65,7 @@ export interface LoopPlan {
   loopBars: number;
   /** Bars of crossfade. A whole number, always. */
   crossfadeBars: number;
-  /** The same, in samples — the shorter of the two regions if they differ. */
+  /** The same, in samples: the shorter of the two regions if they differ. */
   crossfadeSamples: number;
   /** First bar of the material folded back over the head. Always `loopBars`. */
   tailFromBar: number;
@@ -73,10 +74,9 @@ export interface LoopPlan {
   /**
    * What the search could not avoid. Empty is the good case, and the usual one.
    *
-   * Not an error: a loop with a fill in its crossfade is still seamless at the
-   * wrap, it just has a moment in it that a careful listener would notice. The
-   * caller reports these rather than failing, because a slightly untidy loop is
-   * more use than no loop.
+   * These are warnings rather than errors. A loop with a fill in its crossfade
+   * is still seamless at the wrap; it just has a moment in it that a careful
+   * listener would notice. The caller reports them and carries on.
    */
   compromises: string[];
 }
@@ -88,8 +88,8 @@ function regionFaults(spec: TrackSpec, arrangement: Arrangement, from: number, b
     const state = phraseStateAt(spec, bar);
     if (state.fill > 0) faults.push(`a fill at bar ${bar}`);
     if (state.phrase.dropout) faults.push(`a drop-out at bar ${bar}`);
-    // A boundary *at* `from` is fine — that is the loop starting on a section,
-    // which is tidy. One inside the overlap is not.
+    // A boundary *at* `from` is fine: the loop simply starts on a section.
+    // A boundary inside the overlap counts as a fault.
     if (bar > from && sectionAtBar(arrangement, bar).startBar === bar) {
       faults.push(`a section change at bar ${bar}`);
     }
@@ -100,7 +100,7 @@ function regionFaults(spec: TrackSpec, arrangement: Arrangement, from: number, b
 /**
  * Choose the loop length and crossfade for a spec.
  *
- * Pure, and cheap — it reads the phrase and section layers, which are memoised,
+ * Pure and cheap: it reads the phrase and section layers, which are memoised,
  * and renders nothing. Safe to call before a render to show someone what they
  * are about to get.
  */

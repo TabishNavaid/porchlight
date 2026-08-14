@@ -1,7 +1,7 @@
 /**
  * Felt Piano. A piano with the felt down, in a room, and nothing else at all.
  *
- * No drums, no bass, no melody — piano and room tone, as SPEC-V2 asks. The
+ * No drums, no bass, no melody: piano and room tone only. The
  * faders are how a pack says that, and it is the reason `StylePack` carries a
  * mix at all: without it this would have been Chillhop with a quiet kit.
  * Surface noise goes *up*, because a recording this bare is mostly room.
@@ -36,9 +36,9 @@ export const FELT_PIANO: StylePack = {
   arc: "flat",
   mix: { drums: 0, bass: 0, melody: 0, space: 58, crackle: 44, tapeDust: 46 },
   /**
-   * No trim, deliberately. Measured −31.8 dB RMS, nine decibels below where the
-   * other thirteen are put — and "piano and room tone only" is supposed to be
-   * the quiet one. The exception is the point of it.
+   * No trim, deliberately. This renders at -31.8 dB RMS, nine decibels below
+   * where the other thirteen are put. Piano and room tone only is supposed to
+   * be the quiet one, so it is the one exception to the level target.
    */
   trimDb: 0,
 };

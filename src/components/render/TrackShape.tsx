@@ -5,7 +5,7 @@
  * written so far.
  *
  * The outline underneath is `composeBar` over every sampled bar, summed over
- * what is sounding in it — the whole shape of the track, available before a
+ * what is sounding in it, which gives the whole shape of the track before a
  * single sample exists. The solid one on top is the real thing: max-abs
  * envelopes off the renderer, a hundred and twenty-eight points per segment,
  * appended as each segment lands.
@@ -126,7 +126,8 @@ export function TrackShape({
           />
         ))}
 
-        {/* The whole track, dim: you can see what is coming, not just what is done. */}
+        {/* The whole track, dim, so what is coming stays visible alongside what
+            is already done. */}
         <path d={path} className="fill-bone-faint" opacity={written ? 0.2 : 0.16} />
         {/* What is actually on disk. Falls back to the outline before the first
             segment lands, so the stage is never blank. */}

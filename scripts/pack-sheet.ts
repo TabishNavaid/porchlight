@@ -1,13 +1,14 @@
 /**
- * Thirty seconds of every pack, same seed, back to back.
+ * Thirty seconds of every pack, same seed, back to back in one WAV.
  *
- * The question this answers is the only one that matters about a pack layer:
- * are these fourteen styles or one style in fourteen coats. It cannot be
- * judged programmatically — two packs can differ on every parameter and still
- * sound like each other — so it is rendered for listening and measured
- * elsewhere.
+ * Writes `out/packs/pack-sheet-<seed>.wav` and prints a running order giving
+ * each pack's tempo, feel, kit, voicing, fx and rendered level, followed by the
+ * level spread across the set. Whether fourteen packs are fourteen styles cannot
+ * be judged programmatically, because two packs can differ on every parameter
+ * and still sound like each other, so this file exists to be listened to.
+ * `pack-distance.ts` measures the same thirty seconds.
  *
- * Order is the registry's: the five structural stress tests first.
+ * Order is the registry's, which puts the five structural stress tests first.
  *
  *   npx tsx scripts/pack-sheet.ts [--seconds 30] [--seed 3f2a91c]
  */
@@ -105,7 +106,7 @@ async function main(): Promise<void> {
   });
 
   // The spread is the number the pack trims exist to hold down. Felt Piano is
-  // out of it on purpose — "piano and room tone only" is meant to be quiet — so
+  // excluded on purpose ("piano and room tone only" is meant to be quiet), so
   // it is reported separately rather than allowed to widen a range it is not in.
   const trimmed = levels.filter((level) => level.name !== "Felt Piano").map((level) => level.rms);
   const quiet = levels.find((level) => level.name === "Felt Piano");

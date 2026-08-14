@@ -23,10 +23,10 @@ export function mulberry32(a: number): Rng {
 /**
  * Independent streams within a single bar.
  *
- * The base derivation is the one in the spec: `seed ^ imul(bar + 1, 2654435761)`
- * (that is stream 0). Each musical voice then gets its own stream so that, say,
- * changing how many melody notes we draw cannot shift the drum pattern. Still a
- * pure function of (seed, bar) — just a wider one.
+ * The base derivation is `seed ^ imul(bar + 1, 2654435761)` (that is stream 0).
+ * Each musical voice then gets its own stream so that, say, changing how many
+ * melody notes we draw cannot shift the drum pattern. It is still a pure
+ * function of (seed, bar), just a wider one.
  */
 export const Stream = {
   BASE: 0,
@@ -44,7 +44,7 @@ export const Stream = {
 } as const;
 export type StreamId = (typeof Stream)[keyof typeof Stream];
 
-/** The seed for one bar, per the spec. */
+/** The seed for one bar. */
 export function barSeed(seed: number, bar: number): number {
   return (seed ^ Math.imul(bar + 1, 2654435761)) >>> 0;
 }
@@ -57,8 +57,8 @@ export function barRng(seed: number, bar: number, stream: StreamId = Stream.BASE
 }
 
 /**
- * A stream for one note inside a bar, for voices that need noise — a plucked
- * string's excitation burst, a struck bar's exciter.
+ * A stream for one note inside a bar, for voices that need noise (a plucked
+ * string's excitation burst, a struck bar's exciter).
  *
  * Derived from the note's index rather than drawn in sequence, deliberately. A
  * note that the mixer discards because it anticipated the very start of a

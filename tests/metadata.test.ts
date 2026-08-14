@@ -1,11 +1,11 @@
 /**
- * The text that leaves the product.
+ * The text that ships beside a track.
  *
- * A description block and a chapter list are not audio, so nothing about them is
- * hard — which is exactly why they are worth pinning. The failure mode is not a
- * crash, it is twenty files that look right and are silently ignored by the site
- * they were written for, or a licence sentence that has drifted from the one in
- * the guide. Both are invisible until somebody uses them.
+ * A description block and a chapter list involve no hard problems, which is why
+ * they are worth pinning. They fail quietly: twenty files that look right and
+ * are silently ignored by the site they were written for, or a licence sentence
+ * that has drifted from the one in the guide. Both stay invisible until somebody
+ * uses them.
  */
 
 import { describe, expect, it } from "vitest";
@@ -71,10 +71,10 @@ describe("chapters", () => {
   });
 
   /**
-   * The first version of this labelled every chapter with its chord bank, and a
-   * gentle arc never changes bank — so an hour came out as seven consecutive
-   * chapters all reading "Late Library". Distinct labels are the property; the
-   * part number is how it is met.
+   * Labelling a chapter with its chord bank alone is not enough: a gentle arc
+   * never changes bank, so an hour comes out as seven consecutive chapters all
+   * reading "Late Library". Distinct labels are the property; the part number is
+   * how it is met.
    */
   it("gives every chapter a label distinct from its neighbour", () => {
     const list = chapters(spec);
@@ -97,9 +97,9 @@ describe("chapters", () => {
   });
 
   /**
-   * A three-minute track has one section, so it has one chapter, and one chapter
-   * is not a chapter list. The point is that this is *said* rather than written
-   * out as a list that will be quietly ignored.
+   * A three-minute track has one section, so it produces one chapter, which is
+   * too short a list for a site to show. The metadata says so rather than
+   * writing out a list that will be quietly ignored.
    */
   it("reports when the list is too short to be shown at all", () => {
     const short = packToSpec(CHILLHOP, SEED, { minutes: 3 });
@@ -138,10 +138,9 @@ describe("the description block", () => {
   });
 
   /**
-   * SPEC-V2 §6 asks for the licence in the same words in the guide, the README
-   * and this block. The only way three copies stay identical is for there to be
-   * one, so this asserts the block quotes the glossary rather than paraphrasing
-   * it — a paraphrase is how three sources of truth start.
+   * The licence appears in the same words in the guide, the README and this
+   * block. Three copies only stay identical if there is one source, so this
+   * asserts the block quotes the glossary rather than paraphrasing it.
    */
   it("quotes the glossary's licence sentence rather than restating it", () => {
     expect(describeTrack(sidecar)).toContain(GLOSSARY_BY_ID.licence.short);

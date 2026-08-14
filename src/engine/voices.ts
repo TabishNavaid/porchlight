@@ -5,25 +5,24 @@
  * reason. Chrome's OfflineAudioContext keeps charging for a source node every
  * render quantum after it has finished playing, and Tone.js creates a fresh
  * oscillator per note. A sixty-minute track is roughly ten thousand notes, so
- * render time grew with the square of the segment length: the synths alone cost
- * more than six seconds per minute of audio, against a budget of about two.
+ * render time grows with the square of the segment length: the synths alone
+ * cost more than six seconds per minute of audio, against a budget of about
+ * two.
  *
  * Writing the notes into a buffer instead makes the cost proportional to the
- * notes actually sounding, which is what it should have been. Tone still owns
- * everything downstream — buses, ducking, filter, tape wow, reverb, delay —
- * because native code is genuinely good at those and there is one of each.
+ * notes actually sounding. Tone still owns everything downstream (buses,
+ * ducking, filter, tape wow, reverb, delay) because native code is good at
+ * those and there is one of each.
  *
- * A note on FM. The first version of this file assumed frequency modulation was
- * the expensive option, because Tone's FM synth was: two oscillator *nodes* and
- * a modulation envelope per voice. That is a property of the node graph, not of
- * the technique. Done here, an FM voice is two table lookups per sample against
- * the wavetable's two — the same cost — so the engine offers both and styles
- * choose. What was actually expensive has been removed either way.
+ * A note on FM. Tone's FM synth is expensive because it uses two oscillator
+ * *nodes* and a modulation envelope per voice, which is a property of the node
+ * graph rather than of the technique. Written out here, an FM voice costs two
+ * table lookups per sample against the wavetable's two, so the engine offers
+ * both and a style pack chooses.
  *
  * Because a voice is per-sample arithmetic rather than a node, twenty of them
- * cost about what three do. That is the whole reason the engine can afford a
- * different set of instruments per style pack instead of the same six routed
- * through different chords.
+ * cost about what three do, which is what lets the engine afford a different
+ * set of instruments per style pack.
  */
 
 import { mulberry32, type Rng } from "./rng";
@@ -101,11 +100,11 @@ export interface FmVoice extends VoiceCommon {
  * Karplus-Strong: a noise burst circulating in a delay line one period long,
  * losing its high partials a little on every trip round.
  *
- * It sounds like a physical string because it approximately is one — the delay
+ * It sounds like a physical string because it approximately is one: the delay
  * line is the string, the averaging filter is the energy the string loses to
  * the air and the bridge, and the burst is the pluck. Forty lines of arithmetic
- * gets nylon guitar, harp, kalimba, koto and muted electric, none of which any
- * amount of additive or FM tinkering was going to reach.
+ * gets nylon guitar, harp, kalimba, koto and muted electric, none of which
+ * additive or FM synthesis reaches.
  *
  * Three numbers carry the instrument:
  *
@@ -115,22 +114,22 @@ export interface FmVoice extends VoiceCommon {
  *    it is how long the note rings.
  *  - `pickPosition` notches out the harmonics that have a node where the string
  *    was plucked. Half way along is hollow, near the bridge is nasal and thin.
- *    This is a real string's geometry, not an effect bolted on afterwards.
+ *    This is a real string's geometry rather than an effect bolted on after.
  */
 export interface PluckVoice extends VoiceCommon {
   kind: "pluck";
   /** High-frequency content in the excitation. 0 is a thumb, 1 is a fingernail. */
   readonly brightness: number;
   /**
-   * Loop gain per *period*, not per sample. 0.99 sustains like a harp, 0.90 is
-   * a muted thumb pluck. Per period rather than per sample so that a note an
-   * octave up rings for the same length of time instead of a quarter as long.
+   * Loop gain per *period* rather than per sample. 0.99 sustains like a harp,
+   * 0.90 is a muted thumb pluck. Per period, so that a note an octave up rings
+   * for the same length of time instead of a quarter as long.
    */
   readonly damping: number;
   /** Where the string was plucked, as a fraction of its length. 0.5 hollow, 0.1 nasal. */
   readonly pickPosition: number;
   /**
-   * Seconds of ring-out to allow. A cap, not a decay time: a low note at
+   * Seconds of ring-out to allow. A cap rather than a decay time: a low note at
    * `damping` 0.99 would otherwise ring for twelve seconds and make every
    * mixing window in the graph that much larger.
    */
@@ -140,20 +139,21 @@ export interface PluckVoice extends VoiceCommon {
 /**
  * Modal: a bank of resonators, struck once.
  *
- * A struck bar is not a harmonic series. Its modes sit wherever the geometry of
- * the bar puts them — a marimba's second mode is 3.9 times its first, not 2 —
- * and that ratio set *is* the material. Wood, metal and glass differ by these
- * numbers before they differ by anything else, which is why one voice covers
- * marimba, vibraphone, kalimba and bell.
+ * A struck bar has no harmonic series. Its modes sit wherever the geometry of
+ * the bar puts them (a marimba's second mode is 3.9 times its first) and that
+ * ratio set *is* the material. Wood, metal and glass differ by these numbers
+ * before they differ by anything else, which is why one voice covers marimba,
+ * vibraphone, kalimba and bell.
  *
  * Each mode is a two-pole resonator hit by the same short exciter, which is the
  * physical picture: one strike, many things ringing at once, each losing energy
  * at its own rate.
  *
- * `decays` is the parameter people leave out and then wonder why it sounds
- * synthetic. Real bars shed their high modes far faster than their fundamental
- * — a marimba's ninth-partial ring is gone in a tenth of the time the body
- * takes. Give every mode the same decay and the result is a chord, not a bar.
+ * `decays` is the parameter that gets left out, and leaving it out is what
+ * makes a modal voice sound synthetic. Real bars shed their high modes far
+ * faster than their fundamental, and a marimba's ninth-partial ring is gone in
+ * a tenth of the time the body takes. Give every mode the same decay and the
+ * result is a chord of sine waves.
  */
 export interface ModalVoice extends VoiceCommon {
   kind: "modal";
@@ -161,12 +161,12 @@ export interface ModalVoice extends VoiceCommon {
   readonly ratios: readonly number[];
   /** Level of each mode at the strike. Same length as `ratios`. */
   readonly amplitudes: readonly number[];
-  /** Seconds to −60 dB for each mode. Must fall as the ratios rise. */
+  /** Seconds to -60 dB for each mode. Must fall as the ratios rise. */
   readonly decays: readonly number[];
   /**
    * How hard and how broad the strike is.
    *
-   * `strikeMs` is the exciter's length — a short one excites everything evenly,
+   * `strikeMs` is the exciter's length: a short one excites every mode evenly,
    * a longer one favours the lower modes, which is the difference between a
    * hard mallet and a soft one. `strikeNoise` mixes noise into the impulse; at
    * zero it is a pure click and the bar rings cleanly, higher and there is wood
@@ -175,19 +175,19 @@ export interface ModalVoice extends VoiceCommon {
   readonly strikeMs: number;
   readonly strikeNoise: number;
   /**
-   * The mallet, which is not the bar.
+   * The mallet, which is separate from the bar.
    *
    * A struck bar has two sources and the resonator bank is only one of them.
    * The other is the object doing the striking: a broadband click, two to eight
    * milliseconds, that carries most of what identifies the instrument in the
-   * first twenty. Without it the modal voices measured 26–28 dB down on the FM
-   * tine through 3–8 kHz and 22 dB down above that, with a centroid of 511 Hz
-   * against the tine's 1474 — an instrument with no attack.
+   * first twenty. Without it the modal voices measure 26 to 28 dB down on the
+   * FM tine through 3 to 8 kHz and 22 dB down above that, with a centroid of
+   * 511 Hz against the tine's 1474, which is an instrument with no attack.
    *
    * It cannot be recovered from the modes. The upper partials are deliberately
    * steep, so by the time they would supply any top they are already gone, and
    * slowing them to fix the attack would make the bar wrong to fix the mallet.
-   * So it is its own burst, filtered and levelled per instrument: hard wood
+   * So it is its own burst, filtered and levelled per instrument: a hard wood
    * mallet on rosewood is brighter and shorter than a felt hammer on metal, and
    * a thumb is neither.
    */
@@ -213,12 +213,12 @@ export interface ModalVoice extends VoiceCommon {
  * its own.
  *
  * The two envelopes must not agree. A pad whose cutoff opens as its amplitude
- * opens is a synth preset — the filter sweep is heard as part of the note, one
- * gesture per chord, and it stops being a pad the moment you notice it. A real
- * one has a slow amplitude swell and a filter that is already somewhere else in
- * its own cycle when the chord arrives, so no two chords are coloured the same
- * way. That is why the filter runs off `NoteRequest.time` — absolute track
- * seconds — and not off the note.
+ * opens reads as a synth preset: the filter sweep is heard as part of the note,
+ * one gesture per chord, and it stops sounding like a pad as soon as a listener
+ * notices it. A real one has a slow amplitude swell and a filter that is
+ * already somewhere else in its own cycle when the chord arrives, so no two
+ * chords are coloured the same way. That is why the filter runs off
+ * `NoteRequest.time`, which is absolute track seconds, rather than off the note.
  *
  * The detuning is the other half. Three to seven copies a few cents apart beat
  * against each other at a rate set by the spread, which is what fills the sound
@@ -250,13 +250,13 @@ export interface PadVoice extends VoiceCommon {
  * two vowels.
  *
  * What makes something read as a voice rather than as a filtered saw is that
- * the formants do not move with the pitch — a soprano and a bass singing "ah"
- * put energy in the same places — and that they move *slowly on their own*, the
+ * the formants do not move with the pitch (a soprano and a bass singing "ah"
+ * put energy in the same places) and that they move *slowly on their own*, the
  * way a mouth changes shape. A static formant filter sounds like an effect. The
  * drift between two vowels over eight to sixteen bars is the instrument.
  *
- * Frequencies in Hz, from VOICES.md §4.5: ah 730/1090/2440, oo 300/870/2240,
- * ee 270/2290/3010.
+ * Formant frequencies in Hz: ah 730/1090/2440, oo 300/870/2240, ee
+ * 270/2290/3010.
  */
 export interface FormantVoice extends VoiceCommon {
   kind: "formant";
@@ -292,11 +292,11 @@ export interface NoteRequest {
    * restart per note.
    *
    * A pad's filter is the case this exists for. If its cutoff sweep begins when
-   * a note begins, the sweep is heard as part of the note and the result is a
-   * synth preset — the whole character of a pad is that the filter is somewhere
-   * else in its own cycle each time a chord arrives. Phase-locking to track
-   * time also keeps a chunked render identical to a continuous one, which is
-   * the same reason the graph's own LFOs take a phase rather than a start.
+   * a note begins, the sweep is heard as part of the note and the result reads
+   * as a synth preset. The whole character of a pad is that the filter is
+   * somewhere else in its own cycle each time a chord arrives. Phase-locking to
+   * track time also keeps a chunked render identical to a continuous one, which
+   * is the same reason the graph's own LFOs take a phase rather than a start.
    *
    * Defaults to 0 for callers that have no clock, which costs them only the
    * drift they were not using.
@@ -311,7 +311,7 @@ export interface NoteRequest {
  * context and no state that survives the call, which is what keeps a voice
  * cheap enough that a style pack can have its own set of them.
  *
- * `rng` is deterministic in (seed, bar, part, note index) — see `noteRng`. A
+ * `rng` is deterministic in (seed, bar, part, note index); see `noteRng`. A
  * voice that needs noise, and a plucked string does, must take it from there
  * rather than from `Math.random`, or two renders of the same bar stop matching.
  */
@@ -321,9 +321,9 @@ export interface Voice {
    * Seconds a note keeps sounding past the end of its hold.
    *
    * The mixer sizes its working buffer from the longest tail in the graph. A
-   * voice that under-reports gets truncated — and truncated at a different
-   * point either side of a segment join, because the two sides tile their
-   * windows differently, which is a click rather than a shortened note.
+   * voice that under-reports gets truncated, and truncated at a different point
+   * either side of a segment join, because the two sides tile their windows
+   * differently, which gives a click rather than a shortened note.
    */
   readonly tail: number;
   render(out: Float32Array, offset: number, note: NoteRequest, rng: Rng): void;
@@ -346,17 +346,17 @@ const CALIBRATION_NOTE: NoteRequest = {
 /**
  * Energy per second of the default keys voice, at the calibration note.
  *
- * Every voice is trimmed to this. Peak-normalising per note — which is what the
- * pluck and the modal renderer do internally, and rightly, for headroom — says
+ * Every voice is trimmed to this. Peak-normalising per note, which is what the
+ * pluck and the modal renderer do internally and rightly for headroom, says
  * nothing about how loud a voice *is*: a marimba whose partials are gone in a
  * tenth of a second and a bell that rings for three can share a peak and sit
- * 6 dB apart, which is exactly what they measured at (−18.0 against −15.5 dBFS,
- * with the FM tine 6.4 dB above the marimba). Swapping a voice would then swap
- * the perceived level of the part for reasons unrelated to the music, and
- * whatever a pack does next has to fight that.
+ * 6 dB apart, which is what they measure at (-18.0 against -15.5 dBFS, with the
+ * FM tine 6.4 dB above the marimba). Swapping a voice would then swap the
+ * perceived level of the part for reasons unrelated to the music, and whatever
+ * a pack does next has to fight that.
  *
  * The default keys voice is the reference because the mix was balanced against
- * it. Raw, the library spanned 12.6 dB — pluck-harp 4.06 dB above it, the
+ * it. Untrimmed, the library spans 12.6 dB: pluck-harp 4.06 dB above it, the
  * marimba 8.56 dB below. Set this to 0 to disable the trim and re-measure.
  */
 const REFERENCE_VOICE_ENERGY = 0.11073;
@@ -606,7 +606,7 @@ function pluckBurst(
    * So: split the noise into a core that always survives and the top above it,
    * and let brightness scale only the top. The corner sits at twice the note,
    * so the core is the fundamental and the octave above whatever is being
-   * played — at a fixed corner a high note would have no core at all.
+   * played. At a fixed corner a high note would have no core at all.
    */
   const corner = 1 - Math.exp(-2 * Math.PI * Math.min(0.45, (2 * frequency) / sampleRate));
   const core = new Float32Array(length);
@@ -655,13 +655,13 @@ function clamp01(value: number): number {
 /**
  * Strike a bank of resonators and let them ring.
  *
- * Each mode is a two-pole resonator: `y = x + 2r·cos(w)·y[-1] − r²·y[-2]`. Fed
+ * Each mode is a two-pole resonator: `y = x + 2r·cos(w)·y[-1] - r²·y[-2]`. Fed
  * an impulse it produces a decaying sinusoid at `w`, losing 60 dB over the
  * mode's own decay time, which is a struck bar's physics written out in three
  * multiplies. The same exciter goes into every mode, because a bar is hit once.
  *
- * Modes above Nyquist are skipped rather than aliased — a bell's 8.93 ratio on
- * a high note is past 20 kHz, and folding it back would put a whistle exactly
+ * Modes above Nyquist are skipped rather than aliased. A bell's 8.93 ratio on a
+ * high note is past 20 kHz, and folding it back would put a whistle exactly
  * where the instrument is supposed to be silent.
  */
 function renderModal(
@@ -710,7 +710,7 @@ function renderModal(
     const r = Math.pow(10, -3 / (Math.max(0.01, spec.decays[m]) * sampleRate));
     coefA[m] = 2 * r * Math.cos(w);
     coefB[m] = -(r * r);
-    // Resonator gain rises with Q; normalising by (1 − r) keeps a long mode
+    // Resonator gain rises with Q; normalising by (1 - r) keeps a long mode
     // from arriving thirty decibels louder than a short one.
     gain[m] = spec.amplitudes[m] * (1 - r);
     live++;
@@ -891,7 +891,7 @@ function renderFormant(
     const t = i / sr;
     const clock = start + t;
 
-    // The mouth changes shape on its own schedule, not on the note's.
+    // The mouth changes shape on its own schedule rather than on the note's.
     const blend = 0.5 - 0.5 * Math.cos(driftRate * clock);
 
     const source = polyBlepSaw(phase, increment) * (1 - spec.breath) + (rng() * 2 - 1) * spec.breath;
@@ -929,7 +929,7 @@ function renderPluck(
    * The loop has to delay by exactly one period. The averaging filter already
    * contributes half a sample, so the delay line and an allpass have to supply
    * the rest between them. Rounding the delay line to a whole number of samples
-   * and leaving it there — which is what the textbook version does — quantises
+   * and leaving it there, which is what the textbook version does, quantises
    * the pitch, and the error grows as the note falls: at 44.1 kHz a low E comes
    * out several cents sharp, which reads as the bass and the pluck disagreeing
    * rather than as anything being out of tune.
@@ -1027,10 +1027,10 @@ export const KEYS_FM_VOICE: FmVoice = {
 /**
  * The rest of the harmonicity family.
  *
- * These are one number apart from each other and from the tine above, and they
- * are not variations on a sound — they are different instruments. That is the
- * argument for style packs owning this parameter: a chord bank can change which
- * notes play, and only this can change what plays them.
+ * These sit one number apart from each other and from the tine above, and each
+ * is a different instrument rather than a variation on one sound. That is the
+ * argument for style packs owning this parameter: a chord bank changes which
+ * notes play, and only this changes what plays them.
  */
 export const FM_HOLLOW: FmVoice = {
   id: "fm-hollow",
@@ -1137,7 +1137,7 @@ export interface InstrumentSpec {
 
 /* ------------------------------------------------------ pads and vowels */
 
-/** Vowel formants, Hz, from VOICES.md §4.5. */
+/** Vowel formants, in Hz. */
 export const VOWEL_AH: readonly [number, number, number] = [730, 1090, 2440];
 export const VOWEL_OO: readonly [number, number, number] = [300, 870, 2240];
 export const VOWEL_EE: readonly [number, number, number] = [270, 2290, 3010];
@@ -1219,10 +1219,10 @@ export const VOX_OO_EE: FormantVoice = {
 /* ----------------------------------------------------- struck bars and bells */
 
 /**
- * Ratios are from VOICES.md §4.3. The decays are not in that table and matter
- * as much: every one of these falls steeply with the mode, because that is what
- * separates a struck bar from a chord of sine waves. The fundamental carries
- * the note; the upper modes are the strike, and they are gone long before it is.
+ * The decays below matter as much as the mode ratios: every one of them falls
+ * steeply with the mode, because that is what separates a struck bar from a
+ * chord of sine waves. The fundamental carries the note; the upper modes are
+ * the strike, and they are gone long before it is.
  */
 
 /** Marimba: rosewood. 3.9 and 9.2, and the top mode is gone in a sixteenth of a second. */
@@ -1269,7 +1269,7 @@ export const MODAL_KALIMBA: ModalVoice = {
   decays: [0.85, 0.2, 0.07],
   strikeMs: 1.6,
   strikeNoise: 0.45,
-  // A thumbnail, not a mallet: between the two, and drier than either.
+  // A thumbnail rather than a mallet: between the two, and drier than either.
   mallet: { level: 0.11, centreHz: 3400, q: 2.2, ms: 3.5 },
   tremoloHz: 0,
   tremoloDepth: 0,
@@ -1277,9 +1277,9 @@ export const MODAL_KALIMBA: ModalVoice = {
 };
 
 /**
- * Bell: four modes, and 2.76 is the one doing the work — an interval above the
- * fundamental that no harmonic instrument has, which is why a bell announces
- * itself within a single note.
+ * Bell: four modes, and 2.76 is the one doing the work. It is an interval above
+ * the fundamental that no harmonic instrument has, which is why a bell
+ * announces itself within a single note.
  */
 export const MODAL_BELL: ModalVoice = {
   id: "modal-bell",

@@ -1,16 +1,15 @@
 /**
- * The space a pack plays in.
+ * The space a track plays in.
  *
- * Every pack currently shares one FX chain, which is the last place the engine
- * makes everything sound like one record. A felt piano in a large room and a
- * Rhodes in a small dead one are different worlds playing the same notes, and
- * no amount of new synthesis reaches that — the room is not a property of the
- * instrument.
+ * A felt piano in a large room and a Rhodes in a small dead one are different
+ * worlds playing the same notes. The room is not a property of the instrument,
+ * so no amount of new synthesis reaches it and the space is carried separately,
+ * as a profile named on the spec.
  *
- * These are the *character* settings, not the user's controls. The studio's
- * space, warmth and wobble faders still do what they did; a profile decides
- * what those faders are moving through. So `space` at 45 means one thing in a
- * small dead room and another in a hall, which is the point.
+ * These are character settings rather than user controls. The studio's space,
+ * warmth and wobble faders keep their meaning; a profile decides what those
+ * faders are moving through, so `space` at 45 gives a different result in a
+ * small dead room than in a hall.
  */
 
 export type FxProfileId = "room" | "hall" | "close" | "tape";
@@ -34,9 +33,9 @@ export interface FxProfile {
   reverbPreDelay: number;
 
   /**
-   * Tape saturation on the melodic bus, 0–1.
+   * Tape saturation on the melodic bus, 0 to 1.
    *
-   * Zero is a true bypass — the curve is the identity — so a profile that wants
+   * Zero is a true bypass (the curve is the identity), so a profile that wants
    * nothing here costs nothing and cannot colour the sound by accident.
    */
   saturation: number;
@@ -45,9 +44,9 @@ export interface FxProfile {
    * Multiplier on the cutoff the warmth fader and the mood between them ask
    * for, and the slope of that filter.
    *
-   * Slope is the half that is not a volume control. At −12 dB/octave the filter
-   * is a tilt and the top is still present; at −48 it is a wall, and the same
-   * cutoff frequency becomes a completely different instrument.
+   * Slope matters as much as the cutoff. At -12 dB/octave the filter is a tilt
+   * and the top is still present; at -48 it is a wall, and the same cutoff
+   * frequency gives a completely different instrument.
    */
   filterScale: number;
   filterSlope: -12 | -24 | -48;
@@ -58,7 +57,7 @@ export interface FxProfile {
 }
 
 const PROFILES: Record<FxProfileId, FxProfile> = {
-  /** What the engine has always done. The default, so nothing existing moves. */
+  /** The default: a moderate room, no saturation, a gentle filter slope. */
   room: {
     id: "room",
     label: "Room",

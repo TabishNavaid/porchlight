@@ -1,7 +1,7 @@
 /**
  * Browser-side handle on the audio Worker.
  *
- * If the Worker cannot be created — an old browser, a strict CSP — this falls
+ * If the Worker cannot be created (an old browser, a strict CSP) this falls
  * back to doing the same work inline rather than failing the render. The page
  * stutters a little; the file is identical.
  */

@@ -1,13 +1,10 @@
 /**
  * Brings the app up once, before any browser suite runs.
  *
- * This used to live in each browser suite's `beforeAll`, which meant
- * `next build` was spawned from inside a worker while the render suites were
- * saturating the machine — two suites racing to build the same directory. It
- * failed roughly one run in two, and not always the same file: sometimes the
- * accessibility suite, sometimes the render queue's. A test that is red half
- * the time is worse than one that is red, because people stop reading it, and
- * one of these is gating a release requirement.
+ * Building from a suite's own `beforeAll` spawns `next build` inside a worker
+ * while the render suites saturate the machine, and two browser suites then race
+ * to build the same directory. That fails intermittently, in whichever suite
+ * loses the race.
  *
  * Vitest runs a global setup once, in the main process, before any worker
  * starts. Nothing competes with the build, and it happens exactly once however

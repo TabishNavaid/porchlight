@@ -111,21 +111,20 @@ export function StudioClient() {
       <Announcer message={announcement} />
 
       {/*
-        The page needs a level-one heading and the design does not need a title
-        above the strip — the nav marks which page this is and the loop strip is
-        the one thing allowed to be loud here. Removing the old "Studio" header
-        took the h1 with it, which axe caught.
+        The page needs a level-one heading, and the design does not need a
+        visible title above the strip: the nav marks which page this is, and the
+        loop strip is the one thing allowed to be loud here. Hidden rather than
+        absent, so the heading order stays valid.
       */}
       <h1 className="sr-only">Studio</h1>
 
       {/*
-        Three tiers, and the whole point of the page is that they do not look
-        alike. One: the loop strip, alone, lit, unbordered. Two: what is playing
-        and which track it is, grouped by a tonal shift and nothing else.
-        Three: the controls, as rows on the page surface with no container at
-        all. Five cards at one elevation is what made this read as a settings
-        panel, and the mood list — the tallest, densest thing here — outranked
-        the strip that is supposed to be the signature.
+        Three tiers, deliberately unlike each other. One: the loop strip, alone,
+        lit, unbordered. Two: what is playing and which track it is, grouped by
+        a tonal shift and nothing else. Three: the controls, as rows on the page
+        surface with no container at all. Putting all of it on cards at one
+        elevation makes the page read as a settings panel and lets the chord
+        bank list, the tallest and densest block here, outrank the strip.
       */}
 
       <section className="relative mx-auto w-full max-w-6xl px-5 pb-14 pt-10">
@@ -264,11 +263,11 @@ export function StudioClient() {
         <div className="flex flex-col gap-12">
           <Group title="Chord bank" tip="mood">
             {/*
-              Secondary now, and inside the pack rather than beside it. A pack
-              owns which banks belong to it — Chillhop's four are not Drone's
-              two — so this offers the pack's own and nothing else. Before, the
-              studio showed all eight as though a bank were a style, which is
-              the confusion the pack layer exists to end.
+              Secondary, and inside the pack rather than beside it. A pack owns
+              which banks belong to it (Chillhop's four are not Drone's two), so
+              this offers the pack's own and nothing else. Offering all eight
+              here would present a chord bank as though it were a style, which
+              is the confusion the pack layer exists to prevent.
             */}
             <fieldset>
               <legend className="sr-only">Chord bank</legend>
@@ -306,11 +305,11 @@ export function StudioClient() {
           </Group>
 
           {/*
-            What the pack is made of, and it was invisible until now: five spec
-            fields with URL parameters and no control anywhere. They are the
-            whole reason two styles sound different, so somebody should be able
-            to read that Halftime means an 808 under a halftime grammar, wide
-            open chords low down, in a hall — without opening the source.
+            What the pack is made of: five spec fields that also travel as URL
+            parameters. They are the whole reason two styles sound different, so
+            they get controls of their own; somebody can read that Halftime
+            means an 808 under a halftime grammar, with wide open chords low
+            down, in a hall, without opening the source.
 
             Downstream of the pack by construction: choosing a pack sets all
             five, and changing one says so and offers the way back.
@@ -472,9 +471,9 @@ export function StudioClient() {
 }
 
 /**
- * Tier three: a label and its rows, sitting on the page. No border, no fill, no
- * padding of its own — the grid gap is the only thing separating one group from
- * the next.
+ * Tier three: a label and its rows, sitting on the page. No border, no fill and
+ * no padding of its own; the grid gap is the only thing separating one group
+ * from the next.
  */
 function Group({
   title,
@@ -500,7 +499,7 @@ function Group({
  * One line of the composition: what it is called, and what it is set to.
  *
  * A label and a value on one baseline rather than a labelled card, because
- * these five are a description of the pack that happens to be editable — the
+ * these five are a description of the pack that happens to be editable; the
  * reading comes first and the changing second.
  */
 function Detail({

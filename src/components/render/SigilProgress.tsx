@@ -4,10 +4,9 @@
  * The track's mark, drawing itself in as the file is written.
  *
  * The rings reveal in order, each over its own slice of the progress, so the
- * mark is a readout as well as an identity — glance at it and you know roughly
- * how far along the render is without reading a number. When it is complete the
- * mark is complete, which is a better finish than a bar reaching the right-hand
- * end and disappearing.
+ * mark works as a readout as well as an identity: a glance says roughly how far
+ * along the render is without reading a number, and the mark is complete when
+ * the file is.
  */
 
 import { arcPath, sigil, sigilTint } from "@/components/SeedSigil";
@@ -74,7 +73,7 @@ export function SigilProgress({
         );
       })}
 
-      {/* The centre lands last: the mark is only itself once the file is whole. */}
+      {/* The centre is drawn last, so it only appears at 100 per cent. */}
       <circle
         cx={50}
         cy={50}

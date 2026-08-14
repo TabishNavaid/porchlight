@@ -18,8 +18,8 @@ export default function GuidePage() {
     /*
       A reading page. One measure of about seventy characters, leading loose
       enough to sit with for ten minutes, and no ornament that is not doing
-      work. The contents used to be a bordered box, which was the last card in
-      the build; it is a row of links now, separated by tone.
+      work. The contents list is a row of links separated by tone, with no
+      border round it.
     */
     <main className="mx-auto w-full max-w-3xl flex-1 px-5 pb-24 pt-14">
       <h1 className="font-display text-title tracking-tight">Guide</h1>

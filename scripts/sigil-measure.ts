@@ -1,18 +1,22 @@
 /**
  * How confusable are two sigils?
  *
- * Rasterises every mark at inspection size and at library-row size and takes
- * the cosine distance between every pair, three ways:
+ * Rasterises every mark at inspection size (64px) and at library-row size
+ * (24px) and takes the cosine distance between every pair, three ways:
  *
- *   geometry  the alpha channel alone — shape only, blind to tint
- *   rgb       premultiplied colour, which is the obvious way to include tint
+ *   geometry  the alpha channel alone: shape only, blind to tint
+ *   rgb       premultiplied colour, the obvious way to include tint
  *   combined  geometry times hue, where hue is the angle in the CIELAB chroma
  *             plane rather than a direction in RGB
  *
- * The three disagree, and the disagreement is the point. Warm colours are very
- * nearly collinear in RGB, so an RGB metric barely registers a gold-to-copper
- * shift that the eye reads instantly. Reporting only the RGB number would say
- * tinting achieved nothing, which is false.
+ * A larger number means two marks are further apart. Each size prints min, p5,
+ * median and max for the three metrics, plus ink coverage; the 24px block also
+ * lists the six closest pairs by geometry with the ΔE00 between their tints.
+ *
+ * The three metrics disagree, and the disagreement is the point. Warm colours
+ * are nearly collinear in RGB, so an RGB metric barely registers a
+ * gold-to-copper shift that the eye reads instantly. Reading the RGB number
+ * alone would suggest tinting achieved nothing.
  *
  *   npx tsx scripts/sigil-measure.ts
  */
@@ -50,9 +54,9 @@ function svgFor(seed: number, tint: string, faceGuard = true): string {
 /**
  * How different two tints are, as a factor to discount geometric similarity by.
  *
- * CIEDE2000 rather than a cosine, because the separation now lives in lightness
- * as well as hue and a cosine through the origin is nearly blind to lightness.
- * Normalised against 30, which is a large colour difference — the reference is
+ * CIEDE2000 rather than a cosine, because the separation lives in lightness as
+ * well as hue and a cosine through the origin is nearly blind to lightness.
+ * Normalised against 30, which is a large colour difference. That reference is
  * arbitrary, so the raw dE is reported alongside every number that uses it.
  */
 const DE_REFERENCE = 30;
@@ -74,9 +78,8 @@ async function main(): Promise<void> {
   const page = await browser.newPage();
   await page.goto("about:blank");
 
-  // Two conditions. The second is the one that matters: batch-rendering twenty
-  // tracks of one style is what this product is for, and there every mark
-  // shares a hue.
+  // Two conditions. The second is the harder one: batch-rendering twenty tracks
+  // of one style gives every mark the same hue.
   for (const condition of ["different packs", "one pack"] as const) {
     const marks = NAMES.map((name, i) => {
       const seed = /^[0-9a-f]+$/i.test(name) && name.length <= 8 ? parseInt(name, 16) >>> 0 : hashString(name);

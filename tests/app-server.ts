@@ -27,12 +27,12 @@ async function reachable(url: string): Promise<boolean> {
 /**
  * Whether the server on this port is `next dev` rather than `next start`.
  *
- * This matters because the reuse below will happily point the accessibility
- * gate at whatever is already listening, and a dev build is a different
- * artifact: unminified, served through Turbopack's HMR client, and carrying
- * Next's dev overlay in the DOM. A gate that cannot tell which of the two it
- * measured is not a gate. Two signals rather than one, because either could
- * move between Next versions and a false negative here is silent.
+ * The reuse below will point the accessibility gate at whatever is already
+ * listening, and a dev build is a different artifact: unminified, served
+ * through Turbopack's HMR client, and carrying Next's dev overlay in the DOM. A
+ * gate that cannot tell which of the two it measured proves nothing. Two signals
+ * are checked rather than one, because either could move between Next versions
+ * and a false negative here is silent.
  */
 async function isDevServer(url: string): Promise<boolean> {
   try {
@@ -52,18 +52,14 @@ async function isDevServer(url: string): Promise<boolean> {
 }
 
 /**
- * Whether the thing answering on this port is *this app*.
+ * Whether the thing answering on this port is this app.
  *
- * The dev-server check below asks which build is being served and never asked
- * which product. So a completely unrelated program listening on 3100 — an
- * Electron app's helper, in the case that prompted this — answered 200, was not
- * a dev server, and was accepted as the artifact under test. Ten accessibility
- * failures came back naming `.auth-switch` and `.eyebrow`, elements that do not
- * exist in this codebase.
- *
- * That is the third time the same shape has appeared here: a check that trusts
- * an environment it did not create. Same fix as the other two — make the probe
- * say what it found.
+ * The dev-server check asks which build is being served and says nothing about
+ * which product. An unrelated program listening on 3100 (an Electron app's
+ * helper, for example) answers 200, is not a dev server, and would be accepted
+ * as the artifact under test. The accessibility suite then reports violations
+ * naming selectors such as `.auth-switch` and `.eyebrow`, which do not exist in
+ * this codebase. Reading the page title makes the probe say what it found.
  */
 async function isPorchlight(url: string): Promise<boolean> {
   try {
@@ -95,13 +91,12 @@ export async function startServer(): Promise<string> {
   if (started) return started;
 
   /**
-   * Reuse a production server that is already up, but never a dev one.
+   * Reuse a production server that is already up, and never a dev one.
    *
    * The reuse exists so a build here does not fight a server someone already
-   * had open. What it used to do as well was hand the accessibility gate a dev
-   * build without saying so — which is the failure ENGINEERING.md names: a
-   * verification path that cannot distinguish what it measured. So a dev server
-   * is now refused by default, and taking one has to be a stated choice.
+   * had open. Handing the accessibility gate a dev build without saying so
+   * leaves a verification path that cannot distinguish what it measured, so a
+   * dev server is refused unless `ALLOW_DEV_ENV=1` states the choice.
    */
   for (const port of CANDIDATE_PORTS) {
     const url = `http://localhost:${port}`;
@@ -127,26 +122,24 @@ export async function startServer(): Promise<string> {
   }
 
   /**
-   * Build somewhere of our own, from nothing.
+   * Build into a directory of this suite's own, from nothing.
    *
-   * Two reasons for each half. Its own directory because `next build` and
-   * `next dev` share `.next`, and a build landing under a running dev server is
-   * the race this used to dodge by not building at all. From nothing because a
-   * poisoned Turbopack cache once produced a build of the previous commit's
-   * markup while reporting success — the suite then failed against code that no
-   * longer existed, which is the same fault as passing against code that is not
-   * shipping. A gate is worth the extra ten seconds.
+   * The separate directory is needed because `next build` and `next dev` share
+   * `.next`, so a build here can land under a running dev server. The clean
+   * start is needed because a poisoned Turbopack cache can produce a build of an
+   * earlier commit's markup while reporting success, which leaves the suite
+   * measuring code that is not shipping. Together they cost about ten seconds.
    */
   const url = `http://localhost:${OWN_PORT}`;
 
   /**
-   * Nothing may already be on our port.
+   * Nothing may already be listening on this port.
    *
-   * `waitFor` cannot tell our server from a stranger's: if the port is taken,
-   * the spawn below fails to bind, the stranger answers 200, and the suite
-   * gates against whatever that process happens to be serving. That is how a
-   * leaked server from a previous run had this suite failing against markup two
-   * commits old — the same fault as the dev-server reuse above, one port along.
+   * `waitFor` cannot tell this suite's server from a stranger's: if the port is
+   * taken, the spawn below fails to bind, the stranger answers 200, and the
+   * suite gates against whatever that process is serving. A leaked `next start`
+   * from an interrupted run is the usual cause, and it leaves the suite
+   * measuring markup from an older commit.
    */
   if (await reachable(url)) {
     throw new Error(
@@ -161,8 +154,8 @@ export async function startServer(): Promise<string> {
   rmSync(TEST_DIST_DIR, { recursive: true, force: true });
   await run("npx", ["next", "build"], env);
 
-  // Detached so teardown can take the whole group: `npx` forks the real server,
-  // and signalling only the parent is what leaked one in the first place.
+  // Detached so teardown can signal the whole group: `npx` forks the real
+  // server, and signalling only the parent leaves that fork running.
   server = spawn("npx", ["next", "start", "--port", String(OWN_PORT)], {
     stdio: "ignore",
     env,

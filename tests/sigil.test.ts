@@ -2,16 +2,15 @@
  * The mark's colour has to carry the pack, and carry it distinguishably.
  *
  * Hue is the sigil's second dimension: geometry alone leaves average marks
- * resembling each other, and the fix was to separate them by colour rather than
- * by breaking the family the geometry establishes. That only works while the
- * colours are actually far apart, and "far apart" is a number — ΔE00, the
- * measure of how different two colours look, not how different their hex codes
- * are. Two tints can differ in every digit and be indistinguishable.
+ * resembling each other, so colour separates them without breaking the family
+ * the geometry establishes. That only works while the colours are far apart, and
+ * "far apart" is measured as ΔE00, which describes how different two colours
+ * look rather than how different their hex codes are. Two tints can differ in
+ * every digit and still be indistinguishable.
  *
- * The original eight chord-bank tints manage 6.5 at their closest. That is the
- * floor here, because fourteen packs in the same warm band is a harder problem
- * than eight and shipping it worse would be a regression nobody could see in a
- * diff.
+ * The eight chord-bank tints manage 6.5 at their closest, which is the floor
+ * here. Fourteen packs in the same warm band is a harder problem than eight, and
+ * a smaller separation would be a regression no diff would show.
  */
 
 import { describe, expect, it } from "vitest";
@@ -49,7 +48,8 @@ describe("pack tints", () => {
 
   /**
    * The band is what makes fourteen colours read as one family under one lamp
-   * rather than as a palette. Measured on the original eight and held here.
+   * rather than as a palette. The limits come from measuring the eight
+   * chord-bank tints.
    */
   it("keeps every tint inside the warm band the lamp lives in", () => {
     for (const pack of PACKS) {

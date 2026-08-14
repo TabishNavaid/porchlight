@@ -3,8 +3,8 @@
  *
  * This module is the contract between the live studio and the offline renderer.
  * Both call `buildGraph` and `scheduleBar` and neither is allowed to schedule
- * anything by itself — if the two paths ever diverge, the preview stops
- * predicting the file and the product is broken.
+ * anything by itself. If the two paths ever diverge, the preview stops
+ * predicting the file.
  *
  * Three details make chunked, faster-than-realtime rendering work:
  *
@@ -13,7 +13,8 @@
  *  - Every periodic modulator (tape wow, the vinyl loop position) is phase
  *    locked to absolute track time via `timeOffset`, so a segment starting
  *    twenty minutes in has its LFOs exactly where the previous one left them.
- *  - Reverb and delay tails are handled by pre-roll in the renderer, not here.
+ *  - Reverb and delay tails are handled by pre-roll in the renderer, not by
+ *    this module.
  */
 
 import * as Tone from "tone";
@@ -42,7 +43,7 @@ const DRUM_RATES = [0.985, 1, 1.017];
 
 /**
  * Slack added to the computed overhang. Covers rounding and the odd note held
- * fractionally past its bar; it is working space, not a guess at a tail.
+ * fractionally past its bar; it is working space rather than a guess at a tail.
  */
 const OVERHANG_MARGIN_SECONDS = 0.5;
 
@@ -51,10 +52,10 @@ const OVERHANG_MARGIN_SECONDS = 0.5;
  *
  * The worst case is a note starting at the very end of the window's last bar,
  * held for a whole bar of the slowest section, and then ringing for as long as
- * its voice says it does. This was a constant of six seconds, chosen for the
- * electric piano; a plucked string or a struck bar rings for longer than that,
- * and a note cut off at a window edge is cut off at a different sample either
- * side of a segment join, which is a click rather than a shortened note.
+ * its voice says it does. A fixed constant does not serve: six seconds suits
+ * the electric piano, and a plucked string or a struck bar rings for longer. A
+ * note cut off at a window edge is cut off at a different sample either side of
+ * a segment join, which gives a click rather than a shortened note.
  */
 export function overhangFor(arrangement: Arrangement, voices: readonly Voice[]): number {
   const slowestBpm = Math.min(...arrangement.sections.map((section) => section.bpm));
@@ -106,8 +107,8 @@ export interface GraphOptions {
   preallocateTextures?: boolean;
   /**
    * Which voice plays which part. Defaults to `DEFAULT_INSTRUMENTS`; a style
-   * pack will supply its own. Partial, so a caller can swap one part — the
-   * electric piano, usually — without restating the rest.
+   * pack supplies its own. Partial, so a caller can swap one part (usually the
+   * electric piano) without restating the rest.
    */
   instruments?: Partial<InstrumentSpec>;
 }
@@ -122,11 +123,11 @@ export interface Graph {
    * The resolved FX profile.
    *
    * Resolved once, here, rather than looked up from `spec.fxId` wherever it is
-   * needed. It was looked up twice — at construction and again in
-   * `toneCutoffFor`, which runs on every section change — and the two routes
-   * disagreed the moment anything overrode the profile, so the cutoff was set
-   * correctly once and overwritten a bar later. `tests/parameters.test.ts`
-   * caught it as `filterScale` making no difference at all.
+   * needed. Looking it up twice, at construction and again in `toneCutoffFor`
+   * (which runs on every section change), makes the two routes disagree as soon
+   * as anything overrides the profile: the cutoff is set correctly once and
+   * overwritten a bar later, and `filterScale` appears to make no difference at
+   * all. `tests/parameters.test.ts` covers this.
    */
   fx: FxProfile;
   duck: Tone.Gain;
@@ -151,8 +152,8 @@ export interface Graph {
 
 /**
  * The parameters a fader can change without rebuilding anything. Everything
- * else — seed, key, tempo, mood, arc — changes what the notes *are*, so it
- * needs a new graph.
+ * else (seed, key, tempo, mood, arc) changes what the notes *are*, so it needs
+ * a new graph.
  */
 export interface GraphControls {
   drums: Tone.Gain;
@@ -188,8 +189,8 @@ const FLUTTER_HZ = 5.7;
  * The `phase` an LFO needs so that, starting at local time zero, it is exactly
  * where a free-running one would be at `timeOffset` into the track.
  *
- * The sign is not a typo. Tone treats phase as a delay rather than an advance —
- * `phase: 90` on a sine reads -1 at time zero, not +1 — so the offset has to be
+ * The sign is not a typo. Tone treats phase as a delay rather than an advance,
+ * so `phase: 90` on a sine reads -1 at time zero and the offset has to be
  * negated. Getting this backwards is silent in a single render and audible at
  * every join in a chunked one.
  */
@@ -222,28 +223,26 @@ function resample(data: Float32Array, rate: number): Float32Array {
 /* ------------------------------------------------------------- the mixer */
 
 /**
- * Everything that starts and stops — notes, drum hits, crackle — is written
- * into one multi-channel buffer per window instead of getting its own node.
+ * Everything that starts and stops (notes, drum hits, crackle) is written into
+ * one multi-channel buffer per window instead of getting its own node.
  *
- * The reason is measured, not stylistic. In Chrome's OfflineAudioContext a
- * source node keeps costing per render quantum after it has finished playing,
- * so a segment with a thousand of them takes four times as long as one with
- * five hundred over half the duration. Mixing makes render time proportional to
- * the audio again.
+ * The reason is measured. In Chrome's OfflineAudioContext a source node keeps
+ * costing per render quantum after it has finished playing, so a segment with a
+ * thousand of them takes four times as long as one with five hundred over half
+ * the duration. Mixing makes render time proportional to the audio again.
  *
  * Window size is a policy rather than a musical choice. Offline uses several
  * seconds; live closes a window every bar, because a buffer cannot be scheduled
  * into the past. The events and their sample positions are identical either
- * way — only the order in which some already-identical numbers get added
+ * way, and only the order in which some already-identical numbers get added
  * together differs, which is a question of the last bit of a float.
  *
- * That last sentence is true in Chrome and false under `node-web-audio-api`,
- * which mis-renders one particular node layout and lands about 49 dB below
- * signal at window boundaries. The buffers this class emits are identical
- * either way; it is the polyfill's playback of them that is not. Measured, with
- * the isolation that proves it is not our arithmetic, in ENGINEERING.md. The
- * practical consequence is that no test may compare two window sizes and assert
- * sample equality, because that fails in CI and passes in the browser.
+ * That holds in Chrome and fails under `node-web-audio-api`, which mis-renders
+ * one particular node layout and lands about 49 dB below signal at window
+ * boundaries. The buffers this class emits are identical either way; the
+ * polyfill's playback of them is not. The practical consequence: no test may
+ * compare two window sizes and assert sample equality, because that fails in CI
+ * and passes in the browser.
  */
 export class OneShotMixer {
   private readonly splitter: ChannelSplitterNode;
@@ -268,7 +267,7 @@ export class OneShotMixer {
     /**
      * Room kept past the end of a window for notes that ring over it. Must be
      * at least the longest a note can be held plus the longest tail any voice
-     * in the graph declares, or the ring-out is silently cut — and cut in a
+     * in the graph declares, or the ring-out is silently cut, and cut in a
      * different place either side of a segment join, which is a click.
      */
     private readonly overhangSeconds: number,
@@ -297,7 +296,7 @@ export class OneShotMixer {
   private begin(start: number, span: number): void {
     // The buffer opens slightly before the bar. The keys part anticipates a
     // chord by up to a sixteenth, and without the lead-in those notes would be
-    // written at a negative offset and silently dropped — which is audible at
+    // written at a negative offset and silently dropped. That is audible at
     // every segment join, because the two sides tile their windows differently.
     const lead = Math.min(this.leadSamples, Math.round(start * this.sampleRate));
     const frames = Math.ceil((span + this.overhangSeconds) * this.sampleRate) + this.leadSamples;
@@ -360,7 +359,7 @@ export class OneShotMixer {
    *
    * Windows tile exactly: a window ends where the next bar begins, and anything
    * still ringing at that point is carried into the next window rather than cut
-   * off. Getting this wrong is audible — a note clipped at a window edge is a
+   * off. Getting this wrong is audible: a note clipped at a window edge is a
    * click, and because two segments tile their windows differently, the click
    * appears in one render of a passage and not in another.
    */
@@ -429,8 +428,9 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
 
   /* ---- shared room -------------------------------------------------- */
 
-  // The room is the pack's, not the engine's. Size and pre-delay between them
-  // are most of what separates a felt piano in a hall from a Rhodes in a booth.
+  // The room comes from the pack rather than from the engine. Size and
+  // pre-delay between them are most of what separates a felt piano in a hall
+  // from a Rhodes in a booth.
   const fx = options.fxProfile ?? getFxProfile(spec.fxId);
   const impulse = makeBuffer(
     buildImpulse(spec.seed, sampleRate, fx.reverbSeconds, fx.reverbPreDelay),
@@ -467,8 +467,8 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   const toneFilter = new Tone.Filter({
     type: "lowpass",
     frequency: warmthToCutoff(mix.warmth) * (0.75 + mood.brightness * 0.5) * fx.filterScale,
-    // Slope is the half of a filter that is not a volume control: −12 is a tilt
-    // with the top still present, −48 is a wall at the same frequency.
+    // Slope matters as much as the cutoff: -12 is a tilt with the top still
+    // present, -48 is a wall at the same frequency.
     rolloff: fx.filterSlope,
     Q: 0.6,
   });
@@ -504,9 +504,9 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   /**
    * Tape saturation, after the filter and before the wobble.
    *
-   * That order is the physical one — the tape is what saturates and the tape is
-   * what wows — and it matters: saturating after the wobble would generate new
-   * harmonics from an already-modulated signal and smear them. At zero the
+   * That order is the physical one: the tape is what saturates and the tape is
+   * what wows. It matters, because saturating after the wobble would generate
+   * new harmonics from an already-modulated signal and smear them. At zero the
    * curve is the identity, so the default profile is bit-for-bit untouched.
    */
   const saturator = new Tone.WaveShaper(Array.from(saturationCurve(fx.saturation)));
@@ -529,11 +529,11 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   const drumVariants = {} as Record<DrumVoice, Float32Array[]>;
   for (const voice of Object.keys(kit) as DrumVoice[]) {
     /**
-     * The log drum is resampled to scale degrees, not to a detune.
+     * The log drum is resampled to scale degrees rather than to a detune.
      *
      * Every other voice gets three copies a cent or two apart so repeated hits
-     * are not identical. The log drum's variants are pitches — the composer
-     * chooses one per hit — because it plays notes rather than the same thump
+     * are not identical. The log drum's variants are pitches, and the composer
+     * chooses one per hit, because it plays notes rather than the same thump
      * with a different grain.
      */
     drumVariants[voice] = voice === "logdrum"
@@ -650,7 +650,7 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
  *
  * The offset is quantised to a whole sample. Noise is uncorrelated from one
  * sample to the next, so starting the loop half a sample out gives a completely
- * different waveform — which at a segment join is a click, however quiet the
+ * different waveform, which at a segment join is a click, however quiet the
  * hiss is underneath everything else.
  */
 function startLoop(buffer: AudioBuffer, destination: Tone.InputNode, timeOffset: number): AudioBufferSourceNode {
@@ -718,8 +718,9 @@ export function primeGraph(graph: Graph, bar: number, when = 0): void {
  *
  * Four things multiply: the warmth fader, the mood's own brightness, the
  * section's, and the phrase's. The phrase term is the one that moves on a
- * timescale you notice — the filter opening across eight bars and closing again
- * over the next twelve is most of what stops a long stretch sounding flat.
+ * timescale a listener notices: the filter opening across eight bars and
+ * closing again over the next twelve is most of what stops a long stretch
+ * sounding flat.
  */
 function toneCutoffFor(graph: Graph, bar: number): number {
   const section = sectionAtBar(graph.arrangement, bar);
@@ -770,16 +771,16 @@ export function scheduleBar(graph: Graph, spec: TrackSpec, bar: number, when: nu
   const { mixer, voices, levels } = graph;
   mixer.openBar(Math.max(0, when), events.barSeconds);
 
-  // Each note gets an rng keyed to its own index, not drawn from a running
-  // stream, so a voice that needs noise gets the same noise for the same note
-  // however many of its neighbours were scheduled first.
+  // Each note gets an rng keyed to its own index rather than drawn from a
+  // running stream, so a voice that needs noise gets the same noise for the
+  // same note however many of its neighbours were scheduled first.
   /**
    * The parts that carry the energy follow the phrase wave in level.
    *
    * Bass is 62.7% of the mix and keys 18.4%, so this is where a thin phrase can
-   * actually be heard to be thin. Applied as gain rather than as fewer notes:
-   * an arrangement gesture, not a compositional one, so the line underneath is
-   * unchanged and only its weight moves.
+   * actually be heard to be thin. Applied as gain rather than as fewer notes,
+   * which makes it an arrangement gesture rather than a compositional one: the
+   * line underneath is unchanged and only its weight moves.
    */
   const density = events.phrase.density;
   const bassSwing = Tone.dbToGain(densityLevelDb(spec.feel, density, 2.5));

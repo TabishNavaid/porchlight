@@ -1,34 +1,32 @@
 /**
  * Loop-safe export: the wrap has to be as quiet a join as a chunk seam is.
  *
- * The chunk-seam suite compares two renders of the same moment. A wrap is not
- * that shape — it is one render joined to itself, and there is no second render
- * to compare it against — so this is its own case rather than an extension of
- * `tests/seams`. That is also the practical answer: the seam suite runs one file
- * per vitest invocation because of the native-memory ceiling documented in
- * ENGINE-STATE §7, and coupling to it would buy this nothing.
+ * The chunk-seam suite compares two renders of the same moment. A wrap is one
+ * render joined to itself, with no second render to compare it against, so it
+ * gets its own file rather than an extension of `tests/seams`. The seam suite
+ * also runs one file per vitest invocation to stay under a native memory
+ * ceiling, and coupling to it would buy this nothing.
  *
  * The first measurement is the same one `scripts/analyse.ts` runs at every chunk
  * boundary: the sample-to-sample step at the join, as a fraction of the largest
  * step within a second either side of it. The file is read back through the same
- * reader a player would use, so what is measured is the delivered file rather
+ * reader a player would use, so the measurement covers the delivered file rather
  * than a buffer in flight.
  *
- * **That measurement alone is not a gate, and this was proved rather than
- * assumed.** With the crossfade deliberately disabled the wrap still measured
- * 4.2% of the local maximum against 1.8% with it on — both far below the 100%
- * that would flag a click. The reason is that a loop ends on a bar line, and a
- * bar line in this music is the quietest moment in the bar: the last sample
+ * That measurement alone is not sufficient. With the crossfade disabled the wrap
+ * still measures 4.2% of the local maximum, against 1.8% with it on, and both
+ * sit far below the 100% that would flag a click. A loop ends on a bar line, and
+ * a bar line in this music is the quietest moment in the bar: the last sample
  * before a downbeat and the first sample of a track are both near zero, so
- * cutting the two together is a small step *by luck*. What a naive cut actually
- * costs is not a click but a wrong continuation — the reverb of the loop's end
- * stops dead and the track restarts from its own beginning.
+ * cutting the two together gives a small step by luck. What a naive cut costs is
+ * the continuation: the reverb of the loop's end stops dead and the track
+ * restarts from its own beginning.
  *
- * So the second case measures the continuation directly: the head of the file
- * has to *be* the material that follows the loop point, which is what the
- * crossfade puts there. Normalised correlation over the first tenth of a second,
- * which is gain-invariant and so survives the loudness pass: 0.9993 with the
- * fold-in, 0.3096 without.
+ * The second case measures the continuation directly. The head of the file has
+ * to be the material that follows the loop point, which is what the crossfade
+ * puts there. Normalised correlation over the first tenth of a second is
+ * gain-invariant and so survives the loudness pass: 0.9993 with the fold-in,
+ * 0.3096 without.
  */
 
 import { describe, expect, it } from "vitest";
@@ -73,7 +71,7 @@ describe("planLoop", () => {
     }
   });
 
-  it("crossfades a whole number of bars, never a number of seconds", () => {
+  it("crossfades a whole number of bars rather than a number of seconds", () => {
     const plan = planLoop(loopSpec());
     expect(CROSSFADE_BARS as readonly number[]).toContain(plan.crossfadeBars);
 
@@ -128,8 +126,9 @@ describe("a loop-safe render", () => {
         + (loop.loopBars - arrangement.sections[0].startBar) * ((60 / arrangement.sections[0].bpm) * 4))
       * SAMPLE_RATE,
     );
-    // Exactly the loop, not the loop plus a decaying tail: a loop's reverb
-    // decays into its own head, which is what the crossfade delivers.
+    // The file covers exactly the loop, with no decaying tail after it: a
+    // loop's reverb decays into its own head, which is what the crossfade
+    // delivers.
     expect(plan.totalSamples).toBe(lastBarSample);
     expect(plan.chunks[plan.chunks.length - 1].endBar).toBe(loop.loopBars);
   });
@@ -157,7 +156,7 @@ describe("a loop-safe render", () => {
 
     // The same reading `analyse.ts` prints for a chunk seam: anything
     // approaching 100% of the local maximum deserves a listen. This catches a
-    // click and nothing else — see the header for why it cannot be the only
+    // click and nothing else; the header explains why it cannot be the only
     // case here.
     expect(local).toBeGreaterThan(0);
     expect(join / local, `wrap step ${join} against local max ${local}`).toBeLessThan(1);
@@ -165,8 +164,8 @@ describe("a loop-safe render", () => {
     /**
      * The case that fails when the fold-in is removed.
      *
-     * The head of a loop-safe file is the material *after* the loop point, faded
-     * under the track's own opening — so at the very start, where the fade has
+     * The head of a loop-safe file is the material after the loop point, faded
+     * under the track's own opening. At the very start, where the fade has
      * barely begun, the file is that material almost exactly. Rendering it
      * separately and correlating is gain-invariant, which matters because the
      * file has been through the loudness pass and the tail has not.

@@ -77,7 +77,7 @@ function composite(
  * Tag every element that paints its own text, and return what it paints with.
  *
  * The tag matters: boxes are re-read at each scroll position rather than once
- * up front. Measuring once was wrong on the landing page, whose hero starts an
+ * up front. Measuring once is wrong on the landing page, whose hero starts an
  * offline render on idle and reflows underneath a stale set of rectangles.
  */
 async function tagTextRuns(page: import("playwright").Page): Promise<TextRun[]> {
@@ -109,10 +109,9 @@ async function tagTextRuns(page: import("playwright").Page): Promise<TextRun[]> 
       if (parseFloat(style.opacity) < 0.999) continue;
 
       /**
-       * SVG text is painted by `fill`, not by `color`. Reading `color` here
-       * gave the pipeline diagram's labels a colour they do not use and
-       * reported seven of them as 1.00:1 — the instrument's fault, not the
-       * page's.
+       * SVG text is painted by `fill` rather than by `color`. Reading `color`
+       * for an SVG element gives a label a colour it does not use, which
+       * reports false 1.00:1 failures.
        */
       const isSvg = element.namespaceURI === "http://www.w3.org/2000/svg";
       const match = /rgba?\(([^)]+)\)/.exec(isSvg ? style.fill : style.color);
@@ -192,13 +191,13 @@ async function main(): Promise<void> {
       const offset = await page.evaluate(() => window.scrollY);
 
       /**
-       * Boxes are re-read here, after the scroll, in viewport coordinates —
-       * and they are the text's own line boxes, not the element's.
+       * Boxes are re-read here, after the scroll, in viewport coordinates, and
+       * they are the text's own line boxes rather than the element's.
        *
        * The element box is the wrong shape. The "Hear it" button holds an
        * aria-hidden status dot filled with the same colour as its label, so
-       * sampling the button's rectangle read that dot as the background behind
-       * the text and called it 1.0:1. A range over the element's own text nodes
+       * sampling the button's rectangle reads that dot as the background behind
+       * the text and reports 1.0:1. A range over the element's own text nodes
        * covers the glyphs and nothing else.
        */
       const boxes = await page.evaluate(() => {

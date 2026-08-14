@@ -1,14 +1,13 @@
 /**
  * The pack registry.
  *
- * SPEC-V2 §3: a contributor adds `packs/whatever.ts` conforming to `StylePack`
- * and registers it here, and it appears with no engine changes.
+ * A contributor adds `packs/whatever.ts` conforming to `StylePack` and registers
+ * it here, and it appears in the studio with no engine changes.
  *
- * Ordered by how hard they were to build rather than alphabetically. The first
- * five are the structural stress tests — a two-bar clave, four-on-the-floor
- * with nothing singing, a fast break that reads as slow, a style with no drums
- * or bass at all, and one with no pulse. If those work the rest is
- * interpolation, which is why they went first.
+ * The order is deliberate. The first five are the styles that stress the engine
+ * structurally: a two-bar clave, four-on-the-floor with nothing singing, a fast
+ * break that reads as slow, a style with no drums or bass at all, and one with
+ * no pulse. A pack layer that handles those five handles the rest.
  */
 
 import { AFRO_LOFI } from "./packs/afro-lofi";
@@ -29,7 +28,7 @@ import type { StylePack } from "./pack";
 
 export { packToSpec, TRIMMED_FADERS, type StylePack } from "./pack";
 
-/** All fourteen. The order is the order the timbre sheet renders them in. */
+/** All fourteen, in the order every rendering script walks them. */
 export const PACKS: readonly StylePack[] = [
   BOSSA, LOFI_HOUSE, ATMOSPHERIC_DNB, FELT_PIANO, DRONE,
   CAFE_JAZZ, CITY_POP, SOUL, CHIPTUNE, AFRO_LOFI, HAZE, DRIFT,
@@ -43,10 +42,10 @@ export function getPack(id: string): StylePack | undefined {
 /**
  * The pack a surface starts on when nothing else says otherwise.
  *
- * Chillhop, because it is the reference pack and the closest thing to what the
- * engine has always done. It lives here rather than on `DEFAULT_SPEC` because
- * `spec.ts` cannot import the registry — the registry imports it — and because
- * a spec that belongs to no pack is a real state that has to keep working.
+ * Chillhop, the reference pack. This lives here rather than on `DEFAULT_SPEC`
+ * for two reasons: `spec.ts` cannot import the registry, since the registry
+ * imports it; and a spec that belongs to no pack is a real state that has to
+ * keep working.
  */
 export const DEFAULT_PACK_ID = "chillhop";
 

@@ -4,8 +4,8 @@
  * Three things that look separate and are one formatting step over data that
  * already exists: a description block, a chapter list, and the `.txt` written
  * beside every rendered WAV so a batch of twenty needs no visits to the library
- * at all. Everything here is derived from the sidecar and the arrangement —
- * nothing is stored, nothing is asked for twice.
+ * at all. Everything here is derived from the sidecar and the arrangement;
+ * nothing is stored and nothing is asked for twice.
  *
  * Pure and DOM-free on purpose: the queue calls it while rendering and the
  * library calls it behind a copy button, and neither should be the only place a
@@ -23,8 +23,8 @@ import { getPack } from "@/styles";
  * YouTube's rules for chapters, which are not negotiable and are not documented
  * anywhere near the box you paste them into.
  *
- * If any of the three is broken the whole list is ignored — silently, with the
- * timestamps rendered as plain text. So they are checked here and reported,
+ * If any of the three is broken, YouTube ignores the whole list silently and
+ * renders the timestamps as plain text. So they are checked here and reported,
  * rather than being written out and quietly doing nothing.
  */
 export const CHAPTER_RULES = {
@@ -54,19 +54,17 @@ export interface Chapter {
 /**
  * One chapter per section, labelled with what actually changes at it.
  *
- * Sections are where the track genuinely moves — a new chord bank, a different
- * brightness, or the drums out entirely for six minutes — so they are the only
- * honest place to put a marker. A phrase is fifteen seconds and would produce
- * two hundred of them.
+ * Sections are where the track genuinely moves: a new chord bank, a different
+ * brightness, or the drums out entirely for six minutes. They are the only
+ * granularity that works here, since a phrase lasts about fifteen seconds and
+ * would produce two hundred markers.
  *
- * **The label is not the chord bank.** That was the first attempt and the
- * output settled it: a `gentle` arc never changes bank, so an hour of Chillhop
- * came out as seven consecutive chapters all reading "Late Library". Seven
- * identical labels are not a chapter list, they are a list of times with a word
- * after each. So the base label is a part number — which is what somebody
- * navigating actually uses — and the bank is named only where it is news: on the
- * first section, and wherever it changes. A resting section says so, because
- * skipping to 34:00 and finding no drums should not be a surprise.
+ * The base label is a part number, which is what somebody navigating a long
+ * video uses. Labelling by chord bank instead produces repeats: a `gentle` arc
+ * never changes bank, so an hour of Chillhop comes out as seven consecutive
+ * chapters all reading "Late Library". The bank is named only where it carries
+ * information: on the first section, and wherever it changes. A resting section
+ * says so, so that skipping to 34:00 and finding no drums is not a surprise.
  */
 export function chapters(spec: TrackSpec, arrangement?: Arrangement): Chapter[] {
   const arr = arrangement ?? getArrangement(spec);
@@ -129,12 +127,12 @@ function lengthPhrase(seconds: number): string {
 /**
  * The block a creator pastes into a video description.
  *
- * Written to the same brief as the glossary, which is the best copy in the
- * product: say what someone will hear, no jargon without a plain definition,
- * no marketing voice. The licence sentence is not written here at all — it is
- * `GLOSSARY_BY_ID.licence.short`, because SPEC-V2 §6 asks for the same words in
- * the guide, the README and this block, and the only way to keep three copies
- * identical is to have one.
+ * Written to the same brief as the glossary: say what someone will hear, no
+ * jargon without a plain definition, no marketing voice. The licence sentence
+ * comes from `GLOSSARY_BY_ID.licence.short` rather than being written out here.
+ * The in-app guide, the README and this block all have to state the licence in
+ * the same words, and a single source is the only way to keep three copies
+ * identical.
  */
 export function describeTrack(sidecar: Sidecar): string {
   const spec = sidecar.spec;
@@ -167,10 +165,9 @@ export function describeTrack(sidecar: Sidecar): string {
 /**
  * Description and chapters in one file, ready to paste in two goes.
  *
- * This is what lands beside every WAV. The chapter list is labelled rather than
- * left bare, because a `.txt` with a block of prose and a block of timestamps in
- * it is otherwise a small puzzle; and when the list would be ignored, it says
- * so, next to the list, rather than in a release note nobody reads.
+ * This is what lands beside every WAV. The chapter list carries a heading so
+ * the block of prose and the block of timestamps are easy to tell apart, and
+ * when YouTube would ignore the list the reason is printed next to it.
  */
 export function trackMetadataText(sidecar: Sidecar): string {
   const list = chapters(sidecar.spec);

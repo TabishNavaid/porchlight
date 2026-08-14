@@ -4,14 +4,14 @@ import { hexToLab, labToHex } from "@/lib/colour";
 /**
  * The mark a seed makes.
  *
- * Every track is a number, and the same number always produces the same music.
- * Nothing else in this category can say that, so nothing else can do this:
- * derive the track's visual identity from the number that generated its audio.
- * Send someone a seed link and they see the same mark and hear the same track.
+ * Every track is a number, and the same number always produces the same music,
+ * so the track's visual identity is derived from the number that generated its
+ * audio. Send someone a seed link and they see the same mark and hear the same
+ * track.
  *
  * Drawn from the same `mulberry32` the composer uses. Angles are quantised to
  * fifteen degrees and the radii are fixed, so a sigil reads as a member of a
- * family rather than as noise — the seed chooses within a system, the way it
+ * family rather than as noise: the seed chooses within a system, the way it
  * does for the music.
  */
 
@@ -21,29 +21,28 @@ const WEIGHTS = [1.8, 2.6, 3.8, 5.4];
 const STEP = 15;
 
 /**
- * The second dimension.
+ * The second dimension the marks separate on: hue.
  *
  * Geometry alone puts some seeds near the middle of the design space, and
- * average marks resemble each other — measured, the six closest pairs at row
+ * average marks resemble each other; measured, the six closest pairs at row
  * size were dominated by two such marks. Widening the geometry would fix that
  * by breaking the family, so the separation comes from hue instead.
  *
- * Every tint sits in the warm band the lamp lives in — measured on the original
- * eight, L\* 70–90, chroma 13–46, Lab hue 42–103° — and they vary in lightness
- * and chroma as much as in hue, so the set still reads as one system under one
- * light.
+ * Every tint sits in the warm band the lamp lives in (L* 70 to 90, chroma 13 to
+ * 46, Lab hue 42 to 103 degrees, measured on the original eight), and the tints
+ * vary in lightness and chroma as much as in hue, so the set still reads as one
+ * system under one light.
  *
- * **Keyed on the style pack**, which is what FRONTEND.md §3 always asked for and
- * what the TODO here waited on: a pack is the primary creative choice and the
- * mark should say which one made the track. The mood keys stay underneath it,
+ * Keyed on the style pack: a pack is the primary creative choice, so the mark
+ * says which one made the track. The chord-bank keys stay underneath it,
  * because a spec built by hand in the studio belongs to no pack and still needs
- * a colour — `sigilTint` takes `packId ?? moodId` from its callers.
+ * a colour. `sigilTint` takes `packId ?? moodId` from its callers.
  *
- * The fourteen were chosen by farthest-point search inside that measured band,
- * rejecting anything the sRGB clamp moved, and they sit **8.2 ΔE00 apart at the
- * closest** against the original eight's 6.5. Chillhop keeps the lamp itself: it
- * is the default pack and the lamp is the product's own colour.
- * `tests/sigil.test.ts` holds the floor.
+ * The fourteen pack tints were chosen by farthest-point search inside that
+ * measured band, rejecting anything the sRGB clamp moved, and they sit 8.2
+ * ΔE00 apart at the closest, against 6.5 for the original eight. Chillhop keeps
+ * the lamp colour itself, being the default pack. `tests/sigil.test.ts` holds
+ * the floor.
  */
 export const SIGIL_TINTS: Record<string, string> = {
   // The fourteen packs.
@@ -93,8 +92,8 @@ export function sigilTint(packId?: string, seed?: number): string {
   if (seed === undefined) return base;
 
   // A hash of its own, so which step a track lands on is independent of every
-  // geometry draw — two marks that came out similar are not also pushed to the
-  // same lightness by sharing a prefix of the same stream.
+  // geometry draw. Two marks that came out similar are then not also pushed to
+  // the same lightness by sharing a prefix of the same stream.
   const step = LIGHTNESS_STEPS[(Math.imul(seed >>> 0, 0x2545f491) >>> 28) & 3];
   const key = `${base}:${step}`;
   const hit = tintCache.get(key);
@@ -135,12 +134,12 @@ function quantise(value: number, span: number): number {
  *
  * A short arc sitting under the centre dot is a mouth and the dot above it
  * becomes a nose; three of the first twenty seeds came out as smileys. The fix
- * has to be a choice among the remaining positions, not a rotation applied to
- * the offending ones — rotating them all by a quarter turn piles them at one
- * angle, and measured, that cost more distinctness than the faces were worth
- * (minimum pairwise distance at row size fell from 0.329 to 0.255).
+ * is a choice among the remaining positions. Rotating the offending marks by a
+ * quarter turn instead piles them at one angle and costs more distinctness than
+ * the faces are worth: measured, minimum pairwise distance at row size falls
+ * from 0.329 to 0.255.
  *
- * So: eighteen of the twenty-four positions instead of all of them, sampled
+ * So: eighteen of the twenty-four positions rather than all of them, sampled
  * evenly. Still on the fifteen-degree grid, because that grid is what makes a
  * shrunk sigil as distinguishable as a large one.
  */

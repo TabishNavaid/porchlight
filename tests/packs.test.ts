@@ -1,18 +1,16 @@
 /**
  * Every pack renders.
  *
- * SPEC-V2 §3 asks for this per pack: sixteen bars, no silence, no clipping,
- * inside the declared tempo range. It is a shallow test on purpose — it cannot
- * tell whether a pack sounds like its own description, and nothing automatic
- * can. What it catches is the pack that was registered and never rendered,
- * which with fourteen of them is the likely failure.
+ * Per pack: sixteen bars, no silence, no clipping, inside the declared tempo
+ * range. The test is deliberately shallow. It cannot tell whether a pack sounds
+ * like its own description, and nothing automatic can. It catches the pack that
+ * was registered and never rendered, which with fourteen of them is the likely
+ * failure.
  *
- * The last case is the one that would otherwise go unnoticed: a pack's voices
- * reach the real render path. They did not, until this was written. `renderTrack`
- * built its graph with only a time offset and a window size, so a pack could
- * choose its instruments and be rendered with the default piano regardless —
- * every other field would have worked and the pack would simply have been the
- * wrong instrument.
+ * The last case covers a pack's voices reaching the real render path.
+ * `renderTrack` can build its graph from only a time offset and a window size,
+ * in which case a pack chooses its instruments and is rendered with the default
+ * piano regardless: every other field works and only the instrument is wrong.
  */
 
 import { describe, expect, it } from "vitest";
@@ -56,10 +54,10 @@ describe("style packs", () => {
       /**
        * The tempo a pack asks for is the tempo it gets.
        *
-       * `normalizeSpec` clamps bpm to `BPM_RANGE`, silently. Five of SPEC-V2's
-       * fourteen styles declare tempos entirely outside it and four more are
-       * clipped, so without this a pack would render at 92 while its own
-       * definition said 140 and nothing would say otherwise.
+       * `normalizeSpec` clamps bpm to `BPM_RANGE` silently. Five of the fourteen
+       * styles declare tempos entirely outside it and four more are clipped, so
+       * without this case a pack could render at 92 while its own definition
+       * said 140, with nothing to report the difference.
        */
       it("gets the tempo and the feel it asked for", () => {
         const spec = packToSpec(pack, SEED);
@@ -88,11 +86,11 @@ describe("style packs", () => {
       /**
        * Only meaningful for a pack that declares its own instruments.
        *
-       * Three of the fourteen — Lo-fi House, Felt Piano and Café Jazz — use the
+       * Three of the fourteen (Lo-fi House, Felt Piano and Café Jazz) use the
        * default piano deliberately, and comparing their render against the
-       * defaults is comparing a thing to itself. The point of the case is that
-       * the plumbing carries a pack's choice into `renderTrack`, which it can
-       * only demonstrate where there is a choice to carry.
+       * defaults compares a thing to itself. The case shows that the plumbing
+       * carries a pack's choice into `renderTrack`, which it can only do where
+       * there is a choice to carry.
        */
       it("puts its own instruments in the render", async ({ skip }) => {
         const ownVoices = pack.instruments.keys.id !== DEFAULT_INSTRUMENTS.keys.id
@@ -123,16 +121,16 @@ describe("style packs", () => {
 /* ------------------------------------------------------ genuinely different */
 
 /**
- * A pack that only changes the chord bank is the failure this whole track
- * exists to prevent.
+ * A pack that only changes the chord bank is the failure this layer exists to
+ * prevent.
  *
- * "Mood" already meant a chord bank, and every track sounding like the same
- * genre with different chords is what SPEC-V2 §3 set out to fix. So being a
- * pack has a floor: three of the six axes that decide what a style *is* must
- * differ from the reference. Chord bank is deliberately not one of the six —
- * changing it is not a style, it is a mood.
+ * "Mood" already means a chord bank, and changing only the chord bank leaves
+ * every track in the same genre. Being a pack therefore has a floor: three of
+ * the six axes that decide what a style is must differ from the reference.
+ * Chord bank is deliberately excluded from the six, because changing it gives a
+ * different mood within one style.
  */
-describe("every pack is a style, not a mood", () => {
+describe("a pack is a style rather than a mood", () => {
   const axes = ["feel", "kitId", "keys voice", "voicing", "register", "fxId"] as const;
 
   for (const pack of PACKS) {
@@ -158,13 +156,12 @@ describe("every pack is a style, not a mood", () => {
   });
 
   /**
-   * A trim that runs off the end of a fader is a trim that did not happen.
+   * A trim that runs off the end of a fader does not happen.
    *
    * `trimDb` scales the source faders, and `normalizeSpec` clamps every fader to
-   * 0–100 — silently, the same way it used to clamp bpm. So a pack whose trim
-   * pushes `keys` to 104 gets 100, arrives louder than it declared, and nothing
-   * says so. Chillhop is the closest to the ceiling at +4 dB, which puts its
-   * keys fader at 98.
+   * the range 0 to 100 silently. A pack whose trim pushes `keys` to 104 gets
+   * 100, arrives louder than it declared, and nothing reports it. Chillhop sits
+   * closest to the ceiling at +4 dB, which puts its keys fader at 98.
    */
   it("keeps every trimmed fader inside its range", () => {
     for (const pack of PACKS) {
@@ -182,15 +179,14 @@ describe("every pack is a style, not a mood", () => {
   });
 
   /**
-   * And the trim has to reach the audio, not just the spec.
+   * The trim has to reach the audio as well as the spec.
    *
-   * The fader arithmetic above could be perfectly right against a `faderGain`
-   * that no longer looks like `(v / 100) ^ 1.5`, and the whole level-parity
-   * layer would then be a table of numbers that measure nothing. Haze carries
-   * the largest trim in the set, so it is the one where a broken exponent shows.
-   * The tolerance is wide because the tape drive is a nonlinearity: less signal
-   * into it is less saturation as well as less level, and the measured miss was
-   * 0.7 dB before the trims were tightened for it.
+   * The fader arithmetic above can be right against a `faderGain` that no longer
+   * looks like `(v / 100) ^ 1.5`, which would leave the level-parity layer as a
+   * table of numbers that measure nothing. Haze carries the largest trim in the
+   * set, so a broken exponent shows there first. The tolerance is wide because
+   * the tape drive is a nonlinearity: less signal into it means less saturation
+   * as well as less level, and the measured miss reached 0.7 dB.
    */
   it("moves the rendered level by the trim it declares", async () => {
     const haze = PACKS.find((pack) => pack.id === "haze")!;
@@ -199,9 +195,10 @@ describe("every pack is a style, not a mood", () => {
 
     const level = async (spec: typeof trimmed) => {
       // Two bars and a one-second tail: this file already renders forty-odd
-      // times, and an `OfflineAudioContext` holds its audio outside the JS heap
-      // where a fork dies around 250 MB with no heap error to show for it. See
-      // ENGINE-STATE §7. A level comparison does not need more than two bars.
+      // times, and an `OfflineAudioContext` holds its audio outside the JS heap,
+      // where a vitest fork dies around 250 MB of native allocation with no heap
+      // error to show for it. A level comparison does not need more than two
+      // bars.
       const channels = await renderBars(spec, 0, 2, SAMPLE_RATE, 1, { instruments: haze.instruments });
       return 20 * Math.log10(Math.max(1e-9, peakAndRms(channels).rms));
     };

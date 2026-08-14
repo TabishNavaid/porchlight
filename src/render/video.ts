@@ -2,29 +2,27 @@
  * MP4 with a still image, so a finished track can be uploaded without ffmpeg.
  *
  * The video track is one picture held for the length of the audio, which is
- * what a music upload is. That sounds like it should be trivial and the two
- * things that make it not are size and where the bytes live.
+ * what a music upload is. Two things make that harder than it sounds: the size
+ * of the encoder, and where the audio bytes live while it runs.
  *
  * ## Loaded on demand, never with the page
  *
- * The core is a 31 MB wasm binary. The landing page's Lighthouse score was
- * fought for once already and the audio engine is lazy-loaded on interaction
- * for exactly this reason; this is heavier than the audio engine. Nothing here
- * is imported at module scope — `@ffmpeg/ffmpeg` arrives through a dynamic
- * `import()` inside `loadFfmpeg`, which is only called when somebody asks for an
- * MP4. The loaded instance is cached, because paying 31 MB twice would be worse
- * than paying it once.
+ * The core is a 31 MB wasm binary, heavier than the audio engine, which is
+ * itself lazy-loaded on interaction to keep the landing page fast. Nothing here
+ * is imported at module scope: `@ffmpeg/ffmpeg` arrives through a dynamic
+ * `import()` inside `loadFfmpeg`, which only runs when somebody asks for an
+ * MP4. The loaded instance is cached so the 31 MB is fetched once per page.
  *
  * The core is served from `/ffmpeg/` on this origin rather than from a CDN, and
- * that is forced rather than chosen: `next.config.ts` sets
+ * the policy forces that: `next.config.ts` sets
  * `Cross-Origin-Embedder-Policy: require-corp` so the tab can measure its own
  * memory, and under that policy a cross-origin script without CORP headers does
  * not load at all. `scripts/copy-ffmpeg.mjs` puts the files there at build time.
  *
- * ## The audio is mounted, not copied
+ * ## The audio is mounted rather than copied
  *
  * An hour of stereo WAV is about 635 MB. `ffmpeg.writeFile` copies its argument
- * into the wasm heap, which is a 32-bit address space — an hour would not fit
+ * into the wasm heap, which is a 32-bit address space; an hour does not fit
  * beside the encoder's own working set, and the failure is an out-of-memory
  * abort with nothing useful in it. `mount(WORKERFS)` instead exposes a `Blob` to
  * the virtual filesystem and reads it lazily in blocks, so the whole file never
@@ -45,8 +43,8 @@ const AUDIO_BITRATE = "192k";
  *
  * One. A still image at 1 fps with a long keyframe interval encodes to a few
  * hundred kilobytes an hour, and every player and every upload path accepts it.
- * Raising it buys nothing at all — the frames are identical — and costs encode
- * time linearly.
+ * Raising it costs encode time linearly and buys nothing, because the frames
+ * are identical.
  */
 const STILL_FPS = 1;
 
@@ -60,7 +58,7 @@ export interface EncodeProgress {
 }
 
 export interface EncodeOptions {
-  /** The finished WAV. Mounted, not copied — see the header. */
+  /** The finished WAV. Mounted rather than copied; see the header. */
   audio: Blob;
   /** The picture. PNG or JPEG; `still.ts` makes the default one. */
   image: Blob;
@@ -83,7 +81,7 @@ export async function loadFfmpeg(onLog?: (line: string) => void): Promise<FFmpeg
     const ffmpeg = new FFmpeg();
     if (onLog) ffmpeg.on("log", ({ message }) => onLog(message));
     /**
-     * Absolute, not root-relative, and that is not a style preference.
+     * These URLs must be absolute rather than root-relative.
      *
      * `FFmpeg.load` builds its worker with `new Worker(new URL(classWorkerURL,
      * import.meta.url))`. After bundling, `import.meta.url` is a `file://` URL,
@@ -140,8 +138,8 @@ export async function encodeStillMp4(
 
   try {
     await ffmpeg.createDir(MOUNT_POINT);
-    // WORKERFS takes Files, and a Blob is not one. Wrapping is free — no copy
-    // happens, the File is a view on the same bytes.
+    // WORKERFS takes Files and a Blob is not one. Wrapping is free: no copy
+    // happens, and the File is a view on the same bytes.
     const file = new File([options.audio], AUDIO_NAME, { type: "audio/wav" });
     await ffmpeg.mount("WORKERFS" as Parameters<FFmpeg["mount"]>[0], { files: [file] }, MOUNT_POINT);
     await ffmpeg.writeFile(IMAGE_NAME, new Uint8Array(await options.image.arrayBuffer()));

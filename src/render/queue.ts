@@ -2,11 +2,11 @@
  * The batch runner.
  *
  * Queue twenty hour-long tracks and walk away: one click for the output folder,
- * then nothing. Jobs run one at a time on purpose — rendering is CPU-bound, and
+ * then nothing. Jobs run one at a time on purpose: rendering is CPU-bound, so
  * two at once would take exactly as long while making the page choppier.
  *
- * Everything is persisted as it goes, so closing the tab mid-render is not the
- * end of a job. See `resumableFrames` for what "resume" honestly means.
+ * Everything is persisted as it goes, so closing the tab mid-render does not
+ * always lose a job. See `resumableFrames` for the limits of resuming.
  */
 
 import { buildSidecar, defaultTrackName, sanitizeFileName, SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
@@ -67,7 +67,7 @@ export class RenderQueue {
 
   constructor(private options: QueueOptions) {}
 
-  /** Pick up anything left over from a previous session. */
+  /** Pick up anything left over from an earlier visit. */
   async hydrate(): Promise<void> {
     const stored = await loadJobs();
     for (const job of stored) {
@@ -244,15 +244,13 @@ export class RenderQueue {
       });
 
       /**
-       * Three files per track, not one.
+       * Three files per track.
        *
-       * The `.json` is for the machine — it re-renders the track. The `.txt` is
+       * The `.json` is for the machine: it re-renders the track. The `.txt` is
        * for the person: the description block and the chapter list, ready to
-       * paste. Writing it here rather than offering it in the library is the
-       * whole point of it. Somebody rendering twenty tracks for a channel needs
-       * twenty descriptions, and twenty visits to the library to copy them one
-       * at a time is the difference between a tool used for a channel and a tool
-       * used once.
+       * paste. Both are written here rather than offered from the library, so a
+       * batch of twenty tracks needs no visits to the library to collect twenty
+       * descriptions one at a time.
        */
       const metadata = trackMetadataText(sidecar);
       if (directory && supportsFileSystemAccess()) {
@@ -273,10 +271,11 @@ export class RenderQueue {
       /**
        * The MP4, when the export surface asked for one.
        *
-       * After the WAV rather than instead of it: the encoder reads the finished
-       * file off disk and mounts it, which is what lets an hour through a 32-bit
-       * address space at all. It is loaded on the first job that needs it and
-       * kept for the rest of the batch, so twenty tracks pay the 31 MB once.
+       * It runs after the WAV rather than in place of it: the encoder reads the
+       * finished file off disk and mounts it, which is what lets an hour of
+       * audio through a 32-bit address space at all. The encoder is loaded on
+       * the first job that needs it and kept for the rest of the batch, so
+       * twenty tracks pay the 31 MB download once.
        */
       if (job.video && directory && supportsFileSystemAccess()) {
         try {
@@ -356,10 +355,10 @@ export class RenderQueue {
    * How much of a part-written file can be kept.
    *
    * Only synthesis is resumable. The normalising pass rewrites the file in
-   * place, so a file caught halfway through it is part raw and part trimmed,
-   * with no way to tell which is which — those jobs start over. The frame count
-   * comes from the file on disk rather than from what we remembered, because
-   * the file is the thing that is actually true.
+   * place, so a file caught halfway through it is part raw and part trimmed
+   * with no way to tell which is which; those jobs start over. The frame count
+   * comes from the file on disk rather than from the job record, because the
+   * file is the authority on how much was actually written.
    */
   private async resumableFrames(
     job: RenderJob,

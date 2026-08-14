@@ -109,8 +109,9 @@ export function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
  * place. The File System Access path, the in-memory fallback and the Node
  * scripts all implement this, so the render loop never has to know which it has.
  *
- * Frame offsets are counted in audio frames from the start of the audio data,
- * not bytes from the start of the file — the header is the target's problem.
+ * Frame offsets are counted in audio frames from the start of the audio data
+ * rather than in bytes from the start of the file; the header is the target's
+ * problem.
  */
 export interface WavTarget {
   /** Write the header. Called once, before any audio. */

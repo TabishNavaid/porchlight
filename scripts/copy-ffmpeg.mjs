@@ -23,19 +23,19 @@ const out = resolve(root, "public/ffmpeg");
 /**
  * `worker.js` is a module worker and it imports its neighbours.
  *
- * `import { CORE_URL, FFMessageType } from "./const.js"` — relative to wherever
- * the worker is served from. Copying the one file leaves those imports pointing
- * at URLs that do not exist, and the failure is silent: the request for
- * `worker.js` sits pending forever and nothing reaches the console. So the
- * whole ESM directory comes across, which is 40 kB next to the core's 32 MB.
+ * `import { CORE_URL, FFMessageType } from "./const.js"` resolves relative to
+ * wherever the worker is served from. Copying the one file leaves those imports
+ * pointing at URLs that do not exist, and the failure is silent: the request for
+ * `worker.js` sits pending forever and nothing reaches the console. So the whole
+ * ESM directory comes across, which is 40 kB next to the core's 32 MB.
  */
 /**
- * The ESM core, not the UMD one, and it took a wrong turn to find out.
+ * The ESM core rather than the UMD one.
  *
  * `FFmpeg.load` always constructs its worker with `{ type: "module" }`. A module
  * worker has no `importScripts`, so `worker.js` falls through to
- * `(await import(coreURL)).default` — and the UMD build has no default export,
- * so `createFFmpegCore` comes back undefined and the whole load rejects with
+ * `(await import(coreURL)).default`. The UMD build has no default export, so
+ * `createFFmpegCore` comes back undefined and the load rejects with
  * `Error: failed to import ffmpeg-core.js` and nothing else to go on.
  */
 const FILES = [

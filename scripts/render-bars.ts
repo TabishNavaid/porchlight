@@ -1,9 +1,10 @@
 /**
  * Render a bar range to a WAV from the command line.
  *
- * Proof that the engine works headlessly and that the offline path is the same
- * code the browser runs. Node has no Web Audio, so we polyfill it first; Tone.js
- * then renders into an OfflineAudioContext exactly as it does in a tab.
+ * Prints the bar range, the render time as a multiple of realtime, and the peak
+ * and RMS of the result in dBFS. Node has no Web Audio, so the polyfill is
+ * imported first; Tone.js then renders into an OfflineAudioContext exactly as it
+ * does in a tab, which makes this the same offline path the browser runs.
  *
  *   npx tsx scripts/render-bars.ts --bars 8 --out out/eight-bars.wav
  */

@@ -2,7 +2,7 @@
  * The sample-crunching half of a render, behind an interface.
  *
  * Loudness metering and PCM conversion are the only parts of the pipeline that
- * run on the main thread as plain JavaScript — the synthesis itself happens on
+ * run on the main thread as plain JavaScript; the synthesis itself happens on
  * the browser's audio thread. For a sixty-minute track that adds up to tens of
  * seconds of arithmetic, which would freeze the page, so in the browser this
  * runs in a Worker.

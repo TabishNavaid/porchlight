@@ -1,16 +1,15 @@
 "use client";
 
 /**
- * The first viewport: the engine, drawing itself.
+ * The landing page's first viewport: the engine, drawing itself.
  *
- * The mark on screen is the seed's sigil at architectural scale, and its rings
- * are driven by six bands of the track being generated behind it. Same seed,
- * same mark, same music — which is the one thing this product can do that a
- * loop library cannot, so it is what the front door shows.
+ * The mark on screen is the seed's sigil at large scale, and its rings are
+ * driven by six bands of the track being generated behind it. The same seed
+ * gives the same mark and the same music.
  *
  * Drawing happens on a canvas from an animation frame that writes pixels, never
- * through React. The only things that reach state are the four status changes a
- * reader needs announced.
+ * through React. The only things that reach state are the status changes a
+ * screen reader needs announced.
  */
 
 import { useCallback, useEffect, useRef } from "react";
@@ -22,7 +21,7 @@ import { useHeroAudio, BAND_COUNT } from "./useHeroAudio";
 
 const TINT = sigilTint("late-library");
 
-/** A still frame is a still frame, not an animation paused mid-gesture. */
+/** Resting band levels, used to compose the still frame under reduced motion. */
 const RESTING = new Float32Array([0.42, 0.34, 0.3, 0.24, 0.18, 0.12]);
 
 function draw(
@@ -42,16 +41,15 @@ function draw(
    * The mark takes the room above the words, and its size comes from how much
    * room that is rather than from a fraction of the viewport.
    *
-   * Fractions were the first attempt and they do not survive a resize: bone
-   * text over lit gold strokes measures 2.7:1, and at 1440 the headline is 726
-   * pixels of Fraunces reaching exactly into where the outer ring was. Deriving
-   * the placement from the text's own box is the only version that holds at
-   * every width, and it degrades the right way — on a narrow screen the words
-   * take more height and the mark quietly gets smaller.
+   * A viewport fraction does not survive a resize: bone text over lit gold
+   * strokes measures 2.7:1, and at 1440 the headline is 726 pixels of Fraunces
+   * reaching into where the outer ring would be. Deriving the placement from
+   * the text's own box holds at every width and degrades the right way: on a
+   * narrow screen the words take more height and the mark gets smaller.
    */
   const room = Math.max(80, contentTop);
   // Nodes sit outside the outer ring, so the ring cannot be as large as the
-  // space — sized to the ring alone the mark lost its top edge to the nav,
+  // space. Sizing to the ring alone clips the top of the mark under the nav,
   // which reads as an overflow bug rather than as a deliberate bleed.
   const CLEARANCE = 1.28;
   const radius = Math.min(width * 0.3, room * 0.46) / CLEARANCE;
@@ -118,7 +116,8 @@ function draw(
 
   // The room falls away from the lamp. On a narrow screen the mark and the
   // headline cannot avoid each other, and this is what keeps the text legible
-  // when they meet — the same light model, not a panel behind the words.
+  // when they meet, using the same light model rather than a panel behind the
+  // words.
   const shade = ctx.createLinearGradient(0, height, width * 0.85, height * 0.2);
   shade.addColorStop(0, "rgba(13, 10, 18, 0.92)");
   shade.addColorStop(0.45, "rgba(13, 10, 18, 0.55)");
@@ -166,8 +165,9 @@ export function HeroStage() {
       return content.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
     };
 
-    // Reduced motion gets a still frame of the mark at rest — the same drawing,
-    // not the animation stopped somewhere arbitrary.
+    // Reduced motion gets a still frame of the mark at rest, drawn by the same
+    // function from fixed band levels rather than the animation stopped at an
+    // arbitrary point.
     if (reduced) {
       draw(ctx, size.width, size.height, contentTop(), seed, RESTING, 0);
       return () => window.removeEventListener("resize", onResize);

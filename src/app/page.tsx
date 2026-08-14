@@ -7,10 +7,8 @@ import { LICENSING } from "@/content/glossary";
  * Four things, in this order: the engine running, what it is in one sentence,
  * what you are allowed to do with the output, and the door into the studio.
  *
- * The feature grid and the mood list that used to sit here are gone. The moods
- * are described where you choose one and in the guide; a grid of them on the
- * front page was three columns of the same rhythm as everything else, which is
- * the shape this rebuild is trying to get out of.
+ * The moods are described where you choose one and in the guide, so the landing
+ * page does not list them.
  */
 export default function LandingPage() {
   return (

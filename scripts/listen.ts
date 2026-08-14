@@ -1,20 +1,20 @@
 /**
- * Produce everything needed for a listening session.
+ * Produce the material for a listening session, in `out/listen`.
  *
- * Two questions can only be answered by ear, so this makes the material for
- * answering them and gets out of the way:
+ * Two questions can only be answered by ear, so this writes the WAVs for
+ * answering them:
  *
- *   1. Does the whole thing hold up over twenty minutes, and are the section
- *      changes clean? — a full render, plus short excerpts centred on every
- *      section boundary so you do not have to hunt for them.
- *   2. Is the additive electric piano too thin against FM? — the same eight
- *      bars rendered both ways, and the same again with only the keys
- *      sounding, because in a full mix the difference is easy to talk yourself
- *      into either way.
+ *   1. Does the track hold up over twenty minutes, and are the section changes
+ *      clean? A full render, plus short excerpts centred on every section
+ *      boundary so they do not have to be hunted for.
+ *   2. Is the additive electric piano too thin against FM? The same eight bars
+ *      rendered both ways, and the same again with only the keys sounding,
+ *      because in a full mix the difference is easy to talk yourself into
+ *      either way.
  *
- * It also prints a spectral comparison of the two voices. That is not a
- * substitute for listening; it is there so the listening has something to
- * disagree with.
+ * It also prints a spectral comparison of the two voices: a centroid in Hz and
+ * eight octave bands in dB, per voice. Those numbers give the listening
+ * something to disagree with.
  *
  *   npx tsx scripts/listen.ts
  */
@@ -46,8 +46,8 @@ async function writeWav(name: string, channels: Float32Array[]): Promise<string>
 
 /**
  * Average spectrum over a few windows, as a handful of octave bands. A crude
- * DFT is plenty: we are comparing two voices against each other, not measuring
- * anything absolute.
+ * DFT is enough, because this compares two voices against each other rather
+ * than measuring anything absolute.
  */
 function spectrum(channel: Float32Array): { centroidHz: number; bands: number[] } {
   const bands = [110, 220, 440, 880, 1760, 3520, 7040, 14080];

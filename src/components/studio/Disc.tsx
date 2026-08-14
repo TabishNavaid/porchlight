@@ -3,16 +3,15 @@
 /**
  * The disc.
  *
- * The physics is the 21st.dev player's, which is the part of that component
- * worth keeping: velocity eases toward a spin rate while the track sounds,
- * decays by 0.96 a frame when it stops so the disc coasts rather than halting,
- * and a track change fires a directional 360-degree burst that settles on a
- * cubic ease. Everything visible is written fresh — the original shipped a
- * component and four keyframes and none of the dozen classes they refer to, so
- * there was no appearance to preserve even if we wanted its generic dark card.
+ * The spin physics comes from the 21st.dev vinyl player: velocity eases toward
+ * a spin rate while the track sounds, decays by 0.96 a frame when it stops so
+ * the disc coasts rather than halting, and a track change fires a directional
+ * 360-degree burst that settles on a cubic ease. Everything visible is written
+ * here; the original shipped a component and four keyframes without any of the
+ * dozen classes they refer to, so it had no recoverable appearance.
  *
- * The face is the seed's sigil rather than album art. There is no album; there
- * is a number, and the number is what both the mark and the music come from.
+ * The face is the seed's sigil rather than album art. There is no album, only a
+ * number, and both the mark and the music come from it.
  */
 
 import { useEffect, useRef } from "react";
@@ -46,8 +45,8 @@ export function Disc({
   const burst = useRef({ from: 0, start: 0, active: false, pending: false });
   const lastSeed = useRef(seed);
 
-  // A new seed is a new track. Which way it spins in is the only thing left of
-  // "next" and "previous" — there is no playlist to move along.
+  // A new seed is a new track. The spin direction is the only thing left of
+  // "next" and "previous"; there is no playlist to move along.
   useEffect(() => {
     if (seed === lastSeed.current) return;
     burst.current.from = seed > lastSeed.current ? -360 : 360;
@@ -115,8 +114,8 @@ export function Disc({
         }}
       >
         <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden>
-          {/* Lathe lines. A pressed disc has grooves and they are what make the
-              rotation legible at all — a smooth circle spinning looks static. */}
+          {/* Lathe lines. A pressed disc has grooves, and they are what make
+              the rotation legible; a smooth circle spinning looks static. */}
           {[46, 43.5, 41, 38].map((r) => (
             <circle key={r} cx={50} cy={50} r={r} fill="none" stroke="#ffffff" strokeWidth={0.25} opacity={0.05} />
           ))}

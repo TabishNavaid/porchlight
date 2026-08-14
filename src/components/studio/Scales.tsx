@@ -3,14 +3,14 @@
 /**
  * The spectrum, as ten columns of ten.
  *
- * The geometry is the 21st.dev `ScalesMixer`: each column bobs on a sine that
- * is phase-offset along the row, and each dot travels between a spread position
- * and a gathered one on its own offset sine, with band energy scaling both. It
- * is a good shape — it reads as one moving object rather than ten independent
- * meters, which is the failure mode of every bar-graph visualiser.
+ * The geometry comes from the 21st.dev `ScalesMixer`: each column bobs on a
+ * sine that is phase-offset along the row, and each dot travels between a
+ * spread position and a gathered one on its own offset sine, with band energy
+ * scaling both. It reads as one moving object rather than ten independent
+ * meters, which is the failure mode of a plain bar-graph visualiser.
  *
- * Rewritten in our palette and off our analyser. The columns are the same six
- * bands the disc uses, stretched across ten, and everything is written to
+ * The colours and the input are this project's own. The columns are the same
+ * six bands the disc uses, stretched across ten, and everything is written to
  * element styles from one frame loop.
  */
 

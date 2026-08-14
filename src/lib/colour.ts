@@ -2,9 +2,10 @@
  * The small amount of colour science the sigil needs.
  *
  * Hue carries which style pack a track belongs to; lightness separates tracks
- * inside one pack. Doing that by nudging L* in CIELAB rather than by lightening
- * the hex keeps the hue exactly where the pack put it, which a naive lighten
- * does not — sRGB channels do not move a colour along a line of constant hue.
+ * inside one pack. Nudging L* in CIELAB rather than lightening the hex keeps
+ * the hue exactly where the pack put it. Scaling the sRGB channels instead
+ * shifts the hue, because they do not move a colour along a line of constant
+ * hue.
  */
 
 export type Lab = [number, number, number];

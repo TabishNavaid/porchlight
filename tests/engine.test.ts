@@ -98,7 +98,7 @@ describe("chord labelling", () => {
 describe("voicing", () => {
   const allChords = MOOD_IDS.flatMap((id) => MOODS[id].progressions.flat());
 
-  it("omits the root — the bass covers it", () => {
+  it("omits the root, which the bass covers", () => {
     for (const key of KEYS) {
       for (const chord of allChords) {
         const voicing = spreadVoicing(chord, key, mulberry32(7));
@@ -280,7 +280,7 @@ describe("composition determinism", () => {
     for (let bar = 0; bar < 200; bar++) {
       const events = composeBar(spec, bar);
       // Two ways the drums can be absent: a section-long rest, or a phrase
-      // dropout of four to eight bars. A dropout's last bar is the exception —
+      // dropout of four to eight bars. A dropout's last bar is the exception:
       // it plays the fill that brings the kit back, and nothing else.
       if (events.section.rest || events.phrase.phrase.dropout) {
         if (events.phrase.phrase.dropout && events.phrase.isLastBar) {
@@ -293,7 +293,7 @@ describe("composition determinism", () => {
       }
       expect(events.drums.some((d) => d.kind === "kick" && d.step === 0)).toBe(true);
     }
-    // Sanity: the dropouts should be a seasoning, not the meal.
+    // Sanity check: dropouts stay a minority of the bars.
     expect(dropoutBars).toBeLessThan(60);
   });
 
@@ -353,8 +353,8 @@ describe("spec round-tripping", () => {
     const parsed = specFromParams(new URLSearchParams("mood=banana&key=H&bpm=9000&swing=-4"));
     expect(parsed.moodId).toBe(DEFAULT_SPEC.moodId);
     expect(parsed.key).toBe(DEFAULT_SPEC.key);
-    // Against the range, not a literal: this asserted 92 and had to be found
-    // by a failure when the range widened to fit the faster styles.
+    // Checked against `BPM_RANGE` rather than a literal, so widening the range
+    // for faster styles does not turn this into a false failure.
     expect(parsed.bpm).toBeLessThanOrEqual(BPM_RANGE[1]);
     expect(parsed.bpm).toBeGreaterThanOrEqual(BPM_RANGE[0]);
     expect(parsed.swing).toBe(0);

@@ -66,8 +66,8 @@ describe("phrases", () => {
         if (events.phrase.phrase.dropout) continue; // nothing to clear; covered below
         checked++;
 
-        // The window is one beat. Everything before it is the groove, untouched:
-        // a fill that eats the second half of the bar is a hole, not a fill.
+        // The window is one beat. Everything before it is the groove,
+        // untouched: a fill that eats the second half of the bar leaves a hole.
         const before = events.drums.filter((hit) => hit.step < 12);
         expect(before.length).toBeGreaterThan(0);
         expect(before.some((hit) => hit.kind === "kick")).toBe(true);
@@ -168,8 +168,8 @@ describe("phrases", () => {
       }
     }
     expect(fillBars).toBeGreaterThan(30);
-    // Thinned, so well short of every bar, but a drummer's fill does not stop
-    // the pianist and the old code made it look as though it did.
+    // Thinned, so well short of every bar: a drummer's fill does not stop the
+    // pianist.
     expect(withMelody).toBeGreaterThan(fillBars * 0.1);
     expect(withMelody).toBeLessThan(fillBars * 0.6);
   });
@@ -204,9 +204,9 @@ describe("phrases", () => {
   });
 
   it("opens the filter with the melody rather than against it", () => {
-    // Drawn from independent seeds these two contradicted each other about as
-    // often as they agreed, and a tone opening while the melody thins reads as
-    // the arrangement pulling two ways. They should now move together.
+    // A tone opening while the melody thins reads as the arrangement pulling
+    // two ways, so the two have to move together. Drawn from independent seeds
+    // they contradict each other about as often as they agree.
     const xs: number[] = [];
     const ys: number[] = [];
     for (let seed = 0; seed < 10; seed++) {
@@ -239,9 +239,9 @@ describe("phrases", () => {
   });
 
   it("actually varies a long stretch instead of repeating it", () => {
-    // The complaint that started this: twenty minutes that never changed. Over
-    // 300 bars there should be a decent spread of fills, some dropouts, and a
-    // melody that is genuinely busier in some places than others.
+    // Over 300 bars there should be a spread of fills, some dropouts, and a
+    // melody that is busier in some places than others. Without those, twenty
+    // minutes never changes.
     let fills = 0;
     let dropoutBars = 0;
     let melodyBars = 0;

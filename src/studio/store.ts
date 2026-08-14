@@ -1,7 +1,7 @@
 /**
  * Studio state.
  *
- * The spec is the only state that matters — everything visible is derived from
+ * The spec is the only state that matters: everything visible is derived from
  * it, and it is exactly what gets shared in a URL and written into a sidecar.
  * Playback position deliberately lives outside this store: it changes sixty
  * times a second and would re-render the whole page.
@@ -52,8 +52,8 @@ interface StudioState {
 
 export const useStudio = create<StudioState>((set, get) => ({
   // The default pack rather than the bare default spec: a pack is the primary
-  // creative choice now, and opening the studio on a spec that belongs to none
-  // would leave the shelf showing nothing selected.
+  // choice in the studio, and opening on a spec that belongs to no pack would
+  // leave the shelf showing nothing selected.
   spec: packToSpec(defaultPack(), DEFAULT_SPEC.seed),
 
   setSpec: (spec) => set({ spec: normalizeSpec(spec) }),
@@ -83,11 +83,11 @@ export const useStudio = create<StudioState>((set, get) => ({
    * Picking a pack replaces the music and keeps the session.
    *
    * A pack owns the kit, the voices, the layout, the room, its chord banks, its
-   * tempo and its own level trim — so choosing one is not a filter over what is
-   * already there, it is a different piece of music. What survives is what the
-   * person put in rather than what the pack decides: the seed, so the same
-   * number keeps making the comparable track, and the length and loop setting,
-   * because those are delivery choices they made about a file.
+   * tempo and its own level trim, so choosing one produces a different piece of
+   * music rather than a variation on what was there. Three fields survive,
+   * because the person chose them and the pack has no opinion on them: the
+   * seed, so the same number keeps making the comparable track, and the length
+   * and loop setting, which are delivery choices about a file.
    */
   setPack: (packId) =>
     set((state) => {

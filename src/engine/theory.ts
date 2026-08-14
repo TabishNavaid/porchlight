@@ -21,7 +21,7 @@ const PC_BY_NAME: Record<string, number> = {
   F: 5, "E#": 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11, Cb: 11,
 };
 
-/** Keys that read better with flats. Purely cosmetic — affects labels only. */
+/** Keys that read better with flats. Purely cosmetic: affects labels only. */
 const FLAT_KEYS = new Set(["F", "Bb", "Eb", "Ab", "Db", "Gb", "Cb"]);
 
 export function keyRootPc(key: string): number {
@@ -182,11 +182,11 @@ export interface VoicingOptions {
   previous?: readonly number[];
 }
 
-const LOW = 48; // C3 — below this the spread voicing turns to mud
+const LOW = 48; // C3. Below this the spread voicing turns to mud.
 const HIGH = 84; // C6
 
 /**
- * A spread voicing with the root omitted — the bass covers the root, so
+ * A spread voicing with the root omitted. The bass covers the root, so
  * doubling it in the keys only thickens the low mids.
  *
  * The shape is built as an ascending stack of the chord's colour tones, then
@@ -234,7 +234,7 @@ export function spreadVoicing(
   }
 
   // Drop-2: take the second voice from the top down an octave. Only when it
-  // leaves the shape legible — otherwise the chord loses its middle.
+  // leaves the shape legible; otherwise the chord loses its middle.
   if (notes.length >= 3 && chance(rng, 0.72)) {
     const dropped = notes[notes.length - 2] - 12;
     if (dropped < notes[0] - 2) {

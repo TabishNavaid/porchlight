@@ -1,10 +1,12 @@
 /**
- * Render one style pack end to end, at a length someone would actually listen to.
+ * Render one style pack end to end, at a length someone would listen to.
  *
- * The timbre sheets answer "is this a different instrument". This answers the
- * only question a pack raises, which they cannot: do the kit, the voices, the
- * voicing, the room and the chord bank sit together, or is it six good
- * decisions that do not add up.
+ * Writes `out/packs/<pack>-<seed>-<minutes>m.wav` and prints the pack, the spec
+ * it produced, the layers it selected, the render speed and the measured
+ * loudness. The timbre sheets answer whether two configurations are different
+ * instruments. This answers the question a pack raises instead: whether the kit,
+ * the voices, the voicing, the room and the chord bank sit together, or amount
+ * to six good decisions that do not add up.
  *
  *   npx tsx scripts/render-pack.ts [--pack chillhop] [--minutes 3] [--seed 3f2a91c]
  */

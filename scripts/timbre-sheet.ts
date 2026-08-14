@@ -1,15 +1,16 @@
 /**
- * The evaluation instrument.
+ * A listening sheet for comparing voice configurations.
  *
- * The same eight bars, the same seed, the same chords, rendered through each
- * voice configuration in turn and concatenated with two seconds of silence
- * between them. Nothing varies except the instrument, so anything you hear is
- * the instrument.
+ * The same eight bars, the same seed and the same chords, rendered through each
+ * configuration in turn and concatenated with two seconds of silence between
+ * them. Nothing varies except the instrument, so any audible difference is the
+ * instrument. Writes `out/timbre/timbre-<subject>.wav` and prints the running
+ * order with each entry's render time and peak level.
  *
- * It cannot be judged programmatically. The question it answers is "are these
- * two different instruments or the same instrument twice", and if two
- * configurations are indistinguishable back to back then the parameterisation
- * is wrong — the fix is a different voice or a different voicing strategy, not
+ * The result cannot be judged programmatically. It answers whether two entries
+ * are different instruments or the same instrument twice. Two configurations
+ * that are indistinguishable back to back mean the parameterisation is wrong,
+ * and the fix is a different voice or a different voicing strategy rather than
  * a different chord bank.
  *
  *   npx tsx scripts/timbre-sheet.ts [--subject keys|kits|modal|voicing|sustain]
@@ -51,8 +52,8 @@ function soloed(part: "keys" | "drums", extra: Partial<TrackSpec> = {}): TrackSp
 }
 
 /**
- * Melodic voices. Two entries answers the only question that matters early:
- * does moving these parameters move the instrument.
+ * Melodic voices. Two entries, which is enough to hear whether moving these
+ * parameters moves the instrument.
  */
 function keysSheet(): Entry[] {
   return [
@@ -62,15 +63,14 @@ function keysSheet(): Entry[] {
 }
 
 /**
- * Struck bars, against the FM tine that was already here.
+ * Struck bars, against the FM tine.
  *
- * Marimba and bell are the widest pair in §4.3 — 1 : 3.9 : 9.2 of wood that is
- * gone in half a second, against 1 : 2.76 : 5.40 : 8.93 of metal that rings for
- * three. If those two do not separate then the ratios and the per-partial
- * decays are not carrying the instrument and no amount of further presets will
- * help. The tine is the reference point: a voice already judged good, so the
- * question "are these different from each other" comes with "and are they
- * different from what we had".
+ * Marimba and bell are the widest pair in the modal set: 1 : 3.9 : 9.2 of wood
+ * that is gone in half a second, against 1 : 2.76 : 5.40 : 8.93 of metal that
+ * rings for three. If those two do not separate, the ratios and the per-partial
+ * decays are not carrying the instrument and further presets will not help. The
+ * tine is the reference point, so the sheet asks both whether the two modal
+ * voices differ from each other and whether they differ from the tine.
  */
 function modalSheet(): Entry[] {
   return [
@@ -83,19 +83,19 @@ function modalSheet(): Entry[] {
 /**
  * Drum kits, same seed and same pattern, so the only difference is the kit.
  *
- * Two first, deliberately, and the two furthest apart: boom bap against 808
- * sub. If a three-octave 25 ms drop with hard saturation is not obviously a
- * different instrument from a two-octave 60 ms drop ringing for 1.2 seconds,
- * the parameterisation has no range and four more kits will not add any.
+ * The two furthest apart come first: boom bap against 808 sub. If a
+ * three-octave 25 ms drop with hard saturation is not obviously a different
+ * instrument from a two-octave 60 ms drop ringing for 1.2 seconds, the
+ * parameterisation has no range and further kits will not add any.
  */
 /**
- * The pair measurement cannot settle.
+ * The pair that measurement cannot settle.
  *
- * Arpeggiated and spread return identical pitches by design — the difference is
- * entirely when the notes land, and no number says whether that reads as a
+ * Arpeggiated and spread return identical pitches by design. The difference is
+ * entirely in when the notes land, and no number says whether that reads as a
  * different instrument or as the same chord played sloppily. Close against open
- * is here for the register and span question: 10 semitones of span in the
- * middle against 34 with a hole in it.
+ * covers register and span: 10 semitones of span in the middle against 34 with
+ * a hole in it.
  */
 function voicingSheet(): Entry[] {
   const at = (voicing: TrackSpec["voicing"], register: TrackSpec["register"], label: string): Entry => ({

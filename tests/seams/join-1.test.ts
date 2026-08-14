@@ -2,7 +2,7 @@
  * Segment join 1: no step in the waveform.
  *
  * One join per file. Six render-heavy tests in one vitest fork kill the worker
- * before any of them runs — see `tests/seams/shared.ts`.
+ * before any of them runs; see `tests/seams/shared.ts`.
  */
 
 import { describe, expect, it } from "vitest";
@@ -38,9 +38,8 @@ describe("chunk seams", () => {
   });
 
   /**
-   * The modulators have to be where a free-running LFO would be, not where they
-   * would be if they had just started. This is the check that would have caught
-   * an inverted phase: it is invisible in any single render and audible at
-   * every join.
+   * The modulators have to sit where a free-running LFO would be, rather than
+   * where they would be if they had just started. This case catches an inverted
+   * phase, which is invisible in any single render and audible at every join.
    */
 });

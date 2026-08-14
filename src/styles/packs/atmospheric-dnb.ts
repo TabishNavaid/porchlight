@@ -6,15 +6,14 @@
  * doing the fast one. Open voicing keeps the middle clear so the sub has
  * somewhere to be.
  *
- * **It was Halftime.** Measured across the fourteen-pack sheet the two came out
- * the closest pair in the set: same kit, same register, same room, both dark and
- * both empty. On paper 172 bpm breakbeat against 140 bpm halftime; in the ear
- * both perceive around 70–85, and once the sub dominates the tempo difference
- * stops being audible. What separates the two genres is not speed, it is that a
- * break is *busy* and a halftime bar is not, so this pack now says so in three
- * places: its own kit (`breaks` — short, high-tuned, no sub of its own), a
- * grammar with three times halftime's ghost budget and near-continuous hats, and
- * a bass that is a sustaining instrument rather than a sine under the kick.
+ * Keeping it distinct from Halftime takes work. On paper this is 172 bpm
+ * breakbeat against 140 bpm halftime, but both perceive around 70 to 85, and
+ * once the sub dominates, the tempo difference stops being audible. What
+ * separates the two genres is density: a break is busy and a halftime bar is
+ * empty. Three things carry that here. The kit is `breaks`, which is short,
+ * high-tuned and makes no sub of its own. The grammar runs three times
+ * halftime's ghost budget with near-continuous hats. The bass sustains instead
+ * of sitting as a sine under the kick.
  */
 
 import { FM_HOLLOW, KEYS_FM_VOICE, PAD_GLASS } from "@/engine/voices";
@@ -30,35 +29,33 @@ export const ATMOSPHERIC_DNB: StylePack = {
   swingDefault: 6,
   feel: "breakbeat",
 
-  // Not the 808. The 808's tail is Halftime's instrument, and two styles cannot
-  // both be built on it: `breaks` is 0.14 s to −40 dB against the 808's 1.2, and
-  // makes nothing at all below 58 Hz.
+  // Not the 808, whose long tail is Halftime's instrument. `breaks` decays to
+  // -40 dB in 0.14 s against the 808's 1.2 s, and makes nothing below 58 Hz.
   kitId: "breaks",
 
   instruments: {
     keys: PAD_GLASS,
     melody: KEYS_FM_VOICE,
-    // Harmonicity 1 at index 3, sustaining at half: sidebands on the
-    // fundamental rather than a near-sine, which is what puts the bass *above*
-    // the kick instead of under it. Every other pack in the set uses the
-    // wavetable bass; this is the one that cannot.
+    // Harmonicity 1 at index 3, sustaining at half. The sidebands on the
+    // fundamental put the bass above the kick rather than under it. Every other
+    // pack uses the wavetable bass; this one needs the harmonics.
     bass: FM_HOLLOW,
   },
 
   voicing: "open",
-  // `mid`, not `low`. The pad was down at MIDI 33 — 55 Hz — where it added a
-  // sustained tone to the one band this pack is trying to give away, and a
-  // sustained tone in the loudest band is also what was holding the spectral
-  // flux down. Atmosphere in this genre is high and wide, not subterranean.
+  // `mid` rather than `low`. At `low` the pad reaches MIDI 33, which is 55 Hz,
+  // adding a sustained tone to the one band this pack is trying to leave to the
+  // bass. A sustained tone in the loudest band also holds the spectral flux
+  // down. Atmosphere in this genre sits high and wide.
   register: "mid",
   fxId: "hall",
 
   moodIds: ["night-bus", "paper-cranes"],
   arc: "gentle",
-  // Drums up and space down from where this started. A break has to be heard as
-  // a pattern — at 62 the hall was washing the sixteenths into each other, which
-  // is exactly the thing that made this read as atmosphere with no rhythm in it.
+  // A break has to be heard as a pattern. At space 62 the hall washes the
+  // sixteenths into each other and the result reads as atmosphere with no
+  // rhythm in it.
   mix: { space: 48, drums: 74 },
-  /** Measured −21.77 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -21.77 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: -0.2,
 };

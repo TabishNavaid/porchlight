@@ -3,29 +3,29 @@
 /**
  * The engine, running on the landing page.
  *
- * The brief asks for audio-reactive visuals from a live analyser while the
- * visitor reads, muted until they ask for sound. Those two things are in
+ * The hero wants audio-reactive visuals from a live analyser while the visitor
+ * reads, with sound muted until they ask for it. Those two things are in
  * tension: a browser will not let an AudioContext advance before a gesture, so
  * before the visitor clicks anything there is no audio clock and an analyser
  * tapping the destination returns silence forever.
  *
- * So there are three sources and one interface.
+ * So there are three sources behind one interface.
  *
- * The opening passage's band energies are measured ahead of time, by
+ * The opening passage's band energies are measured ahead of time by
  * `scripts/hero-timeline.ts`, from a real render of the seed the page opens on.
- * They are the engine's own numbers — the same arithmetic in `bands.ts` that
- * measures the live ones — but they cost the tab nothing, so the hero moves on
- * its first frame instead of after a second of blocking work nobody asked for.
- * The engine is a pure function of the seed, so there is nothing to compute in
- * the tab that is not already known.
+ * They are the engine's own numbers, produced by the same arithmetic in
+ * `bands.ts` that measures the live ones, and they cost the tab nothing, so the
+ * hero moves on its first frame instead of after a second of blocking work. The
+ * engine is a pure function of the seed, so nothing has to be computed in the
+ * tab that is not already known.
  *
- * Ask for a different seed and it renders that one here, offline, on idle — a
+ * Ask for a different seed and it renders that one here, offline, on idle; a
  * gesture is a reasonable moment to spend a thread. Press play and the numbers
- * come from a `Tone.Analyser` on the destination instead, and the music is the
- * passage that was already moving.
+ * come from a `Tone.Analyser` on the destination instead, over the passage that
+ * was already moving.
  *
  * Nothing here is React state. Band energies move sixty times a second and
- * belong in a ref the drawing loop reads, not in a render.
+ * belong in a ref the drawing loop reads.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -40,17 +40,17 @@ import { HERO_SEED, HERO_TIMELINE } from "@/content/hero-timeline";
 export { BAND_COUNT };
 
 /**
- * There is no "waiting" any more. It existed for the second or two before the
- * first render finished, and the shipped timeline removed that state entirely —
- * the hero is generating and muted from the first frame.
+ * There is no "waiting" state: the shipped timeline means the hero is
+ * generating and muted from its first frame.
  */
 export type HeroStatus = "loading" | "silent" | "playing";
 
 /* ------------------------------------------------------------------ hook */
 
 export function useHeroAudio(enabled: boolean) {
-  // Muted, not waiting: there is a passage to show before anything is asked of
-  // the engine, so there is no state in which this page has nothing to say.
+  // Starts muted with a passage already available to show, so the page has no
+  // state in which nothing is happening before the engine is asked for
+  // anything.
   const [status, setStatus] = useState<HeroStatus>("silent");
   const [seed, setSeed] = useState<number>(HERO_SEED);
 
@@ -58,10 +58,10 @@ export function useHeroAudio(enabled: boolean) {
 
   /**
    * Unpacked on the first render rather than in an effect, so the very first
-   * frame the drawing loop asks for already has numbers behind it — which is
-   * the whole point of shipping them. Decoding 3 kB of base64 is not work worth
-   * deferring, and the clock starts with it so the passage opens at its first
-   * frame rather than wherever `now % count` happens to land.
+   * frame the drawing loop asks for already has numbers behind it, which is the
+   * point of shipping them. Decoding 3 kB of base64 is cheap enough not to
+   * defer, and the clock starts with it so the passage opens at its first frame
+   * rather than wherever `now % count` happens to land.
    */
   const [opening] = useState(() => ({
     timeline: unpackTimeline(HERO_TIMELINE),
@@ -79,10 +79,10 @@ export function useHeroAudio(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     /**
-     * The opening seed is already measured and shipped, so the common case —
-     * someone arrives, reads, and leaves — never runs the engine at all. This
-     * only runs because a visitor asked for a different track, which is both a
-     * gesture and a moment where a little work is expected.
+     * The opening seed is already measured and shipped, so the common case
+     * (someone arrives, reads, and leaves) never runs the engine at all. This
+     * runs only when a visitor asks for a different track, which is a gesture
+     * and a moment where a little work is expected.
      */
     if (seed === HERO_SEED) return;
 
@@ -144,8 +144,8 @@ export function useHeroAudio(enabled: boolean) {
       }
     };
 
-    // On idle, not on a timer. There is nothing to keep out of the way of any
-    // more — the page is long since interactive by the time anyone clicks.
+    // On idle rather than on a timer. The page is long since interactive by the
+    // time anyone clicks, so there is nothing left to stay out of the way of.
     const idle = window.requestIdleCallback
       ? window.requestIdleCallback(() => void build(), { timeout: 2000 })
       : window.setTimeout(() => void build(), 0);
@@ -195,8 +195,8 @@ export function useHeroAudio(enabled: boolean) {
     analyser.current = null;
     /**
      * The old timeline keeps running while the new one is worked out. Clearing
-     * it here used to drop the hero to a flat line for the length of a render,
-     * which read as the page breaking rather than as it thinking.
+     * it here drops the hero to a flat line for the length of a render, which
+     * reads as the page breaking rather than as it working.
      */
     setStatus("loading");
     setSeed(() => (Math.floor(Math.random() * 0xfffffff) >>> 0) || 1);

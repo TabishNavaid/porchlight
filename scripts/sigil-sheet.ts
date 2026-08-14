@@ -1,9 +1,9 @@
 /**
  * A contact sheet of seed sigils.
  *
- * A generative mark can only be judged as a family: one looks fine, twenty
- * together tell you whether the system has range and whether any of them
- * collapse. Emits an SVG grid straight from the same pure function the
+ * A generative mark can only be judged as a family: one looks fine, and twenty
+ * together show whether the system has range and whether any of them collapse.
+ * Writes `out/shots/sigils.svg`, a grid built from the same pure function the
  * component renders.
  *
  *   npx tsx scripts/sigil-sheet.ts
@@ -47,7 +47,7 @@ async function main(): Promise<void> {
   const rows = Math.ceil(NAMES.length / COLS);
   const cells = NAMES.map((name, i) => {
     const seed = /^[0-9a-f]+$/i.test(name) && name.length <= 8 ? parseInt(name, 16) >>> 0 : hashString(name);
-    // TODO: the pack tints it. Cycling moods stands in until packs exist.
+    // TODO: tint by style pack. The chord-bank tints stand in here.
     return cell(seed, (i % COLS) * CELL, Math.floor(i / COLS) * CELL, seedToHex(seed), sigilTint(MOOD_IDS[i % MOOD_IDS.length], seed));
   });
 

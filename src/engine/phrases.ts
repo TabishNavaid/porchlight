@@ -3,10 +3,10 @@
  *
  * Sections change every six to ten minutes, which is the right timescale for
  * "this feels like a different part of the track" and far too slow to stop an
- * hour sounding static. What was missing is the timescale a listener actually
- * notices — four to eight bars, fifteen to thirty seconds. That is where music
- * breathes: a fill lands, the drums drop out for a while and come back, the
- * melody thins out, the filter opens across a stretch and closes again.
+ * hour sounding static. The timescale a listener notices is four to eight bars,
+ * fifteen to thirty seconds. That is where music breathes: a fill lands, the
+ * drums drop out for a while and come back, the melody thins out, the filter
+ * opens across a stretch and closes again.
  *
  * A phrase is that unit. Every section is divided into phrases, and each phrase
  * carries four things:
@@ -33,8 +33,8 @@ export interface Phrase {
   /** One past the last bar. */
   endBar: number;
   /**
-   * How big a fill lands on the last bar. Zero means none — most phrases get
-   * something small, a few get a proper one. See `FILL_SIZES`.
+   * How big a fill lands on the last bar. Zero means none. Most phrases get
+   * something small; a few get a proper one. See `FILL_SIZES`.
    */
   fill: number;
   /**
@@ -106,9 +106,8 @@ function sectionRng(seed: number, section: Section, stream: number): Rng {
  * Where the filter would like to sit over a phrase, before the walk limits how
  * far it is allowed to move to get there.
  *
- * Density runs 0.4 to 1.4, which maps to roughly 0.72 to 1.22 — a bit less
- * range than the walk alone used to cover, and the wobble added by the caller
- * puts the rest back.
+ * Density runs 0.4 to 1.4, which maps to roughly 0.72 to 1.22. The caller adds
+ * a small random wobble on top, which widens that range again.
  */
 function brightnessTarget(spec: TrackSpec, startBar: number, bars: number): number {
   const middle = startBar + Math.floor(bars / 2);
@@ -131,9 +130,9 @@ function buildPhrases(spec: TrackSpec, section: Section): Phrase[] {
     if (remaining - bars < MIN_PHRASE_BARS) bars = remaining;
 
     // The filter walks rather than jumping, and it walks towards the same slow
-    // wave the melody's density follows. Drawn independently — which is what
-    // this used to do — the tone can open while the melody thins, and the
-    // arrangement reads as pulling in two directions at once.
+    // wave the melody's density follows. Drawn independently of that wave, the
+    // tone can open while the melody thins, and the arrangement then reads as
+    // pulling in two directions at once.
     const want = brightnessTarget(spec, bar, bars) + randRange(rng, -0.08, 0.08);
     brightness = clamp(brightness + clamp(want - brightness, -0.18, 0.18), 0.7, 1.35);
 

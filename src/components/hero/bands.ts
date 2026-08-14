@@ -19,9 +19,9 @@ export const BAND_EDGES: [number, number][] = [
 /**
  * How much of a passage the visuals are driven from.
  *
- * The rendered audio is thrown away — only these numbers survive — so this is a
- * question about how long the visual loop runs before it repeats, not about
- * hearing a join. Four bars is about fourteen seconds.
+ * The rendered audio is thrown away and only these numbers survive, so this
+ * sets how long the visual loop runs before it repeats. There is no audible
+ * join to worry about. Four bars is about fourteen seconds.
  */
 export const PREVIEW_BARS = 4;
 
@@ -118,10 +118,10 @@ export function measure(channel: Float32Array, sampleRate: number): BandTimeline
  * The packed form.
  *
  * A byte per band per frame, scaled by the loudest value in the passage. Four
- * bars is about 420 frames, so the whole thing is around 2.5 kB of base64 —
- * small enough to sit in the bundle and be there on the first frame, which is
- * the entire point of precomputing it. A byte is far more resolution than a
- * gradient stop moving at thirty frames a second can show.
+ * bars is about 420 frames, so the whole thing is around 2.5 kB of base64:
+ * small enough to sit in the bundle and be present on the first frame, which is
+ * the point of precomputing it. A byte is far more resolution than a gradient
+ * stop moving at thirty frames a second can show.
  */
 export interface PackedTimeline {
   /** Base64 of one unsigned byte per band per frame, frame-major. */

@@ -104,7 +104,7 @@ describe("note streams", () => {
   it("keys a note's randomness to its index, not to the order it was scheduled", () => {
     // A note that anticipates the very start of a render is discarded by the
     // mixer. If the streams ran in sequence, that discard would shift the noise
-    // every later note gets — and only in the segment where it happened.
+    // every later note gets, and only in the segment where it happened.
     const second = noteRng(0x3f2a91c, 12, Stream.KEYS, 1);
     const secondAgain = noteRng(0x3f2a91c, 12, Stream.KEYS, 1);
     expect(second()).toBe(secondAgain());
@@ -152,8 +152,9 @@ describe("fm harmonicity", () => {
     }
   });
 
-  it("still has the electric piano carrying more presence than the additive one", () => {
-    // The measurement that decided both voices should stay. Keep it honest.
+  it("has the FM electric piano carrying more presence than the wavetable one", () => {
+    // The two electric pianos occupy different places in the presence band,
+    // which is why both are kept.
     const note = request({ frequency: 220, duration: 1 });
     for (const hz of [1700, 3500]) {
       const fm = energyAt(play(KEYS_FM_VOICE, note, 2), hz);
@@ -162,7 +163,7 @@ describe("fm harmonicity", () => {
     }
   });
 
-  it("defaults the instruments to the pair the studio has always used", () => {
+  it("defaults the keys instrument to the wavetable electric piano", () => {
     expect(DEFAULT_INSTRUMENTS.keys).toBe(KEYS_VOICE);
     expect(buildVoice(DEFAULT_INSTRUMENTS.keys).id).toBe("ep-wavetable");
   });
@@ -176,10 +177,10 @@ describe("the mixer's window", () => {
 
   /**
    * The mixer keeps room past the end of a window for notes still ringing into
-   * it. That room used to be a constant chosen for the electric piano; a voice
-   * that rings for longer than the constant is silently cut off, and cut off at
-   * a different sample either side of a segment join because the two sides tile
-   * their windows differently. It is now derived, and this is the derivation.
+   * it. A constant would silently cut off any voice that rings for longer, and
+   * cut it at a different sample either side of a segment join, because the two
+   * sides tile their windows differently. The room is derived from the voices
+   * instead, and this case states the derivation.
    */
   it("holds the longest note the slowest bar can carry, plus the longest tail", () => {
     for (const keys of [KEYS_VOICE, FM_BELL]) {
@@ -261,9 +262,9 @@ describe("pluck tuning", () => {
 
   it("plays in tune across the range a pack would actually use", () => {
     // An integer-length delay line quantises the pitch, and the error grows as
-    // the note falls — a low string comes out sharp by several cents, which
+    // the note falls: a low string comes out sharp by several cents, which
     // reads as the pluck and the bass disagreeing rather than as a tuning
-    // problem. The fractional-delay allpass is what buys this test.
+    // problem. The fractional-delay allpass is what keeps this within tolerance.
     let worst = 0;
     let worstMidi = 0;
     for (const midi of MIDI) {

@@ -3,7 +3,7 @@
  *
  * Shoegaze-adjacent: the pad and the room are the song and the drums are
  * furniture, so they sit ten points down. Cluster voicing in a low register
- * through a tape profile is deliberately muddy — this is the one pack where
+ * through a tape profile is deliberately muddy. This is the one pack where
  * that is the goal rather than a fault.
  *
  * The keys fader sits well down because of it: a sustaining pad, cluster
@@ -39,6 +39,6 @@ export const HAZE: StylePack = {
   moodIds: ["overcast", "paper-cranes"],
   arc: "gentle",
   mix: { space: 68, warmth: 40, drums: 48, keys: 56 },
-  /** Measured −12.92 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -12.92 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: -9.8,
 };

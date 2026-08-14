@@ -18,7 +18,7 @@ export function LibraryClient() {
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [encoding, setEncoding] = useState<{ id: string; message: string } | null>(null);
-  // One picture for the session rather than one per row: somebody exporting
+  // One picture for the whole page rather than one per row: somebody exporting
   // twenty tracks for a channel wants the same artwork on all twenty, and a
   // file input on every row would be twenty chances to pick the wrong one.
   const [still, setStill] = useState<File | null>(null);
@@ -36,8 +36,8 @@ export function LibraryClient() {
   }, []);
 
   /**
-   * Play the file itself, not a fresh render of it. The library keeps only
-   * metadata, so this reads the WAV back out of the folder the user chose.
+   * Play the file itself rather than a fresh render of it. The library keeps
+   * only metadata, so this reads the WAV back out of the folder the user chose.
    */
   const play = useCallback(async (track: LibraryTrack) => {
     if (!directory) {
@@ -58,10 +58,10 @@ export function LibraryClient() {
   /**
    * Turn a finished WAV into an MP4 with a still, next to it in the same folder.
    *
-   * The encoder is 31 MB of wasm and it is loaded here, on this click, rather
-   * than with the page — most renders never become videos and the landing
-   * page's budget was fought for once already. The first export of a session
-   * pays the download; the rest do not.
+   * The encoder is 31 MB of wasm and it loads on this click rather than with
+   * the page: most renders never become videos, and the landing page has a
+   * tight bundle budget. The first export a visitor asks for pays the download;
+   * the rest do not.
    *
    * The still is the track's own seed sigil, tinted the same way the row's mark
    * is, so the picture in the video and the mark in the library are the same
@@ -109,10 +109,10 @@ export function LibraryClient() {
   /**
    * The description block and the chapter list, on the clipboard.
    *
-   * The same text the queue already wrote beside the WAV — this is for the
-   * track somebody rendered before that existed, and for the moment when the
-   * folder is not to hand. One button rather than two: a description and its
-   * chapters go into the same box on YouTube, in that order.
+   * This is the same text the queue writes beside the WAV. It covers tracks
+   * whose `.txt` is missing, and the case where the folder is not to hand. One
+   * button rather than two: a description and its chapters go into the same box
+   * on YouTube, in that order.
    */
   const copyDescription = useCallback(async (track: LibraryTrack) => {
     const { trackMetadataText } = await import("@/render/metadata");
@@ -182,25 +182,25 @@ export function LibraryClient() {
         </p>
       ) : (
         /*
-          Rows, not cards. Five things at a glance — the mark, the name, the
-          mood, how long it is and when it was made — and the reference numbers
-          behind an expand, because loudness, true peak, seed and path are
-          checked once and never again. Tonal separation instead of borders.
+          Rows rather than cards. Five things at a glance (the mark, the name,
+          the mood, how long it is and when it was made) with the reference
+          numbers behind an expand, because loudness, true peak, seed and path
+          are checked once and never again. Tonal separation instead of borders.
         */
         <ul className="-mx-4 mt-10 flex flex-col">
           {tracks.map((track) => {
             const mood = getMood(track.spec.moodId);
             const onTarget = Math.abs(track.integratedLufs - track.sidecar.loudness.targetLufs) <= 0.5;
             /**
-             * The engine that made this file may no longer exist.
+             * The engine that made this file may not be the current one.
              *
-             * Determinism is a promise about one engine, not across all of
-             * them: the same spec through 1.0.0 and through 1.1.0 is two
-             * different pieces of music, because 1.1.0 rebuilt the drum kits
-             * and the voice levels. That is exactly what the version field is
-             * for, and until now nothing read it — so "Render again at 45m" on
-             * an older track would have quietly produced something that is not
-             * a longer version of the file sitting on disk.
+             * Determinism holds within one engine version and does not hold
+             * across versions: the same spec through 1.0.0 and through 1.1.0
+             * gives two different pieces of music, because 1.1.0 rebuilt the
+             * drum kits and the voice levels. Comparing the sidecar's version
+             * against `ENGINE_VERSION` is what stops "Render again at 45m"
+             * quietly producing something that is not a longer version of the
+             * file sitting on disk.
              */
             const stale = track.sidecar.engine !== ENGINE_VERSION;
             return (
@@ -390,8 +390,8 @@ export function LibraryClient() {
 }
 
 /**
- * Re-rendering is not a special case: the sidecar holds the whole spec, so a
- * different length is just the same spec with one number changed.
+ * The sidecar holds the whole spec, so re-rendering at a different length is
+ * the same spec with one number changed.
  */
 function RerenderLink({ track, id, stale }: { track: LibraryTrack; id: string; stale: boolean }) {
   const [minutes, setMinutes] = useState(track.spec.minutes);
@@ -411,9 +411,9 @@ function RerenderLink({ track, id, stale }: { track: LibraryTrack; id: string; s
       </select>
       {/*
         The wording changes rather than the button disappearing. A stale track
-        can still be re-rendered and the result is a perfectly good track — it
-        is just not this one, and that has to be said before the click, not
-        discovered afterwards from a file that sounds wrong.
+        can still be re-rendered; the result is a good track that is a different
+        one, and that has to be said before the click rather than discovered
+        afterwards from a file that sounds wrong.
       */}
       <Link
         href={`/render?${query}`}

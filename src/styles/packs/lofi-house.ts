@@ -2,9 +2,9 @@
  * Lo-fi House. Four on the floor, filtered chords and a shuffling hat. Nothing sings.
  *
  * The kick is the metronome and never skips, which is why `straight` draws
- * nothing for it. Melody is muted rather than absent: SPEC-V2 says no melody,
+ * nothing for it. Melody is muted rather than absent. The style has no lead,
  * and a fader at zero is how a pack says that until density is a real field.
- * Cluster voicing is the filtered stab — adjacent tones, dense, no melody in
+ * Cluster voicing is the filtered stab: adjacent tones, dense, with no melody in
  * them to fight the ones that are not there.
  */
 
@@ -36,6 +36,6 @@ export const LOFI_HOUSE: StylePack = {
   moodIds: ["night-bus", "overcast"],
   arc: "flat",
   mix: { melody: 0, drums: 72, warmth: 38 },
-  /** Measured −20.95 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -20.95 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: -1.1,
 };

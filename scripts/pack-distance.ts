@@ -1,18 +1,18 @@
 /**
- * Are the fourteen packs fourteen styles, or fewer styles in more coats?
+ * Measure how far apart the fourteen style packs are.
  *
  * `pack-sheet.ts` renders them for listening. This measures the same thirty
- * seconds of each and answers the question the sheet cannot: which pairs are
- * close enough that a listener would call them the same record.
+ * seconds of each and reports which pairs are close enough that a listener would
+ * call them the same record.
  *
- * Twelve features per pack — four band levels, four spectral shapes, four
- * dynamic — each z-scored across the set, then plain Euclidean distance between
- * every pair. Z-scoring is what makes "centroid in Hz" and "L/R correlation in
- * nothing" comparable at all; the consequence is that a distance is only
- * meaningful against the rest of *this* set, which is why the p10 and median are
- * printed with it. For twelve uncorrelated features the expected distance
- * between two random packs is sqrt(2 x 12) = 4.90, so a pair under 2.5 is not
- * "somewhat similar", it is the same point with noise on it.
+ * Twelve features per pack (four band levels, four spectral shapes, four
+ * dynamic) are z-scored across the set, then compared by plain Euclidean
+ * distance between every pair. Z-scoring is what makes "centroid in Hz" and
+ * "L/R correlation in nothing" comparable at all. The consequence is that a
+ * distance is only meaningful against the rest of this set, which is why the p10
+ * and median are printed with it. For twelve uncorrelated features the expected
+ * distance between two random packs is sqrt(2 x 12) = 4.90, so a pair under 2.5
+ * is the same point with noise on it.
  *
  * Band levels are dB above -100 dBFS, so they read as positive numbers.
  *
@@ -73,7 +73,7 @@ const HOP = 1024;
 /* ----------------------------------------------------------------- features */
 
 export interface PackFeatures {
-  /** Full-mix level, dBFS. The number the level-parity work is about. */
+  /** Full-mix level, dBFS. The number the per-pack trims hold flat. */
   rms: number;
   /** Peak minus RMS, dB. How much of the level is transient. */
   crest: number;
@@ -234,7 +234,7 @@ function measure(channels: Float32Array[], sr: number): PackFeatures {
     centroid: centroidDen > 0 ? centroidNum / centroidDen : 0,
     rolloff,
     flatness: Math.exp(logSum / flatBins) / (linSum / flatBins),
-    // Mean rise per frame over mean energy per frame — the frame count cancels,
+    // Mean rise per frame over mean energy per frame. The frame count cancels,
     // so this is a ratio of two sums and nothing has to be divided twice.
     flux: fluxFrames > 0 ? fluxSum / Math.max(1e-12, energySum) : 0,
     vlow: bandDb(bandRms(mean, sr, 20, 60)),

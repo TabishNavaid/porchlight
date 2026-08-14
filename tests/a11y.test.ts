@@ -5,11 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseUrl } from "./server";
 
 /**
- * WCAG 2.2 AA as a gate, not a nice-to-have.
+ * WCAG 2.2 AA, enforced as a build gate.
  *
- * These run in a real browser because half of what axe checks — contrast,
- * computed roles, whether a focus ring is actually visible — does not exist in
- * a simulated DOM. A violation fails the build.
+ * These run in a real browser because half of what axe checks (contrast,
+ * computed roles, whether a focus ring is visible) does not exist in a
+ * simulated DOM. A violation fails the build.
  */
 
 let browser: Browser;
@@ -66,12 +66,12 @@ describe("accessibility", () => {
   /**
    * The skip link, which axe cannot judge.
    *
-   * Nothing about it is wrong in the DOM — it has a name, a target and a place
-   * in the order — so a violation scan passes it either way. Both halves of it
-   * were broken: `focus:not-sr-only` lost to the hand-written `.sr-only` rule,
-   * so it stayed one pixel square while focused, and `#main` had no tabindex,
-   * so activating it scrolled without moving focus and the next Tab went
-   * straight back into the nav it had just skipped.
+   * A violation scan passes the link either way, because nothing about it is
+   * wrong in the DOM: it has a name, a target and a place in the order. Two
+   * things break without a scan noticing. `focus:not-sr-only` can lose to a
+   * hand-written `.sr-only` rule, leaving the link one pixel square while
+   * focused. And `#main` needs a tabindex, or activating the link scrolls
+   * without moving focus and the next Tab returns to the nav it just skipped.
    */
   it("gives the keyboard a skip link that is visible and actually skips", async () => {
     const page = await open("/studio");
@@ -112,7 +112,7 @@ describe("accessibility", () => {
       }
       expect(reached).toBe(true);
 
-      // The focus indicator has to be visible, not just present.
+      // The focus indicator has to be drawn, and wide enough to see.
       const outline = await page.evaluate(() => {
         const style = getComputedStyle(document.activeElement as Element);
         return { width: style.outlineWidth, style: style.outlineStyle };
@@ -153,9 +153,9 @@ describe("accessibility", () => {
         const selector = 'button, a[href], input, select, [tabindex]:not([tabindex="-1"])';
 
         /**
-         * The target is what you can actually click. A radio inside a label is
-         * one target with that label, so it is the label that has to be big
-         * enough, not the thirteen-pixel dot the browser draws.
+         * The target is the area a pointer can hit. A radio inside a label
+         * shares one target with that label, so the label is what has to meet
+         * the size, rather than the thirteen-pixel dot the browser draws.
          */
         const targetBox = (element: Element): DOMRect => {
           const label = element.closest("label");

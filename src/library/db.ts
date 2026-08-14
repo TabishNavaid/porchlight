@@ -2,9 +2,9 @@
  * The small amount of state that outlives a page load.
  *
  * Three things live here: the queue (so a render survives a crash), the library
- * of finished tracks, and the handle to the output folder. Audio never does —
- * an hour-long track is 600 MB and belongs on disk in a file you can play,
- * not in a browser database you cannot.
+ * of finished tracks, and the handle to the output folder. Audio never does.
+ * An hour-long track is 600 MB and belongs on disk, in a file that can be
+ * played directly.
  */
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
@@ -34,9 +34,9 @@ export interface RenderJob {
   /**
    * Also write an MP4 with a still once the audio is finished.
    *
-   * A delivery choice rather than part of the spec — it changes which files come
-   * out, not what the track sounds like — so it lives on the job, where a
-   * resumed session can still find it.
+   * A delivery choice rather than part of the spec: it changes which files come
+   * out and leaves the audio alone. So it lives on the job, where a resumed
+   * session can still find it.
    */
   video?: boolean;
   /**

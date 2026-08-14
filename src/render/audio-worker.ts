@@ -1,9 +1,9 @@
 /**
  * The Worker that does the sample crunching.
  *
- * It is a thin shell around `InlineAudioProcessor` — the same code the scripts
- * and tests run — so there is one implementation of the arithmetic and no way
- * for the two to disagree. Buffers are transferred rather than copied, so
+ * It is a thin shell around `InlineAudioProcessor`, which is also what the
+ * command-line scripts and the tests run. One implementation of the arithmetic
+ * means the two cannot disagree. Buffers are transferred rather than copied, so
  * moving a segment across costs nothing.
  */
 

@@ -2,7 +2,7 @@
  * Drift. Long pads and a soft pulse, for falling asleep to.
  *
  * The gentlest of the fourteen. A single soft pulse rather than no drums at
- * all, which is what separates it from Drone — and a flat arc, because
+ * all, which is what separates it from Drone. It runs a flat arc, because
  * something meant for sleep should not develop.
  */
 
@@ -34,6 +34,6 @@ export const DRIFT: StylePack = {
   moodIds: ["slow-elevator", "paper-cranes"],
   arc: "flat",
   mix: { drums: 26, melody: 0, space: 66, keys: 68 },
-  /** Measured −20.56 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -20.56 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: -1.4,
 };

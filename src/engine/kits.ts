@@ -1,17 +1,15 @@
 /**
  * Drum kits as parameters rather than as three fixed voices.
  *
- * Most of what made every mood sound like the same track was the kit. Moods
- * changed which notes played; the kick, snare and hat underneath them were the
- * same three buffers every time, so the rhythm — which is what anyone hears
- * first — never moved. These are the parameters that make a boom-bap kick and
- * an 808 the different instruments they are, rather than the same instrument at
- * two volumes.
+ * The kit is most of what makes two moods sound like the same track. A mood
+ * changes which notes play; if the kick, snare and hat underneath stay the same
+ * three buffers, the rhythm never moves, and the rhythm is what a listener
+ * hears first. These parameters make a boom-bap kick and an 808 the different
+ * instruments they are, rather than the same instrument at two volumes.
  *
- * Numbers come from VOICES.md §5. Where the table says a word rather than a
- * value ("high click", "almost no click") it is written as a number here and
- * the word is kept in the comment, so what was specified and what was chosen
- * stay distinguishable.
+ * Where a kit's character is described in words ("high click", "almost no
+ * click"), the word is kept in a comment beside the number chosen for it, so
+ * the intent and the value stay distinguishable.
  */
 
 export interface KickParams {
@@ -22,19 +20,18 @@ export interface KickParams {
   /** Time constant of the fall, in seconds. Short reads as a click. */
   pitchDropTime: number;
   /**
-   * How long until the hit is effectively gone: seconds to −40 dB.
+   * How long until the hit is effectively gone: seconds to -40 dB.
    *
-   * This was a time constant, which is not what the table in VOICES.md means by
-   * "decay 1.2 s". A 1.2 s time constant is −8.7 dB at 1.2 s and needs 5.5 s to
-   * reach −40 dB, so the 808 never cleared the gap to the next kick and its low
-   * band could not be measured between hits at all. Read as a time to −40 dB it
-   * clears a 2.2 s gap with a second to spare, which is what "long sine tail"
-   * was asking for.
+   * Read as a time constant instead, a "decay of 1.2 s" means -8.7 dB at 1.2 s
+   * and 5.5 s to reach -40 dB. The 808 then never clears the gap to the next
+   * kick, and its low band cannot be measured between hits at all. Read as a
+   * time to -40 dB, 1.2 s clears a 2.2 s gap with a second to spare, which is
+   * what a long sine tail needs.
    */
   bodyDecay: number;
-  /** Level of the filtered noise transient on the front, 0–1. */
+  /** Level of the filtered noise transient on the front, 0 to 1. */
   clickAmount: number;
-  /** `tanh` drive on the body, 0–1. Fattens and shortens the apparent decay. */
+  /** `tanh` drive on the body, 0 to 1. Fattens and shortens the apparent decay. */
   saturation: number;
 }
 
@@ -50,28 +47,29 @@ export interface SnareParams {
   /** Amplitude time constant, in seconds. */
   decay: number;
   /**
-   * Wire, not felt.
+   * Brushes rather than sticks.
    *
-   * A brush is not a quieter snare and not a darker one: it has no transient at
-   * all. The stick hit that a snare is mostly made of does not happen — what
-   * happens is a swirl, noise swelling over 30–80 ms under a slow amplitude
-   * modulation. Implemented that way in `snare()`, not as a filter setting.
-   * Café Jazz is unlistenable without it.
+   * A brush has no transient at all, so no amount of making a snare quieter or
+   * darker reaches it. The stick hit a snare is mostly made of never happens;
+   * what happens instead is a swirl, noise swelling over 30 to 80 ms under a
+   * slow amplitude modulation. `snare()` implements it that way rather than as
+   * a filter setting. The Café Jazz pack depends on it.
    */
   brush: boolean;
   /** Brush attack, in seconds. Ignored unless `brush`. */
   brushAttack: number;
-  /** Swirl rate, Hz, and its depth, 0–1. Ignored unless `brush`. */
+  /** Swirl rate, Hz, and its depth, 0 to 1. Ignored unless `brush`. */
   brushSwirlHz: number;
   brushSwirlDepth: number;
 }
 
 /**
- * Two ways to make a hat, and they are not variations on each other.
+ * Two ways to make a hat. They are separate constructions rather than variants
+ * of one.
  *
- * `noise` is bandpassed white noise — what the engine had. `metallic` is six
- * square waves at inharmonic ratios, summed and highpassed, which is how an 808
- * hat is built and sounds nothing like filtered noise however it is filtered.
+ * `noise` is bandpassed white noise. `metallic` is square waves at inharmonic
+ * ratios, summed and highpassed, which is how an 808 hat is built; it sounds
+ * nothing like filtered noise however that noise is filtered.
  */
 export type HatPath = "noise" | "metallic";
 
@@ -88,12 +86,12 @@ export interface HatParams {
   /**
    * How many of `METAL_RATIOS` to use, and how resonant the band around them is.
    *
-   * Six squares behind a 6 dB/octave highpass measured 0.727 spectral flatness
-   * against filtered noise's 0.733 — indistinguishable, which meant the whole
-   * metallic path was buying nothing. Six squares are thirty-odd partials once
-   * the odd harmonics are counted, and thirty inharmonic partials *is* noise.
-   * Four partials through a resonant bandpass leaves gaps the ear can hear
-   * between.
+   * Six squares behind a 6 dB/octave highpass measure 0.727 spectral flatness
+   * against filtered noise's 0.733, which is indistinguishable, so the metallic
+   * path buys nothing at that setting. Six squares carry thirty-odd partials
+   * once the odd harmonics are counted, and thirty inharmonic partials are
+   * noise. Four partials through a resonant bandpass leave gaps the ear can
+   * hear between.
    */
   metalPartials: number;
   metalQ: number;
@@ -109,18 +107,17 @@ export interface DrumKitParams {
    * Where the kit stops making bass, in Hz.
    *
    * Below about 30 Hz nothing reproduces on a laptop, a phone or most
-   * headphones, but the energy is entirely real to a loudness meter — so it
-   * survives the −14 LUFS normalisation by pulling everything anyone *can* hear
+   * headphones, but the energy is entirely real to a loudness meter, so it
+   * survives the -14 LUFS normalisation by pulling everything anyone *can* hear
    * down to make room for it. Rolled off at 24 dB/octave.
    */
   subFloorHz: number;
   /**
    * Percussion the composer only triggers when a kit asks for it.
    *
-   * A voice nothing plays is dead code that looks like progress, so these are
-   * flags rather than always-on voices: the shaker and the log drum exist in
-   * every kit's buffer set — they have to, or the RNG stream would differ
-   * between kits — but nothing schedules them unless the kit says so.
+   * These are flags rather than always-on voices. The shaker and the log drum
+   * exist in every kit's buffer set, and they have to, or the RNG stream would
+   * differ between kits. Nothing schedules them unless the kit says so.
    */
   extras: {
     readonly shaker: boolean;
@@ -147,8 +144,8 @@ export const DRUM_KIT_IDS: DrumKitId[] = [
 /**
  * The kits a person may actually be given.
  *
- * Identical to `DRUM_KIT_IDS` now that `afroLofi` has a pack behind it. Kept as
- * its own list because the next fixture will want somewhere to not be.
+ * Currently identical to `DRUM_KIT_IDS`. It stays a separate list so that a kit
+ * added only as a test fixture can exist without being offered.
  */
 export const SHIPPING_KIT_IDS: DrumKitId[] = [
   "boomBap", "sub808", "house", "brushed", "afroLofi", "breaks",
@@ -243,31 +240,25 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
   /**
    * Afro-lofi: log drum, shaker, and a kick that stays out of their way.
    *
-   * This began as a fixture — somewhere for the log drum and shaker to be
-   * heard while nothing played them. The Afro-lofi pack is now its caller, so
-   * it is a real kit and is in `SHIPPING_KIT_IDS`. The kick and snare are
-   * tuned away from boom bap's: a touch lower and softer, because the log drum
-   * is carrying the melody down there and two things cannot both be the hook.
+   * The Afro-lofi style pack is its caller. The kick and snare are tuned away
+   * from boom bap's because the log drum carries the melody here, and two parts
+   * cannot both be the hook.
    */
   afroLofi: {
     id: "afroLofi",
     label: "Afro-lofi",
     /**
-     * Higher and tighter than boom bap, which is the opposite of where this
-     * started.
+     * Higher and tighter than boom bap.
      *
-     * It began at 54 Hz with a 0.3 s body — *lower* than boom bap's 60 Hz and
-     * almost as long — on the reasoning that the log drum needed the room. That
-     * was the wrong reading twice over. The log drum lives at 220–390 Hz, so it
-     * was never competing down there; and a kick a few Hz either side of boom
-     * bap's, with the same decay and the same saturation family, is boom bap.
-     * Measured across the fourteen-pack sheet, Afro-lofi and Chillhop came out
-     * the closest pair in the set — the kit was the fixture showing through.
+     * A kick within a few Hz of boom bap's 60 Hz, with the same decay and the
+     * same saturation family, is boom bap. Measured across all fourteen style
+     * packs, Afro-lofi and Chillhop otherwise come out the closest pair in the
+     * set. Lowering this kick to give the log drum room does not help either,
+     * because the log drum lives at 220 to 390 Hz and never competes down here.
      *
      * 76 Hz with a 0.17 s body is a different instrument: the pitch is audible
      * as a pitch rather than as weight, and it is gone before the next
-     * sixteenth. The 46 Hz floor is what keeps it out of the bass's way, which
-     * is what the old comment was reaching for and the old numbers did not do.
+     * sixteenth. The 46 Hz floor keeps it out of the bass's way.
      */
     kick: {
       baseFreq: 76, pitchDropOctaves: 2, pitchDropTime: 0.016,
@@ -279,17 +270,16 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
       brush: false, brushAttack: 0.045, brushSwirlHz: 7, brushSwirlDepth: 0.35,
     },
     /**
-     * Left where it was, and the attempt to brighten it is worth recording.
+     * Brightening this hat makes the mix darker, so it stays where it is.
      *
-     * Raising `tone` from 6600 to 8400 and shortening the decay — a crisp tick
-     * next to the shaker — made the *mix* darker: high band 80.4 to 79.6,
-     * centroid 2579 to 2411, and Afro-lofi moved back towards Chillhop rather
-     * than away. The hat is energy-trimmed to boom bap's reference before the
-     * tape filter sees it, so pushing its content above the filter's corner
-     * spends that energy in a band the chain then throws away. Kit brightness is
-     * not mix brightness; `warmth` on the pack is, which is where this style's
-     * top end came from in the end. Same shape as the metallic-hat finding in
-     * ENGINEERING.md.
+     * Raising `tone` from 6600 to 8400 and shortening the decay gives a crisp
+     * tick next to the shaker, and it moves the high band from 80.4 to 79.6 and
+     * the centroid from 2579 to 2411, pushing Afro-lofi back towards Chillhop.
+     * The hat is energy-trimmed to boom bap's reference before the tape filter
+     * sees it, so content pushed above the filter's corner spends that energy in
+     * a band the chain then throws away. Kit brightness and mix brightness are
+     * separate controls; `warmth` on the pack is the one that moves the mix, and
+     * that is where this style's top end comes from.
      */
     hat: { path: "noise", decay: 0.05, openDecay: 0.3, tone: 6600, metalBase: 800, metalPartials: 4, metalQ: 3.5 },
     subFloorHz: 46,
@@ -297,21 +287,21 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
   },
 
   /**
-   * Breaks: a chopped break, not a slow kit played fast.
+   * Breaks: a chopped break rather than a slow kit played fast.
    *
-   * Atmospheric DnB was on the 808, which is Halftime's kit, and the two
-   * measured as the same record — both dark, both empty, both with the sub
-   * carrying the mix. On paper they are 172 bpm breakbeat against 140 bpm
-   * halftime; in the ear both perceive around 70–85, and once the sub dominates
-   * whatever tempo difference is left stops being audible.
+   * Put Atmospheric DnB on the 808, which is Halftime's kit, and the two measure
+   * as the same record: both dark, both empty, both with the sub carrying the
+   * mix. On paper they are 172 bpm breakbeat against 140 bpm halftime, but both
+   * perceive around 70 to 85, and once the sub dominates, whatever tempo
+   * difference is left stops being audible.
    *
-   * So this kit is built the other way round from the 808. The kick is short —
-   * 0.14 s to −40 dB against the 808's 1.2 — high-tuned, clicky and driven,
-   * because in a break the kick is a *hit* and the bass is what sustains. The
-   * 58 Hz floor is the deliberate part: with nothing below it the sub band is
-   * the bass's alone, so the bassline sits above the kick instead of under it.
-   * The hat is fast and bright, because it has to survive being played on every
-   * sixteenth at 87 ms apart without turning into a wash.
+   * So this kit is built the other way round from the 808. The kick is short
+   * (0.14 s to -40 dB against the 808's 1.2), high-tuned, clicky and driven,
+   * because in a break the kick is a hit and the bass is what sustains. The
+   * 58 Hz floor is deliberate: with nothing below it, the sub band belongs to
+   * the bass alone, so the bassline sits above the kick instead of under it.
+   * The hat is fast and bright so it survives being played on every sixteenth,
+   * 87 ms apart, without turning into a wash.
    */
   breaks: {
     id: "breaks",
@@ -326,8 +316,8 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
       brush: false, brushAttack: 0.045, brushSwirlHz: 7, brushSwirlDepth: 0.35,
     },
     hat: { path: "noise", decay: 0.032, openDecay: 0.2, tone: 7800, metalBase: 800, metalPartials: 4, metalQ: 3.5 },
-    // The one kit that makes no bass at all. Everything under here is the
-    // bass's, and that is the whole point of it.
+    // The one kit that makes no bass at all. Everything under here belongs to
+    // the bass part.
     subFloorHz: 58,
     extras: { shaker: false, logDrum: false },
   },
@@ -342,10 +332,9 @@ export function isDrumKitId(value: unknown): value is DrumKitId {
 }
 
 /**
- * What the engine used before kits existed.
+ * The kit a spec with no kit named gets.
  *
- * Boom bap is the closest of the four to the old fixed kit, so it is what a
- * spec with no kit named gets. Existing tracks still change — the parameters
- * are not the old hard-coded numbers — which is what `ENGINE_VERSION` is for.
+ * Boom bap is the closest of these to the single fixed kit the engine used
+ * before kits became parameters, so it is the fallback.
  */
 export const DEFAULT_KIT_ID: DrumKitId = "boomBap";

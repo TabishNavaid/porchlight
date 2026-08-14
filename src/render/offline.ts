@@ -1,7 +1,7 @@
 /**
  * Chunked offline rendering.
  *
- * Sixty minutes of stereo float32 at 44.1 kHz is about 1.3 GB — the finished
+ * Sixty minutes of stereo float32 at 44.1 kHz is about 1.3 GB; the finished
  * 16-bit file is half that. An OfflineAudioContext hands back a single
  * AudioBuffer, so rendering an hour in one go crashes the tab. We render in
  * segments instead and hand each one straight to the writer, which keeps peak
@@ -13,11 +13,10 @@
  * Musical state needs no handling at all, because every bar is a pure function
  * of (spec, bar).
  *
- * Two things that are not obvious had to be got right, and both are silent in a
- * single render and audible at every join in a chunked one: the modulators are
- * phase locked to absolute track time (see `lfoPhaseAt`), and each segment's
- * time origin is snapped to the track's sample grid so a note lands on the same
- * sample whichever segment renders it.
+ * Two further requirements are silent in a single render and audible at every
+ * join in a chunked one. The modulators are phase locked to absolute track time
+ * (see `lfoPhaseAt`), and each segment's time origin is snapped to the track's
+ * sample grid so a note lands on the same sample whichever segment renders it.
  */
 
 import * as Tone from "tone";
@@ -42,7 +41,7 @@ import type { WavTarget } from "./wav";
  * It only has to outlast the longest tail in the graph: a 2.9 second reverb
  * plus a dotted-eighth delay at 0.32 feedback, which is inaudible after about
  * four seconds. Nine seconds is comfortably past both. Expressing it in seconds
- * rather than bars keeps the overhead constant across tempos — at a fixed eight
+ * rather than bars keeps the overhead constant across tempos: at a fixed eight
  * bars, a slow track would re-render half a minute per segment for nothing.
  */
 export const PRE_ROLL_SECONDS = 9;
@@ -53,12 +52,13 @@ export const MIN_PRE_ROLL_BARS = 3;
 /**
  * Target segment length.
  *
- * This is the memory dial. A segment costs about 176 kB per second of it —
- * the stereo float render, the three-channel pre-mix that feeds it, and the PCM
- * conversion buffer — and the browser holds several segments' worth before its
+ * This is the memory dial. A segment costs about 176 kB per second of it: the
+ * stereo float render, the three-channel pre-mix that feeds it, and the PCM
+ * conversion buffer. The browser holds several segments' worth before its
  * collector catches up, so peak memory lands at roughly four times one
- * segment's footprint. Twenty seconds keeps a 90-minute render inside the same
- * budget as a five-minute one; going longer is faster but costs memory linearly.
+ * segment's footprint. Because the length is fixed, a 90-minute render stays
+ * inside the same budget as a five-minute one. Raising it renders faster and
+ * costs memory linearly.
  */
 export const DEFAULT_CHUNK_SECONDS = 60;
 
@@ -124,9 +124,9 @@ export function planChunks(spec: TrackSpec, options: PlanOptions = {}): RenderPl
    *
    * Short, because the bars after the wrap are the material folded back over
    * the head and have to be real arrangement rather than bars extrapolated past
-   * the end of it. No tail, because a loop's reverb does not decay into
-   * silence — it decays into the head of the loop, which is exactly what the
-   * crossfade delivers.
+   * the end of it. No tail, because a loop's reverb decays into the head of the
+   * loop rather than into silence, which is exactly what the crossfade
+   * delivers.
    */
   const loop = spec.loopSafe ? planLoop(spec, sampleRate) : undefined;
   const totalBars = loop ? loop.loopBars : arrangement.totalBars;
@@ -227,7 +227,7 @@ export function planLoopTail(plan: RenderPlan, preRollBars?: number): ChunkPlan 
  * Mix the loop tail over the head of the first chunk, in place.
  *
  * At the first sample the tail is at full and the head is silent, which is what
- * makes the wrap sample-exact — see `loop.ts` for why that is the whole trick.
+ * makes the wrap sample-exact. `loop.ts` derives why.
  */
 export function applyLoopCrossfade(
   channels: Float32Array[],
@@ -246,8 +246,8 @@ export function applyLoopCrossfade(
 /**
  * Render one segment and return exactly the samples that belong in the file.
  *
- * The returned arrays are views into the rendered buffer, not copies, so the
- * caller must finish with them before rendering the next segment.
+ * The returned arrays are views into the rendered buffer rather than copies, so
+ * the caller must finish with them before rendering the next segment.
  */
 export async function renderChunk(
   spec: TrackSpec,
@@ -308,8 +308,8 @@ export async function renderChunk(
 /**
  * Apply the render-time fades in place.
  *
- * These exist only in the file. The live studio never fades, because a fade you
- * cannot hear the end of is just a volume drop.
+ * These exist only in the file. The live studio never fades, because a listener
+ * there never reaches the end of the fade and would hear only a volume drop.
  */
 export function applyFades(
   channels: Float32Array[],
@@ -348,14 +348,14 @@ export interface RenderProgress {
   elapsedSeconds: number;
   /**
    * Max-abs envelope of the segment just written, `PEAKS_PER_CHUNK` values.
-   * A reduction over a buffer that is already in hand, not a second pass.
+   * A reduction over a buffer already in hand rather than a second pass.
    * Empty during the normalising phase, which rewrites rather than adds.
    */
   peaks: Float32Array;
   /**
    * Integrated loudness of everything written so far, LUFS, or -Infinity
    * before there is enough audio to gate. Read off the same gated blocks the
-   * final measurement uses — the meter accumulates them as it ingests, so this
+   * final measurement uses. The meter accumulates them as it ingests, so this
    * is the running value of the real number rather than an approximation of it.
    */
   runningLufs: number;
@@ -400,11 +400,10 @@ export interface RenderTrackOptions extends PlanOptions {
   /**
    * Passed straight to `buildGraph` for every segment.
    *
-   * A style pack's `instruments` arrive this way. Until packs existed only
-   * `renderBars` — the scripts-and-tests path — could set them, so the real
-   * render path could not have changed a voice: a pack could pick its kit, its
-   * voicing and its room, and would have been rendered with the default piano
-   * regardless. Found by rendering one pack end to end.
+   * A style pack's `instruments` arrive this way, and every render path has to
+   * forward them. A path that drops them still applies the pack's kit, voicing
+   * and room, and then plays the default piano, which is easy to miss unless a
+   * whole pack is rendered end to end.
    */
   graphOptions?: Partial<GraphOptions>;
   /**
@@ -421,13 +420,13 @@ const NORMALISE_BLOCK_FRAMES = 1 << 20;
 /**
  * Render a callback's graph into a buffer.
  *
- * This is `Tone.Offline` with one change, and the change matters: Tone's
- * version drives its clock asynchronously, yielding with `setTimeout(fn, 1)`
- * once per second of rendered audio. Browsers clamp timers in a background tab
- * to one per second, so an hour-long render would take an hour of wall clock —
- * exactly the realtime dependency this whole module exists to remove. Rendering
- * the clock synchronously costs a few thousand no-op iterations and nothing
- * else, because the audio itself is rendered off-thread by `startRendering`.
+ * This is `Tone.Offline` with one change. Tone's version drives its clock
+ * asynchronously, yielding with `setTimeout(fn, 1)` once per second of rendered
+ * audio. Browsers clamp timers in a background tab to one per second, so an
+ * hour-long render would take an hour of wall clock, which is the realtime
+ * dependency this module exists to remove. Driving the clock synchronously
+ * costs a few thousand no-op iterations and nothing else, because the audio
+ * itself is rendered off-thread by `startRendering`.
  */
 async function renderOffline(
   build: () => Graph,
@@ -535,10 +534,10 @@ export async function renderTrack(
      *
      * It belongs at the front of the file, and the file is written front to
      * back, so there is nowhere else for it to happen. It costs two to four bars
-     * of audio held for the length of one chunk — a few megabytes against the
-     * chunking budget's sixty seconds — and it is copied out of the render
-     * buffer because `renderChunk` returns views into a context that
-     * `renderOffline` closes on its way out.
+     * of audio held for the length of one chunk (a few megabytes against the
+     * chunking budget), and it is copied out of the render buffer because
+     * `renderChunk` returns views into a context that `renderOffline` closes on
+     * its way out.
      */
     const loop = plan.loop;
     let loopTail: Float32Array[] | null = null;
@@ -567,8 +566,8 @@ export async function renderTrack(
       }
       applyFades(channels, chunk.startSample, plan.totalSamples, sampleRate, fadeSeconds);
       // Measured before ingest. The Worker-backed processor copies rather than
-      // transfers today, but reading a buffer after handing it away is the kind
-      // of thing that works until someone optimises the copy out.
+      // transfers, but reading a buffer after handing it away would break as
+      // soon as that copy is optimised into a transfer.
       const peaks = envelopeOf(channels, PEAKS_PER_CHUNK);
       await target.append(await processor.ingest(channels));
       runningLufs = await processor.integrated();

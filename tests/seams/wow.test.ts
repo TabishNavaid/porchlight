@@ -17,8 +17,8 @@ describe("chunk seams", () => {
     const target = 40;
     // Six bars of lead-in against fourteen. The property is that the wow's
     // phase does not depend on how much came before it, and eight bars of
-    // difference demonstrates that as well as twenty-four did — while keeping
-    // the longer render inside the native memory a vitest fork survives.
+    // difference demonstrates that while keeping the longer render inside the
+    // native memory a vitest fork survives.
     const short = await renderBars(spec, target - 6, target + 2, SAMPLE_RATE, 0);
     const long = await renderBars(spec, target - 14, target + 2, SAMPLE_RATE, 0);
 

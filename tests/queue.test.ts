@@ -6,15 +6,14 @@ import { baseUrl } from "./server";
 /**
  * The batch path, checked against what is actually on disk.
  *
- * The one thing this cannot cover is the folder dialog itself — a native picker
- * has no automation surface. Everything after it is covered, because
- * `showDirectoryPicker()` hands back a `FileSystemDirectoryHandle` and so does
- * the origin private file system, and from that point on it is the same code
- * writing through the same target. What is verified here is the part that could
- * silently break: that pressing start once produces the right number of files,
- * that each is a valid WAV of the right length, that each has a sidecar and a
- * pasteable `.txt` beside it, and that the copies got different seeds rather
- * than being the same track N times.
+ * The folder dialog itself is out of reach: a native picker has no automation
+ * surface. Everything after it is covered, because `showDirectoryPicker()` hands
+ * back a `FileSystemDirectoryHandle` and so does the origin private file system,
+ * and from that point on the same code writes through the same target. This
+ * checks the part that could break silently: pressing start once produces the
+ * right number of files, each is a valid WAV of the right length, each has a
+ * sidecar and a pasteable `.txt` beside it, and the copies get different seeds
+ * rather than being the same track N times.
  */
 
 let browser: Browser;

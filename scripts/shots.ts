@@ -1,8 +1,10 @@
 /**
  * Screenshot every page, for looking at the design side by side.
  *
- * Points at whatever dev server is already running rather than building, so it
- * is fast enough to use after every change.
+ * Writes one PNG per page into the output directory, and `--full` captures the
+ * whole scroll height rather than the viewport. It points at whatever dev server
+ * is already running rather than building, so it is fast enough to use after
+ * every change.
  *
  *   npx tsx scripts/shots.ts [--out out/shots] [--url http://localhost:3000]
  */
@@ -16,9 +18,9 @@ import { hashString } from "@/engine/rng";
 import { buildSidecar, defaultTrackName, normalizeSpec, DEFAULT_SPEC } from "@/engine/spec";
 
 /**
- * A library with nothing in it tells you nothing about how the library looks.
- * These are the records a real render would have written, built through the
- * same `buildSidecar` the renderer uses so the shapes cannot drift.
+ * An empty library shows nothing about how the library page looks. These are the
+ * records a real render would write, built through the same `buildSidecar` the
+ * renderer uses so the shapes cannot drift.
  */
 function fakeLibrary() {
   const names = ["night shift", "second coffee", "the long way round", "reading week"];
@@ -105,13 +107,12 @@ async function main(): Promise<void> {
   });
 
   /**
-   * Check what is answering before photographing it.
+   * Check which app is answering before photographing it.
    *
-   * This script points at whatever is on port 3000, and ports get taken. It has
-   * already screenshotted an unrelated Next app that grabbed 3000 after the dev
-   * server died — a full page of somebody else's 404, written to `studio.png`
-   * without a word of complaint. Same fault as the browser suite gating against
-   * a stranger on 3100, one script along, and the same fix: ask which app.
+   * This script points at whatever is on port 3000, and ports get taken. An
+   * unrelated Next app that grabs 3000 after the dev server dies would be
+   * screenshotted without complaint, writing somebody else's 404 to
+   * `studio.png`. Reading the page title first makes that failure loud.
    */
   const probe = await context.newPage();
   await probe.goto(base, { waitUntil: "domcontentloaded", timeout: 60_000 });

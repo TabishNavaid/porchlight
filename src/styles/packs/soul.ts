@@ -1,7 +1,7 @@
 /**
  * Soul. Organ, gospel spacing, and chords with more in them than they need.
  *
- * Shares Chillhop's grammar and swing on purpose — Soul is not a rhythmic
+ * Shares Chillhop's grammar and swing on purpose. Soul is not a rhythmic
  * departure, it is a harmonic one. What changes is the organ, the open spacing
  * and the wandering arc, which is where gospel voice-leading lives.
  */
@@ -34,6 +34,6 @@ export const SOUL: StylePack = {
   moodIds: ["two-sugars", "late-library"],
   arc: "wandering",
   mix: { keys: 76 },
-  /** Measured −25.17 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -25.17 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: 3.2,
 };

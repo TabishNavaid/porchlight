@@ -1,11 +1,12 @@
 /**
- * Prove that a full-length render holds its memory.
+ * Check that a full-length render holds its memory.
  *
- * The claim being checked is that chunking makes peak memory independent of
- * track length — a 90-minute render should cost no more than a 20-minute one.
- * This drives a real browser through a real render into a real file and reports
- * what the tab actually used, including the audio buffers that never show up in
- * `performance.memory`.
+ * Chunking should make peak memory independent of track length, so a 90-minute
+ * render costs no more than a 20-minute one. This drives a real browser through
+ * a real render into a real file and reports what the tab used, including the
+ * audio buffers that never show up in `performance.memory`. It prints the idle
+ * baseline, the peak, and the difference between them, and exits nonzero if the
+ * render itself cost more than 100 MB.
  *
  *   npx tsx scripts/memory-check.ts            # 60 minutes
  *   npx tsx scripts/memory-check.ts --minutes 20
@@ -24,10 +25,10 @@ const LIMIT_MB = 100;
  *
  * `performance.memory` only counts the JavaScript heap, and a render is
  * dominated by audio buffers that live outside it, so the number has to come
- * from the operating system. Chrome splits itself across processes; the one
- * that holds the page — and the one its task manager would show you — is the
- * renderer, so that is what we measure. Browser and GPU processes are excluded
- * because they are the same whether a render is happening or not.
+ * from the operating system. Chrome splits itself across processes, and the one
+ * that holds the page is the renderer, so that is the one measured here.
+ * Browser and GPU processes are excluded because they are the same whether a
+ * render is happening or not.
  */
 function rendererRssMb(pid: number): number {
   const pids: number[] = [];

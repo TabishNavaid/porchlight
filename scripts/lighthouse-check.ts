@@ -1,8 +1,10 @@
 /**
- * Lighthouse over the pages people actually land on.
+ * Lighthouse over the pages people land on.
  *
- * Run against a production build — a dev build ships unminified modules and
- * would report a performance score that means nothing.
+ * Prints performance, accessibility, best-practices and SEO per page, names any
+ * binary audit that scored zero, and exits nonzero if a category falls below 95.
+ * Run it against a production build: a dev build ships unminified modules and
+ * reports a performance score that means nothing.
  *
  *   npm run build && npx next start --port 3100
  *   npx tsx scripts/lighthouse-check.ts
@@ -53,7 +55,7 @@ function main(): void {
     });
     console.log(`${path.padEnd(10)} ${scores.join("   ")}`);
 
-    // Name what actually dragged, rather than just the number.
+    // Name the audits that failed, rather than only the score.
     const misses = Object.values(report.audits)
       .filter((audit) => audit.scoreDisplayMode === "binary" && audit.score === 0)
       .map((audit) => audit.title);

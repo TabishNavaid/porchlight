@@ -3,10 +3,10 @@
 /**
  * A dark room at night with one warm light source.
  *
- * The base is plum-black rather than neutral grey, and the lamp colour is only
- * ever *light* — a falloff across a surface — never a flat fill. Those two
- * things are most of the difference between a physical object and a settings
- * panel, which is what this looked like before.
+ * The base is plum-black rather than neutral grey. The lamp colour appears only
+ * as light, meaning a falloff across a surface, and never as a flat fill. Those
+ * two things carry most of the difference between a physical object and a
+ * settings panel.
  *
  * Every surface carries grain. A flat #171220 rectangle reads as synthetic; the
  * same rectangle under grain and a gradient reads as a panel with a lamp on it.
@@ -22,11 +22,13 @@
   --color-rose: #c79bc4; /* kick lane, drums-out */
   --color-bone: #ede7dc; /* text */
   /**
-   * Secondary text. The brief specifies #8a7f9e. Measured against what is
-   * actually painted — the surface, plus grain, plus the brightest point of the
-   * lamp falloff — that value lands at 4.4:1 on a raised panel and #948baa at
-   * exactly 4.50, which is the threshold with nothing in hand. This clears 5:1
-   * on every surface in the app under the same worst case.
+   * Secondary text.
+   *
+   * Measured against what is actually painted (the surface, plus grain, plus
+   * the brightest point of the lamp falloff), #8a7f9e lands at 4.4:1 on a
+   * raised panel and #948baa at exactly 4.50, which is the threshold with
+   * nothing in hand. This value clears 5:1 on every surface in the app under
+   * the same worst case.
    */
   --color-dim: #9f96b4;
 
@@ -154,7 +156,7 @@ body {
 
 /**
  * One focus style everywhere, on a colour that clears 3:1 against every surface
- * it can land on. Never remove it — the whole studio is operable by keyboard.
+ * it can land on. Never remove it. The whole studio is operable by keyboard.
  */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--color-lamp);
@@ -242,13 +244,13 @@ input[type="range"]:disabled {
 /**
  * The skip link, which has to become visible when it has focus.
  *
- * `focus:not-sr-only` could not do this on its own. Tailwind's utility and the
+ * `focus:not-sr-only` cannot do this on its own. Tailwind's utility and the
  * `.sr-only` above are both single-class selectors, and `.sr-only` is written
- * here, after the import — so it won on source order and held the link at one
- * pixel square while focused. A keyboard visitor landed on a target they could
- * not see, and axe cannot catch it: nothing is wrong with the DOM, only with
- * what is painted. Class plus pseudo-class outranks both, so this settles it
- * regardless of order.
+ * here, after the import, so it wins on source order and holds the link at one
+ * pixel square while focused. A keyboard visitor then lands on a target they
+ * cannot see, and axe cannot catch it, because nothing is wrong with the DOM
+ * and only the painting is wrong. Class plus pseudo-class outranks both, which
+ * settles it regardless of order.
  */
 .skip-link:focus {
   position: fixed;

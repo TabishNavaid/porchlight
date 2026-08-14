@@ -1,11 +1,12 @@
 /**
  * File System Access target: renders write straight into a folder the user
- * picked once, with no download prompt per file. Producing twenty tracks means
- * twenty files appearing in a folder, not twenty save dialogs.
+ * picked once, with no download prompt per file. Rendering twenty tracks
+ * produces twenty files in that folder and no save dialogs.
  *
  * Firefox and Safari do not implement this API. `supportsFileSystemAccess`
- * tells the UI to fall back to accumulating the file in memory and warn that
- * long renders may run out of it — never to silently write a broken file.
+ * tells the UI to fall back to accumulating the file in memory, and to warn
+ * that long renders may exhaust it. The fallback must never write a broken file
+ * without saying so.
  */
 
 import { BaseWavTarget } from "./wav";
@@ -30,7 +31,7 @@ export async function pickOutputFolder(): Promise<FileSystemDirectoryHandle | nu
   }
 }
 
-/** Whether we still hold write permission on a folder from a previous session. */
+/** Whether write permission on a folder is still held from an earlier visit. */
 export async function hasWritePermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
   const withPermissions = handle as FileSystemDirectoryHandle & {
     queryPermission?: (d: { mode: string }) => Promise<PermissionState>;
@@ -54,7 +55,7 @@ export async function requestWritePermission(handle: FileSystemDirectoryHandle):
  * The writable stream is opened lazily and closed whenever a read is needed,
  * because a file's contents are only visible to `getFile` once the stream that
  * wrote them has been closed. The normalising pass reads and writes in large
- * blocks so this costs a handful of flushes, not one per buffer.
+ * blocks, so this costs a handful of flushes rather than one per buffer.
  */
 export class FileSystemWavTarget extends BaseWavTarget {
   private writable: FileSystemWritableFileStream | null = null;
@@ -123,7 +124,6 @@ export class FileSystemWavTarget extends BaseWavTarget {
   }
 }
 
-/** Write the JSON sidecar next to the WAV. */
 /** A plain text file beside the audio. The description block lands this way. */
 export async function writeText(
   directory: FileSystemDirectoryHandle,
@@ -136,6 +136,7 @@ export async function writeText(
   await writable.close();
 }
 
+/** Write the JSON sidecar next to the WAV. */
 export async function writeSidecar(
   directory: FileSystemDirectoryHandle,
   fileName: string,

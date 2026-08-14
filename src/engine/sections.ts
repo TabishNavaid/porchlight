@@ -66,7 +66,7 @@ export function barSecondsAtBpm(bpm: number): number {
 }
 
 /**
- * Build the whole arrangement up front. Pure in (spec) — the same spec always
+ * Build the whole arrangement up front. Pure in (spec): the same spec always
  * produces the same section list, which is what makes a render resumable.
  */
 export function buildArrangement(spec: TrackSpec): Arrangement {
@@ -99,10 +99,10 @@ export function buildArrangement(spec: TrackSpec): Arrangement {
        *
        * The wrap crossfades the material after the loop over the material at
        * its head, and those two stretches play *simultaneously*. One bpm of
-       * difference is 0.17 s of drift across four bars at 75 bpm — a sixteenth
-       * note — so the overlap flams against itself and no length of fade
-       * repairs it. Everything else the arc does still happens: sections still
-       * change mood bank, brightness and rest.
+       * difference is 0.17 s of drift across four bars at 75 bpm, roughly a
+       * sixteenth note, so the overlap flams against itself and no length of
+       * fade repairs it. Everything else the arc does still happens: sections
+       * still change mood bank, brightness and rest.
        */
       if (profile.bpmNudge > 0 && !spec.loopSafe) {
         bpm = spec.bpm + randInt(rng, -profile.bpmNudge, profile.bpmNudge);

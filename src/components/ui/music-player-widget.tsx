@@ -1,23 +1,22 @@
 /*
- * VENDORED REFERENCE — not built, not imported, not shipped.
+ * Vendored reference. This file is not built, not imported and not shipped.
  *
- * The 21st.dev vinyl player, kept verbatim so the logic FRONTEND.md §4 calls
- * for can be read against the original. It arrived without any of the CSS it
- * depends on — .card, .mask, .spin, .cover, .hole, .info, .scales, .bar, .ctrl,
- * .controls, .track-info, .time are all referenced and none are defined — so
- * its appearance is not recoverable and no attempt is made to recover it.
+ * The 21st.dev vinyl player, kept verbatim so the borrowed logic can be read
+ * against the original. It arrived without any of the CSS it depends on
+ * (.card, .mask, .spin, .cover, .hole, .info, .scales, .bar, .ctrl, .controls,
+ * .track-info and .time are all referenced and none are defined), so its
+ * appearance is not recoverable.
  *
- * What gets taken, rewritten around TrackSpec: useRafLoop, the Disc spin
+ * What is taken from it, rewritten around TrackSpec: useRafLoop, the Disc spin
  * physics (ease toward SPIN_MAX, 0.96 momentum decay on pause, the directional
  * 360-degree burst on track change), and the ScalesMixer band geometry.
  *
- * What does not survive: the <audio> element and createMediaElementSource, the
- * second AudioContext, and the playlist model. Porchlight has a Tone graph with
- * no media element, one context already, and infinite generation rather than an
+ * What is dropped: the <audio> element and createMediaElementSource, the second
+ * AudioContext, and the playlist model. Porchlight has a Tone graph with no
+ * media element, one context already, and infinite generation rather than an
  * array of URLs.
  *
- * Excluded from tsconfig and eslint. It does not compile as-is and it is not
- * meant to.
+ * Excluded from tsconfig and eslint. It does not compile as-is.
  */
 import {
   useCallback,

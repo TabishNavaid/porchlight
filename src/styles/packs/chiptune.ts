@@ -3,8 +3,8 @@
  *
  * Arpeggiated is the sound: a chip has one voice for chords and plays them one
  * note at a time because it has to. Harmonicity 1 is the hollow, square-ish FM.
- * The tape profile is what keeps it lofi rather than merely retro — heavy
- * saturation, a −48 dB/octave wall and the most wobble of any pack.
+ * The tape profile is what keeps it lofi rather than merely retro: heavy
+ * saturation, a -48 dB/octave wall and the most wobble of any pack.
  */
 
 import { BASS_VOICE, FM_HOLLOW, MELODY_VOICE } from "@/engine/voices";
@@ -35,6 +35,6 @@ export const CHIPTUNE: StylePack = {
   moodIds: ["night-bus", "two-sugars"],
   arc: "gentle",
   mix: { warmth: 44 },
-  /** Measured −13.03 dB RMS on the pack sheet; this puts it on the −22 target. */
+  /** Measured -13.03 dB RMS on the pack sheet; this puts it on the -22 target. */
   trimDb: -9.7,
 };
