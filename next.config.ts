@@ -12,6 +12,14 @@ import type { NextConfig } from "next";
  */
 const nextConfig: NextConfig = {
   /**
+   * Next writes `AGENTS.md` and `CLAUDE.md` into the project root on every dev
+   * start. They describe this framework to coding assistants and they are not
+   * this project's documentation, so cloning the repository should not produce
+   * two files nobody wrote.
+   */
+  agentRules: false,
+
+  /**
    * The browser suites build into a directory of their own so a production
    * build cannot land under a dev server watching `.next`. Unset in normal use.
    */

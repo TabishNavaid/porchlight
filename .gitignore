@@ -48,6 +48,3 @@ out/
 
 # ffmpeg.wasm core, copied from node_modules at build time (scripts/copy-ffmpeg.mjs)
 /public/ffmpeg/
-
-# Written by `next dev` on every start.
-/AGENTS.md
