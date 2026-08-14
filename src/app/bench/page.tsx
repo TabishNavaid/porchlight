@@ -104,7 +104,11 @@ export default function BenchPage() {
     const { FileSystemWavTarget } = await import("@/render/fs-target");
     const { createAudioProcessor } = await import("@/render/worker-processor");
 
-    const minutes = Number(new URLSearchParams(window.location.search).get("minutes") ?? 60);
+    const params = new URLSearchParams(window.location.search);
+    const minutes = Number(params.get("minutes") ?? 60);
+    // Segment length is the memory dial, so it has to be adjustable from
+    // outside to be measurable. Falls back to the shipping default.
+    const chunkSeconds = params.get("chunk") ? Number(params.get("chunk")) : undefined;
     const spec = normalizeSpec({ ...DEFAULT_SPEC, minutes });
 
     const first = await sampleMemory();
@@ -133,6 +137,7 @@ export default function BenchPage() {
     const started = performance.now();
     const report = await renderTrack(spec, target, {
       processor,
+      chunkSeconds,
       /**
        * Collect between segments when the flag is available, so the memory the
        * script samples is what the render is actually holding rather than what
@@ -153,6 +158,7 @@ export default function BenchPage() {
     await sampler;
     processor.dispose();
 
+    add("chunk", `${chunkSeconds ?? "default"} second segments`);
     add("render", `${minutes} minutes of audio in ${(elapsed / 60).toFixed(2)} minutes — ${((minutes * 60) / elapsed).toFixed(1)}x realtime`);
     add("loudness", `${report.integratedLufs.toFixed(2)} LUFS, ${report.truePeakDb.toFixed(2)} dBTP`);
     add("peak memory", `${(peak / 1e6).toFixed(1)} MB total for the tab (${first.source})`);

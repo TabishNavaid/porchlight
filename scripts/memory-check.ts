@@ -65,6 +65,8 @@ function arg(name: string, fallback: string): string {
 
 async function main(): Promise<void> {
   const minutes = Number(arg("minutes", "60"));
+  // Segment length, in seconds. Omitted means the shipping default.
+  const chunk = arg("chunk", "");
   const baseUrl = await startServer();
   // launchServer rather than launch, because only a BrowserServer hands back
   // the process whose memory we want to watch.
@@ -79,7 +81,8 @@ async function main(): Promise<void> {
     if (message.type() === "error") console.error("  page error:", message.text());
   });
 
-  await page.goto(`${baseUrl}/bench?mode=memory&minutes=${minutes}`, { waitUntil: "networkidle" });
+  const query = `mode=memory&minutes=${minutes}${chunk ? `&chunk=${chunk}` : ""}`;
+  await page.goto(`${baseUrl}/bench?${query}`, { waitUntil: "networkidle" });
 
   const isolated = await page.evaluate(() => crossOriginIsolated);
   console.log(`cross-origin isolated: ${isolated}`);

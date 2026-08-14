@@ -50,15 +50,37 @@ export const PRE_ROLL_SECONDS = 9;
 export const MIN_PRE_ROLL_BARS = 3;
 
 /**
- * Target segment length.
+ * Target segment length, in seconds.
  *
- * This is the memory dial. A segment costs about 176 kB per second of it: the
- * stereo float render, the three-channel pre-mix that feeds it, and the PCM
- * conversion buffer. The browser holds several segments' worth before its
- * collector catches up, so peak memory lands at roughly four times one
- * segment's footprint. Because the length is fixed, a 90-minute render stays
- * inside the same budget as a five-minute one. Raising it renders faster and
- * costs memory linearly.
+ * Longer segments are both faster and lighter, which is the opposite of what
+ * the arithmetic suggests. A segment costs about 176 kB per second of audio
+ * (the stereo float render, the three-channel pre-mix feeding it, and the PCM
+ * conversion buffer), so a 60 second segment holds three times what a 20 second
+ * one holds. Measured, it still wins on both counts.
+ *
+ * A 20 minute render, sampling the renderer process's resident memory from
+ * outside the browser:
+ *
+ *   segment   wall clock   peak memory above an idle tab
+ *      20 s     1.88 min                          292 MB
+ *      40 s     1.56 min                          251 MB
+ *      60 s     1.47 min                          236 MB
+ *
+ * The reason is that the per-segment buffers are the small term. Each segment
+ * builds and finishes its own `OfflineAudioContext`, and a finished context
+ * retains every node it created in memory outside the JavaScript heap;
+ * `renderOffline` closes each one, but sixty of them churn more than twenty do.
+ * Raising the segment length trades that churn for buffers a quarter the size
+ * of the saving.
+ *
+ * 60 rather than higher because the trend has a hard end: every segment is one
+ * `AudioBuffer`, and a long enough segment is the single-buffer render that
+ * chunking exists to avoid. An hour in one piece is about 1.3 GB and crashes
+ * the tab.
+ *
+ * Reproduce with `npx tsx scripts/memory-check.ts --minutes 20 --chunk 40`. It
+ * forces a collection between segments so the sample reflects what the render
+ * holds, which also makes its throughput figures lower than the speed bench's.
  */
 export const DEFAULT_CHUNK_SECONDS = 60;
 

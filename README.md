@@ -55,8 +55,8 @@ produce these numbers are in `scripts/`.
 | 60-minute render | under 6 minutes | 3.1 minutes of synthesis, 19.6x realtime |
 | Integrated loudness | -14 LUFS, within 0.5 | -14.15 to -14.18 LUFS |
 | True peak | at or below -1.0 dBTP | -1.15 to -1.27 dBTP |
-| Peak memory, 20-minute render | flat across track length | 260 MB above an idle tab |
-| Peak memory, 40-minute render | flat across track length | 310 MB above an idle tab |
+| Peak memory, 20-minute render | flat across track length | 236 MB above an idle tab |
+| Peak memory, 40-minute render | flat across track length | 290 MB above an idle tab |
 | Segment joins | inaudible | worst join is 4% of the largest neighbouring sample jump |
 | Lighthouse | above 95 | 95 to 97 performance, 100 accessibility, best practices and SEO |
 
@@ -65,6 +65,12 @@ costs about what a 20-minute one does. The absolute figure is higher than a brow
 should ideally hold. A finished `OfflineAudioContext` retains every node it created, that
 memory sits outside the JavaScript heap, and releasing it would require rewriting the
 mixer as an AudioWorklet.
+
+Segment length is the dial, and it moves memory in the direction the arithmetic does not
+suggest. Across a 20-minute render, 20-second segments peak at 292 MB and take 1.88
+minutes; 60-second segments peak at 236 MB and take 1.47. Fewer, larger segments mean
+fewer audio contexts built and finished, and that churn costs more than the larger buffers
+save. `src/render/offline.ts` carries the table.
 
 ## How the engine is structured
 
