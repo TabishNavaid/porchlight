@@ -18,11 +18,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { CopyLink } from "@/components/CopyLink";
 import { Cassette, SPOOL_REST, spoolRadius } from "@/components/hero/Cassette";
 import { StylePicker } from "@/components/hero/StylePicker";
 import { LANDING_HERO, RADIO } from "@/content/glossary";
 import { PACK_INDEX } from "@/content/pack-index";
 import { usePrefersReducedMotion } from "@/lib/reduced-motion";
+import { trackHref } from "@/lib/track-link";
 import { trackName } from "@/lib/track-name";
 
 import { useRadio, BAND_COUNT } from "./useRadio";
@@ -180,6 +182,16 @@ export function HeroStage() {
             >
               Skip
             </button>
+
+            {/*
+              The seed is on the label from the first paint, so the link to it
+              works from the first paint too — no engine, no press. Sending
+              somebody a track should not require having played it.
+            */}
+            <CopyLink
+              href={trackHref(seed, { packId: pack.id })}
+              className="inline-flex min-h-[56px] items-center rounded-full border border-line-strong px-6 text-sm text-on-band hover:border-clay hover:text-on-band-accent"
+            />
 
             {/*
               Six bars, one per band, which is what the visuals are actually

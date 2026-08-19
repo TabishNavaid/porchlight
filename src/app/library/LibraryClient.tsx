@@ -8,6 +8,8 @@ import { SeedSigil, sigilTint } from "@/components/SeedSigil";
 import { formatClock } from "@/components/TimeReadout";
 import { getMood } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
+import { CopyLink } from "@/components/CopyLink";
+import { trackHref } from "@/lib/track-link";
 import { ENGINE_VERSION, LENGTH_PRESETS, specToQuery, normalizeSpec } from "@/engine/spec";
 import { deleteTrack, loadOutputFolder, loadTracks, type LibraryTrack } from "@/library/db";
 
@@ -287,6 +289,13 @@ export function LibraryClient() {
                       >
                         Play the file
                       </button>
+                      <CopyLink
+                        href={trackHref(track.spec.seed, {
+                          packId: track.spec.packId, key: track.spec.key, bpm: track.spec.bpm,
+                        })}
+                        label="Copy track link"
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                      />
                       <button
                         type="button"
                         onClick={() => copyDescription(track)}

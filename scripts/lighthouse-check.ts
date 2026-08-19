@@ -15,7 +15,7 @@ import { readFileSync, rmSync } from "node:fs";
 
 const BASE_URL = process.env.LIGHTHOUSE_URL ?? "http://localhost:3100";
 const THRESHOLD = 95;
-const PAGES = ["/", "/studio", "/render", "/library", "/guide"];
+const PAGES = ["/", "/studio", "/render", "/library", "/guide", "/t/9b4ea28f?style=felt-piano"];
 const CATEGORIES = ["performance", "accessibility", "best-practices", "seo"] as const;
 
 interface Report {
@@ -29,7 +29,7 @@ function run(path: string, theme: string): Report {
     "npx",
     [
       "lighthouse",
-      `${BASE_URL}${path}?theme=${theme}`,
+      `${BASE_URL}${path}${path.includes("?") ? "&" : "?"}theme=${theme}`,
       "--quiet",
       "--output=json",
       `--output-path=${output}`,
@@ -69,7 +69,7 @@ function main(): void {
       if (score < THRESHOLD) failed = true;
       return `${category} ${String(score).padStart(3)}`;
     });
-    console.log(`${theme.padEnd(6)} ${path.padEnd(10)} ${scores.join("   ")}`);
+    console.log(`${theme.padEnd(6)} ${path.split("?")[0].padEnd(12)} ${scores.join("   ")}`);
 
     // Name the audits that failed, rather than only the score.
     const misses = Object.values(report.audits)

@@ -29,6 +29,7 @@ const PAGES = [
   { path: "/render", name: "render queue" },
   { path: "/library", name: "library" },
   { path: "/guide", name: "guide" },
+  { path: "/t/9b4ea28f?style=felt-piano&key=A&bpm=70", name: "track" },
 ];
 
 const VIEWPORT = { width: 1280, height: 900 };

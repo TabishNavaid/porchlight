@@ -464,21 +464,32 @@ body {
 /**
  * Which of a mark's two tints is painted.
  *
- * `SeedSigil` hands over both and this chooses, so the switch costs no
- * JavaScript and cannot disagree with the server's render.
+ * `SeedSigil` hands over both as custom properties on the mark itself and this
+ * chooses between them, so the switch costs no JavaScript and cannot disagree
+ * with the server's render.
+ *
+ * The choice has to be made *on the mark*. Declaring `--sigil-tint:
+ * var(--sigil-light)` at the root and letting it inherit does not work and does
+ * not fail loudly: a custom property is substituted at computed-value time on
+ * the element that declares it, `--sigil-light` does not exist at the root, so
+ * the property computes to the guaranteed-invalid value and every mark inherits
+ * nothing. The `var(..., fallback)` under it then paints the fallback, which was
+ * the dark tint — so the light theme was painting the dark set at 1.3:1 against
+ * cream. Nothing catches that: the marks are decorative, so axe skips them, and
+ * the contrast checker reads text.
  */
-:root {
-  --sigil-tint: var(--sigil-light);
+[data-sigil] {
+  color: var(--sigil-light);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --sigil-tint: var(--sigil-dark);
+  :root:not([data-theme="light"]) [data-sigil] {
+    color: var(--sigil-dark);
   }
 }
 
-:root[data-theme="dark"] {
-  --sigil-tint: var(--sigil-dark);
+:root[data-theme="dark"] [data-sigil] {
+  color: var(--sigil-dark);
 }
 
 /* ------------------------------------------------------------ controls */

@@ -22,6 +22,8 @@ const PAGES = [
   { path: "/render", name: "render queue" },
   { path: "/library", name: "library" },
   { path: "/guide", name: "guide" },
+  // A shared link is a page somebody arrives on cold, so it is gated like one.
+  { path: "/t/9b4ea28f?style=felt-piano&key=A&bpm=70", name: "track" },
 ];
 
 beforeAll(async () => {
@@ -92,6 +94,44 @@ describe("accessibility", () => {
    * focused. And `#main` needs a tabindex, or activating the link scrolls
    * without moving focus and the next Tab returns to the nav it just skipped.
    */
+  /**
+   * The marks paint the tint their theme was designed for.
+   *
+   * Nothing else here can catch this. A sigil is decorative, so axe skips it,
+   * and the contrast checker reads text, so a light page painting the dark
+   * tint set — which is what a root-level `--sigil-tint` produced, at 1.3:1
+   * against cream — passed every gate in the build while being invisible.
+   */
+  for (const theme of ["light", "dark"] as const) {
+    it(`paints the ${theme} sigil tints in the ${theme} theme`, async () => {
+      const page = await open("/", theme);
+      try {
+        const marks = await page.evaluate(() => {
+          return Array.from(document.querySelectorAll("[data-sigil]")).map((mark) => {
+            const style = getComputedStyle(mark);
+            return {
+              painted: style.color,
+              light: style.getPropertyValue("--sigil-light").trim(),
+              dark: style.getPropertyValue("--sigil-dark").trim(),
+            };
+          });
+        });
+        expect(marks.length).toBeGreaterThan(0);
+
+        const hex = (value: string) => {
+          const [r, g, b] = value.match(/\d+/g)!.map(Number);
+          return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+        };
+        for (const mark of marks) {
+          expect(mark.light).not.toBe(mark.dark);
+          expect(hex(mark.painted)).toBe(theme === "light" ? mark.light : mark.dark);
+        }
+      } finally {
+        await page.close();
+      }
+    }, 120_000);
+  }
+
   it("gives the keyboard a skip link that is visible and actually skips", async () => {
     const page = await open("/studio");
     try {

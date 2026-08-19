@@ -10,6 +10,8 @@ import { getMood } from "@/engine/moods";
 import { styleName } from "@/render/metadata";
 import { defaultPack, packToSpec } from "@/styles";
 import { seedToHex } from "@/engine/rng";
+import { CopyLink } from "@/components/CopyLink";
+import { trackHref } from "@/lib/track-link";
 import {
   DEFAULT_SPEC, LENGTH_PRESETS, specFromParams, specToQuery, type TrackSpec,
 } from "@/engine/spec";
@@ -423,7 +425,15 @@ export function RenderClient() {
           </div>
           <div>
             <dt className="text-bone-faint">Seed</dt>
-            <dd className="font-mono text-bone">{seedToHex(spec.seed)}</dd>
+            <dd className="font-mono text-bone">
+              {seedToHex(spec.seed)}
+              {/* A seed on screen is a track somebody can be sent to. */}
+              <CopyLink
+                href={trackHref(spec.seed, { packId: spec.packId, key: spec.key, bpm: spec.bpm })}
+                label="Copy link"
+                className="ml-3 min-h-[24px] font-body text-xs text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
+              />
+            </dd>
           </div>
         </dl>
 

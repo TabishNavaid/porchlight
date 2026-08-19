@@ -221,6 +221,66 @@ export function sigil(seed: number, faceGuard = true): SigilShape {
   };
 }
 
+/**
+ * The mark, resolved to what gets drawn.
+ *
+ * Three surfaces paint a sigil now: this component, the cassette label, and the
+ * card image a shared link previews with, which is a string of SVG rather than
+ * a React tree. `sigil` already guarantees they agree on the geometry; this is
+ * what makes them agree on the drawing — the stroke widths, the opacity ramp
+ * from the outer ring inward, and the dot that sits where an arc ends. Without
+ * it the link preview slowly stops looking like the mark on the page.
+ */
+export interface SigilPart {
+  d: string;
+  width: number;
+  opacity: number;
+  node: [number, number] | null;
+  nodeRadius: number;
+}
+
+export function sigilParts(seed: number): {
+  parts: SigilPart[];
+  spoke: SigilShape["spoke"];
+  centre: number;
+} {
+  const shape = sigil(seed);
+  return {
+    parts: shape.arcs.map((arc, i) => ({
+      d: arcPath(arc),
+      width: arc.weight,
+      opacity: 0.45 + i * 0.16,
+      node: arc.node,
+      nodeRadius: arc.weight * 0.85,
+    })),
+    spoke: shape.spoke,
+    centre: shape.centre,
+  };
+}
+
+/**
+ * The mark as a standalone SVG document.
+ *
+ * For the card image, which is rendered outside the DOM and cannot be handed a
+ * React tree, and for anywhere else that needs the mark as bytes.
+ */
+export function sigilSvg(seed: number, tint: string, size = 100): string {
+  const { parts, spoke, centre } = sigilParts(seed);
+  const body = [
+    spoke
+      ? `<line x1="${spoke.from[0]}" y1="${spoke.from[1]}" x2="${spoke.to[0]}" y2="${spoke.to[1]}" stroke-width="1.6" opacity="0.4"/>`
+      : "",
+    ...parts.map((part) => (
+      `<path d="${part.d}" stroke-width="${part.width}" stroke-linecap="round" opacity="${part.opacity.toFixed(2)}"/>`
+      + (part.node
+        ? `<circle cx="${part.node[0].toFixed(2)}" cy="${part.node[1].toFixed(2)}" r="${part.nodeRadius}" fill="${tint}" stroke="none"/>`
+        : "")
+    )),
+    `<circle cx="50" cy="50" r="${centre.toFixed(2)}" fill="${tint}" stroke="none"/>`,
+  ].join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" fill="none" stroke="${tint}">${body}</svg>`;
+}
+
 export function arcPath({ r, from, sweep }: SigilArc): string {
   const [x0, y0] = at(r, from);
   const [x1, y1] = at(r, from + sweep);
@@ -233,6 +293,7 @@ export function SeedSigil({
   tint,
   label,
   className,
+  style,
 }: {
   seed: number;
   size?: number;
@@ -241,8 +302,10 @@ export function SeedSigil({
   /** Give it one where the mark is the track's identity; omit where it decorates. */
   label?: string;
   className?: string;
+  /** Merged over the tint properties, for a caller that animates the mark. */
+  style?: React.CSSProperties;
 }) {
-  const shape = sigil(seed);
+  const { parts, spoke, centre } = sigilParts(seed);
   const dark = tint ?? SIGIL_TINT_DEFAULT;
   return (
     <svg
@@ -251,15 +314,19 @@ export function SeedSigil({
       height={size}
       className={className}
       /*
-        Both tints travel as custom properties and the stylesheet picks one.
-        Reading the theme in React instead would put a value the server cannot
-        know into the first render, which is a hydration mismatch on every mark
-        on the page.
+        Both tints travel as custom properties and the stylesheet picks one, on
+        this element, by `data-sigil`. Reading the theme in React instead would
+        put a value the server cannot know into the first render, which is a
+        hydration mismatch on every mark on the page.
+
+        No inline `color`: an inline declaration outranks every stylesheet rule,
+        so writing the tint here is writing one theme's tint permanently.
       */
+      data-sigil=""
       style={{
         "--sigil-light": sigilTintLight(dark),
         "--sigil-dark": dark,
-        color: `var(--sigil-tint, ${dark})`,
+        ...style,
       } as React.CSSProperties}
       role={label ? "img" : undefined}
       aria-label={label}
@@ -267,22 +334,22 @@ export function SeedSigil({
       fill="none"
       stroke="currentColor"
     >
-      {shape.spoke ? (
+      {spoke ? (
         <line
-          x1={shape.spoke.from[0]} y1={shape.spoke.from[1]}
-          x2={shape.spoke.to[0]} y2={shape.spoke.to[1]}
+          x1={spoke.from[0]} y1={spoke.from[1]}
+          x2={spoke.to[0]} y2={spoke.to[1]}
           strokeWidth={1.6} opacity={0.4}
         />
       ) : null}
-      {shape.arcs.map((arc, i) => (
-        <g key={arc.r}>
-          <path d={arcPath(arc)} strokeWidth={arc.weight} strokeLinecap="round" opacity={0.45 + i * 0.16} />
-          {arc.node ? (
-            <circle cx={arc.node[0]} cy={arc.node[1]} r={arc.weight * 0.85} fill="currentColor" stroke="none" />
+      {parts.map((part) => (
+        <g key={part.d}>
+          <path d={part.d} strokeWidth={part.width} strokeLinecap="round" opacity={part.opacity} />
+          {part.node ? (
+            <circle cx={part.node[0]} cy={part.node[1]} r={part.nodeRadius} fill="currentColor" stroke="none" />
           ) : null}
         </g>
       ))}
-      <circle cx={50} cy={50} r={shape.centre} fill="currentColor" stroke="none" />
+      <circle cx={50} cy={50} r={centre} fill="currentColor" stroke="none" />
     </svg>
   );
 }

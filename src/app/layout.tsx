@@ -32,6 +32,15 @@ const spaceMono = Space_Mono({
 });
 
 export const metadata: Metadata = {
+  /**
+   * Where this copy of Porchlight is served from.
+   *
+   * Track pages carry Open Graph and Twitter card images, and those tags have
+   * to be absolute URLs: a crawler fetching a card has no page context to
+   * resolve `/t/…/card` against. The app is self-hosted and cannot know its own
+   * host, so it is configuration, with the dev server as the default.
+   */
+  metadataBase: new URL(process.env.PORCHLIGHT_SITE_URL ?? "http://localhost:3000"),
   title: "Porchlight — lofi you can keep",
   description:
     "Generate lofi study music from scratch in your browser and render hour-long tracks to disk faster than realtime. No samples, no loops, no AI audio. You own what comes out.",

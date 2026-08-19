@@ -87,6 +87,7 @@ const PAGES = [
   { path: "/render", name: "render" },
   { path: "/library", name: "library" },
   { path: "/guide", name: "guide" },
+  { path: "/t/9b4ea28f?style=felt-piano&key=A&bpm=70", name: "track" },
 ];
 
 function arg(name: string, fallback: string): string {

@@ -784,3 +784,19 @@ export const RADIO = {
   announceSilent: "Ready to play",
   announceLoading: "Working out a track.",
 };
+
+/**
+ * The track page at `/t/<seed>`.
+ *
+ * The determinism claim is the reason this page can exist at all, so it is
+ * stated in the same words the guide uses rather than implied by the link
+ * working.
+ */
+export const TRACK_PAGE = {
+  same:
+    "Anybody who opens this link hears exactly this. The track is worked out from the seed above, so the same number gives the same notes, the same drums and the same surface noise, sample for sample, on any machine that runs it.",
+  own:
+    "Nothing here is sampled or recorded, so there is nothing to clear. Render it and the file is yours to publish, sell or monetize.",
+  play: "Play this track",
+  loading: "Working it out…",
+};

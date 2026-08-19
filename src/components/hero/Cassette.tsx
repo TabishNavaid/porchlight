@@ -15,7 +15,7 @@
  * motion, which is why they are a resting state rather than a zero.
  */
 
-import { arcPath, sigil, sigilTint, sigilTintLight } from "@/components/SeedSigil";
+import { sigilParts, sigilTint, sigilTintLight } from "@/components/SeedSigil";
 import { seedToHex } from "@/engine/rng";
 
 /* The drawing is in one coordinate system; a real cassette is 1.58:1. */
@@ -78,7 +78,7 @@ export function Cassette({
   packId?: string;
   className?: string;
 }) {
-  const shape = sigil(seed);
+  const { parts, spoke, centre } = sigilParts(seed);
   /**
    * The label is a cream sticker in both themes, so the mark on it always takes
    * the light tint. Letting it follow the theme would paint a tint chosen for a
@@ -124,22 +124,22 @@ export function Cassette({
 
       <g transform="translate(40 34)" fill="none" stroke={tint} strokeLinecap="round">
         <g transform="scale(0.76)">
-          {shape.spoke ? (
+          {spoke ? (
             <line
-              x1={shape.spoke.from[0]} y1={shape.spoke.from[1]}
-              x2={shape.spoke.to[0]} y2={shape.spoke.to[1]}
+              x1={spoke.from[0]} y1={spoke.from[1]}
+              x2={spoke.to[0]} y2={spoke.to[1]}
               strokeWidth={1.6} opacity={0.4}
             />
           ) : null}
-          {shape.arcs.map((arc, i) => (
-            <g key={arc.r}>
-              <path d={arcPath(arc)} strokeWidth={arc.weight} opacity={0.45 + i * 0.16} />
-              {arc.node ? (
-                <circle cx={arc.node[0]} cy={arc.node[1]} r={arc.weight * 0.85} fill={tint} stroke="none" />
+          {parts.map((part) => (
+            <g key={part.d}>
+              <path d={part.d} strokeWidth={part.width} opacity={part.opacity} />
+              {part.node ? (
+                <circle cx={part.node[0]} cy={part.node[1]} r={part.nodeRadius} fill={tint} stroke="none" />
               ) : null}
             </g>
           ))}
-          <circle cx={50} cy={50} r={shape.centre} fill={tint} stroke="none" />
+          <circle cx={50} cy={50} r={centre} fill={tint} stroke="none" />
         </g>
       </g>
 

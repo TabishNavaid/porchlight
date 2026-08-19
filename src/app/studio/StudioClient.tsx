@@ -17,6 +17,8 @@ import { FX_PROFILE_IDS, getFxProfile, type FxProfileId } from "@/engine/fx";
 import { getDrumKit, SHIPPING_KIT_IDS, type DrumKitId } from "@/engine/kits";
 import { MOODS, MOOD_IDS } from "@/engine/moods";
 import { seedToHex } from "@/engine/rng";
+import { CopyLink } from "@/components/CopyLink";
+import { trackHref } from "@/lib/track-link";
 import { getArrangement } from "@/engine/sections";
 import { ARC_INTENSITIES, BPM_RANGE, LENGTH_PRESETS, type ArcIntensity } from "@/engine/spec";
 import { KEYS } from "@/engine/theory";
@@ -203,6 +205,18 @@ export function StudioClient() {
               >
                 New seed
               </button>
+              {/*
+                Two links, because they are two different things. The track link
+                is the short one — a seed, a style, a key and a tempo — and it
+                opens the page a person can just listen on. The settings link
+                carries every fader as well, so it reopens this workbench
+                exactly as it stands.
+              */}
+              <CopyLink
+                href={trackHref(spec.seed, { packId: spec.packId, key: spec.key, bpm: spec.bpm })}
+                label="Copy track link"
+                className="min-h-[44px] text-sm text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
+              />
               <button
                 type="button"
                 onClick={async () => {
@@ -212,7 +226,7 @@ export function StudioClient() {
                 }}
                 className="min-h-[44px] text-sm text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
               >
-                {copied ? "Link copied" : "Copy link"}
+                {copied ? "Link copied" : "Copy settings link"}
               </button>
               <GlossaryTip id="seed" />
               <p className="font-mono text-xs text-bone-faint">
