@@ -16,6 +16,13 @@ export const metadata: Metadata = {
 /** One measure, about seventy characters, inside whichever ground it landed on. */
 const COLUMN = "mx-auto w-full max-w-3xl px-5";
 
+/**
+ * A contents entry is a navigation target rather than a word in a sentence, so
+ * it does not get the inline exception to the 24-pixel minimum and has to carry
+ * its own height.
+ */
+const NAV_LINK = "inline-flex min-h-[24px] items-center text-on-band-soft hover:text-on-band-accent";
+
 export default function GuidePage() {
   return (
     /*
@@ -42,13 +49,13 @@ export default function GuidePage() {
       <nav aria-label="On this page" className="mt-10 border-y border-line/60 py-4">
         <h2 className="sr-only">On this page</h2>
         <ul className="flex flex-wrap gap-x-6 gap-y-2 font-mono text-xs uppercase tracking-[0.14em]">
-          <li><a href="#how-it-works" className="text-on-band-soft hover:text-on-band-accent">How this works</a></li>
+          <li><a href="#how-it-works" className={NAV_LINK}>How this works</a></li>
           {GLOSSARY_GROUPS.map((group) => (
             <li key={group.id}>
-              <a href={`#${group.id}`} className="text-on-band-soft hover:text-on-band-accent">{group.title}</a>
+              <a href={`#${group.id}`} className={NAV_LINK}>{group.title}</a>
             </li>
           ))}
-          <li><a href="#youtube" className="text-on-band-soft hover:text-on-band-accent">On YouTube</a></li>
+          <li><a href="#youtube" className={NAV_LINK}>On YouTube</a></li>
         </ul>
       </nav>
       </div>

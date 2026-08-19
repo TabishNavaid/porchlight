@@ -101,10 +101,21 @@ export default function LandingPage() {
         <footer className="border-t border-line">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-10 text-sm text-on-band-soft">
             <span className="text-on-band">Porchlight</span>
-            <Link href="/studio" className="hover:text-on-band">Studio</Link>
-            <Link href="/render" className="hover:text-on-band">Render</Link>
-            <Link href="/library" className="hover:text-on-band">Library</Link>
-            <Link href="/guide" className="hover:text-on-band">Guide</Link>
+            {/*
+              A row of navigation links is not a sentence, so the inline
+              exception to the target-size rule does not cover it. Each one is
+              its own 24-pixel target.
+            */}
+            {[["/studio", "Studio"], ["/render", "Render"], ["/library", "Library"], ["/guide", "Guide"]]
+              .map(([href, label]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="inline-flex min-h-[24px] items-center hover:text-on-band"
+                >
+                  {label}
+                </Link>
+              ))}
           </div>
         </footer>
       </section>

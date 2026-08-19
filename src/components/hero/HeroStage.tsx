@@ -18,6 +18,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { Announcer } from "@/components/Announcer";
 import { CopyLink } from "@/components/CopyLink";
 import { Cassette, SPOOL_REST, spoolRadius } from "@/components/hero/Cassette";
 import { StylePicker } from "@/components/hero/StylePicker";
@@ -217,17 +218,19 @@ export function HeroStage() {
           </p>
 
           {/*
-            One live region for the whole radio, rather than a status role on
-            each thing that changes. Skipping four times in ten seconds would
-            otherwise queue four announcements behind each other; this holds one
-            sentence that gets rewritten, and a polite region reads the latest
-            state rather than every state it passed through.
+            One throttled region for the whole radio, rather than a status role
+            on each thing that changes. Skipping four times in ten seconds would
+            otherwise queue four announcements behind each other; the announcer
+            waits for quiet and reads the state it settled on.
           */}
-          <p aria-live="polite" className="sr-only">
-            {status === "loading"
-              ? RADIO.announceLoading
-              : `${playing ? RADIO.announcePlaying : RADIO.announceSilent} ${name}, ${pack.name}.`}
-          </p>
+          <Announcer
+            minIntervalMs={2000}
+            message={
+              status === "loading"
+                ? RADIO.announceLoading
+                : `${playing ? RADIO.announcePlaying : RADIO.announceSilent} ${name}, ${pack.name}.`
+            }
+          />
         </div>
 
         {/*

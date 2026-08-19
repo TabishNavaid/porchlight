@@ -205,8 +205,16 @@ describe("accessibility", () => {
     }
   }, 120_000);
 
-  it("gives every interactive target at least 24 by 24 pixels", async () => {
-    const page = await open("/studio");
+  /**
+   * Every page, not just the studio.
+   *
+   * The guarantee is product-wide and the controls are no longer only in the
+   * studio: the radio's transport and station picker are on the landing page,
+   * and a shared track page is a stranger's first contact with the product.
+   */
+  for (const target of PAGES) {
+  it(`gives every interactive target on the ${target.name} page at least 24 by 24 pixels`, async () => {
+    const page = await open(target.path);
     try {
       const undersized = await page.evaluate(() => {
         const selector = 'button, a[href], input, select, [tabindex]:not([tabindex="-1"])';
@@ -225,12 +233,33 @@ describe("accessibility", () => {
           return element.getBoundingClientRect();
         };
 
+        /**
+         * WCAG 2.2's own exception, written narrowly.
+         *
+         * 2.5.8 exempts a target "in a sentence or block of text", because a
+         * link inside a paragraph is as tall as the line it sits on and making
+         * it taller would break the paragraph. That is a real exception and it
+         * is also an easy hole, so it is drawn tightly: the element has to
+         * still be laid out inline, and its parent has to hold text that is
+         * not the link. A row of navigation links fails both and gets no
+         * exemption; `Open the studio` in the middle of a sentence gets one.
+         */
+        const inSentence = (element: Element): boolean => {
+          if (element.tagName !== "A") return false;
+          if (getComputedStyle(element).display !== "inline") return false;
+          const parent = element.parentElement;
+          if (!parent) return false;
+          const other = (parent.textContent ?? "").replace(element.textContent ?? "", "").trim();
+          return other.length > 0;
+        };
+
         return Array.from(document.querySelectorAll(selector))
           .filter((element) => {
             const style = getComputedStyle(element);
             if (style.display === "none" || style.visibility === "hidden") return false;
             // Visually hidden helpers are not pointer targets.
             if (element.closest(".sr-only") || element.classList.contains("sr-only")) return false;
+            if (inSentence(element)) return false;
             const box = targetBox(element);
             if (box.width === 0 && box.height === 0) return false;
             return box.width < 24 || box.height < 24;
@@ -241,6 +270,103 @@ describe("accessibility", () => {
           });
       });
       expect(undersized).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+  }
+
+  /**
+   * The theme toggle is a control, not a decoration.
+   *
+   * It has to be reachable and operable from the keyboard alone, and it has to
+   * say what it did: the button's own label changes as a consequence of the
+   * press, and a changed label is not reliably read back, so the state is
+   * announced separately.
+   */
+  it("switches theme from the keyboard and says which one it is", async () => {
+    const page = await open("/", "light");
+    try {
+      let reached = false;
+      for (let i = 0; i < 20 && !reached; i++) {
+        await page.keyboard.press("Tab");
+        reached = await page.evaluate(
+          () => document.activeElement?.textContent?.includes("Switch to the") ?? false,
+        );
+      }
+      expect(reached, "the toggle is reachable by Tab").toBe(true);
+
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+
+      const announced = await page.evaluate(() => {
+        const regions = Array.from(document.querySelectorAll("[aria-live]"));
+        return regions.map((region) => region.textContent?.trim() ?? "");
+      });
+      expect(announced.some((text) => /dark theme/i.test(text))).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
+  /**
+   * The hero holds still when it has been asked to.
+   *
+   * The cassette is the one thing in the product that moves on its own before
+   * anybody presses anything, so it is the one most likely to be forgotten
+   * when the reduced-motion rule is written. A `prefers-reduced-motion` media
+   * query cannot cover it either: the movement is an animation frame writing
+   * attributes, not a CSS transition.
+   */
+  it("holds the hero still under reduced motion", async () => {
+    const still = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await still.newPage();
+    try {
+      await page.goto(`${url}/`, { waitUntil: "networkidle", timeout: 60_000 });
+      const frame = () => page.evaluate(() => ({
+        reel: document.querySelector('[data-reel="0"]')?.getAttribute("transform"),
+        spool: document.querySelector('[data-spool="0"]')?.getAttribute("r"),
+        meters: Array.from(document.querySelectorAll("[data-meter]"))
+          .map((bar) => (bar as HTMLElement).style.transform).join(),
+      }));
+      const before = await frame();
+      await page.waitForTimeout(1500);
+      expect(await frame()).toEqual(before);
+      // Still at rest rather than at zero: a hero that is not moving should
+      // still look like a hero.
+      expect(before.meters).toContain("scaleY(");
+    } finally {
+      await still.close();
+    }
+  }, 120_000);
+
+  /**
+   * What the radio says, and how often it says it.
+   *
+   * A polite region that is rewritten on every press turns four skips into
+   * four announcements queued behind each other, and a station left playing
+   * into a reader that never stops talking. The throttle is the thing being
+   * checked here: press repeatedly, and one sentence should survive.
+   */
+  it("throttles what the radio announces", async () => {
+    const page = await open("/");
+    try {
+      const region = page.locator("p[aria-live='polite'][aria-atomic='true']");
+      await expect.poll(() => region.count(), { timeout: 10_000 }).toBeGreaterThan(0);
+
+      const skip = page.getByRole("button", { name: "Skip" });
+      const seen = new Set<string>();
+      for (let i = 0; i < 5; i++) {
+        await skip.click();
+        seen.add((await region.first().textContent()) ?? "");
+        await page.waitForTimeout(120);
+      }
+      // Five presses inside a two-second window, and the region has not been
+      // rewritten five times.
+      expect(seen.size).toBeLessThanOrEqual(2);
     } finally {
       await page.close();
     }

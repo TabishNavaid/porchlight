@@ -127,6 +127,21 @@ a handful of samples that sit exactly on mixing-window boundaries. Checksums gen
 one engine will fail to verify in the other, so fixtures record which engine produced
 them.
 
+## Accessibility
+
+Porchlight targets WCAG 2.2 AA in both themes, verified separately because the
+two put different text on different grounds. Every fader is a real range input,
+focus is always drawn, no target is under 24 by 24 pixels outside WCAG's own
+exception for links inside a sentence, colour never carries meaning alone, and
+everything that moves holds still under `prefers-reduced-motion` — including the
+landing page's cassette, which is an animation frame rather than a CSS
+transition. Two gates enforce it against a production build in a real browser:
+`npm run test:browser` runs axe-core over every page in both themes plus the
+guarantees axe cannot see, and `npm run contrast` photographs each page with the
+glyphs made transparent and measures every run of text against the pixels
+actually behind it, because a page can pass axe and still put 4.3:1 text under
+the bright corner of a gradient.
+
 ## Licence
 
 Code is MIT. See [LICENSE](LICENSE).

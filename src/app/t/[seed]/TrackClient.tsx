@@ -17,6 +17,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Announcer } from "@/components/Announcer";
 import { CopyLink } from "@/components/CopyLink";
 import { SeedSigil, sigilTint } from "@/components/SeedSigil";
 import { TRACK_PAGE } from "@/content/glossary";
@@ -190,11 +191,15 @@ export function TrackClient({
         />
       </div>
 
-      <p aria-live="polite" className="sr-only">
-        {status === "loading"
-          ? TRACK_PAGE.loading
-          : `${playing ? "Playing" : "Stopped"} ${name}, ${packName}, seed ${hex}.`}
-      </p>
+      {/* The same throttled region the studio and the radio use. */}
+      <Announcer
+        minIntervalMs={2000}
+        message={
+          status === "loading"
+            ? TRACK_PAGE.loading
+            : `${playing ? "Playing" : "Stopped"} ${name}, ${packName}, seed ${hex}.`
+        }
+      />
 
       {/*
         The two things to do with it. They wait for the engine for the same

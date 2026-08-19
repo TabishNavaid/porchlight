@@ -516,7 +516,11 @@ export function RenderClient() {
             Add {copies > 1 ? `${copies} tracks` : "track"}
           </button>
 
-          <Link href={`/studio?${specToQuery(spec)}`} className="text-sm text-ink-soft underline hover:text-ink">
+          {/* Beside the primary button, so it is a control rather than a word. */}
+          <Link
+            href={`/studio?${specToQuery(spec)}`}
+            className="inline-flex min-h-[24px] items-center text-sm text-ink-soft underline hover:text-ink"
+          >
             Back to the studio
           </Link>
         </div>

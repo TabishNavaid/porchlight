@@ -6,15 +6,27 @@ import { THEME_BOOT } from "@/components/ThemeToggle";
 
 import "./globals.css";
 
+/**
+ * The weights the app actually sets, and no others.
+ *
+ * Both of these are variable fonts, and asked for without weights `next/font`
+ * fetches the whole variable range. Nothing here sets a display weight other
+ * than regular, and the only heavier text is the medium on the primary buttons,
+ * which is the body face. Naming the weights ships static instances instead:
+ * 36 kB of Fraunces and 32 kB of Karla become a fraction of that, on the
+ * critical path of every page, in front of the largest text on the screen.
+ */
 const fraunces = Fraunces({
   variable: "--font-fraunces",
   subsets: ["latin"],
+  weight: ["400"],
   display: "swap",
 });
 
 const karla = Karla({
   variable: "--font-karla",
   subsets: ["latin"],
+  weight: ["400", "500"],
   display: "swap",
 });
 
