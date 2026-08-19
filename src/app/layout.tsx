@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Fraunces, Karla, Space_Mono } from "next/font/google";
 
 import { SiteNav } from "@/components/SiteNav";
+import { THEME_BOOT } from "@/components/ThemeToggle";
 
 import "./globals.css";
 
@@ -36,6 +37,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${fraunces.variable} ${karla.variable} ${spaceMono.variable} h-full antialiased`}
     >
+      <head>
+        {/*
+          Applies a stored theme before the first paint. Without it a visitor
+          who chose dark sees one cream frame on every navigation, which is the
+          one flash a theme toggle exists to avoid.
+        */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+      </head>
       <body className="min-h-full flex flex-col bg-void text-bone">
         {/*
           The material layer: one lamp, one grain, both fixed to the viewport

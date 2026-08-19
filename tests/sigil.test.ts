@@ -15,7 +15,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { SIGIL_TINTS, sigilTint } from "@/components/SeedSigil";
+import { SIGIL_TINTS, sigilTint, sigilTintLight } from "@/components/SeedSigil";
 import { hexToLab, deltaE00 } from "@/lib/colour";
 import { MOOD_IDS } from "@/engine/moods";
 import { PACKS } from "@/styles";
@@ -74,5 +74,58 @@ describe("pack tints", () => {
   it("shifts lightness by seed so a batch of one style is not one colour", () => {
     const shades = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => sigilTint("chillhop", seed)));
     expect(shades.size).toBeGreaterThan(1);
+  });
+
+  /**
+   * The light-mode set has to survive the same two checks.
+   *
+   * Both matter and they pull against each other. Every mark has to be visible
+   * on a cream ground, which wants them dark, and they have to stay apart from
+   * one another, which is what a single darkening target destroys.
+   */
+  describe("on a light ground", () => {
+    const PAPER: [number, number, number] = [244, 239, 230];
+    const CARD: [number, number, number] = [234, 227, 214];
+
+    const channel = (c: number) => {
+      const v = c / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([r, g, b]: [number, number, number]) =>
+      0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    const rgb = (hex: string): [number, number, number] =>
+      [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+    const contrast = (hex: string, ground: [number, number, number]) => {
+      const [hi, lo] = [luminance(rgb(hex)), luminance(ground)].sort((a, b) => b - a);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+
+    /** A mark carries meaning, so it sits under the non-text contrast rule. */
+    it("keeps every mark at 3:1 against both light grounds", () => {
+      for (const pack of PACKS) {
+        const tint = sigilTintLight(SIGIL_TINTS[pack.id]);
+        expect(contrast(tint, PAPER), `${pack.name} on paper`).toBeGreaterThanOrEqual(3);
+        expect(contrast(tint, CARD), `${pack.name} on card`).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it("stays as far apart as the dark set", () => {
+      const labs = PACKS.map((pack) => ({
+        name: pack.name,
+        lab: hexToLab(sigilTintLight(SIGIL_TINTS[pack.id])),
+      }));
+      let worst = Infinity;
+      let pair = "";
+      for (let i = 0; i < labs.length; i++) {
+        for (let j = i + 1; j < labs.length; j++) {
+          const distance = deltaE00(labs[i].lab, labs[j].lab);
+          if (distance < worst) {
+            worst = distance;
+            pair = `${labs[i].name} / ${labs[j].name}`;
+          }
+        }
+      }
+      expect(worst, `closest pair is ${pair} at ${worst.toFixed(1)}`).toBeGreaterThanOrEqual(FLOOR);
+    });
   });
 });

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { ThemeToggle } from "@/components/ThemeToggle";
+
 const LINKS = [
   { href: "/studio", label: "Studio" },
   { href: "/render", label: "Render" },
@@ -43,6 +45,9 @@ export function SiteNav() {
             );
           })}
         </ul>
+        <div className="ml-auto">
+          <ThemeToggle />
+        </div>
       </nav>
     </header>
   );

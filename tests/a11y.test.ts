@@ -36,8 +36,17 @@ afterAll(async () => {
   await browser?.close();
 });
 
-async function open(path: string): Promise<Page> {
+/**
+ * `theme` writes the stored choice before the document runs, so the page boots
+ * into that theme rather than switching after first paint.
+ */
+async function open(path: string, theme?: "light" | "dark"): Promise<Page> {
   const page = await context.newPage();
+  if (theme) {
+    await page.addInitScript((value) => {
+      try { localStorage.setItem("porchlight-theme", value); } catch { /* private mode */ }
+    }, theme);
+  }
   await page.goto(`${url}${path}`, { waitUntil: "networkidle", timeout: 60_000 });
   return page;
 }
@@ -49,18 +58,28 @@ function summarise(violations: { id: string; help: string; nodes: { target: unkn
 }
 
 describe("accessibility", () => {
-  for (const target of PAGES) {
-    it(`has no violations on the ${target.name} page`, async () => {
-      const page = await open(target.path);
-      try {
-        const results = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
-          .analyze();
-        expect(summarise(results.violations)).toBe("");
-      } finally {
-        await page.close();
-      }
-    }, 120_000);
+  /**
+   * Every page in both themes.
+   *
+   * The two themes have different text colours over different surfaces, so a
+   * colour-contrast pass in one says nothing about the other. Everything else
+   * axe checks is shared, and running it twice is cheap next to missing a
+   * whole theme.
+   */
+  for (const theme of ["light", "dark"] as const) {
+    for (const target of PAGES) {
+      it(`has no violations on the ${target.name} page in ${theme}`, async () => {
+        const page = await open(target.path, theme);
+        try {
+          const results = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
+            .analyze();
+          expect(summarise(results.violations)).toBe("");
+        } finally {
+          await page.close();
+        }
+      }, 120_000);
+    }
   }
 
   /**

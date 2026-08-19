@@ -14,12 +14,35 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import { sigil, sigilTint } from "@/components/SeedSigil";
+import { sigil, sigilTint, sigilTintLight } from "@/components/SeedSigil";
 import { usePrefersReducedMotion } from "@/studio/useStudioEngine";
 
 import { useHeroAudio, BAND_COUNT } from "./useHeroAudio";
 
-const TINT = sigilTint("late-library");
+/**
+ * The two colours the canvas needs, read from the stylesheet rather than fixed.
+ *
+ * The mark is drawn in the seed's tint and the shade below it is the page
+ * ground, and both of those change with the theme. Hard-coding them leaves the
+ * light page with a grey smear where the shade should be and near-black text
+ * over it at 1.0:1. Reading the custom properties keeps one source for the
+ * palette and costs one `getComputedStyle` per resize.
+ */
+function readPalette(): { tint: string; ground: string } {
+  if (typeof window === "undefined") {
+    return { tint: sigilTint("late-library"), ground: "13, 10, 18" };
+  }
+  const style = getComputedStyle(document.documentElement);
+  const paper = style.getPropertyValue("--paper").trim() || "#0d0a12";
+  const base = sigilTint("late-library");
+  const dark = document.documentElement.dataset.theme === "dark"
+    || (!document.documentElement.dataset.theme
+      && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  return {
+    tint: dark ? base : sigilTintLight(base),
+    ground: [1, 3, 5].map((i) => parseInt(paper.slice(i, i + 2), 16)).join(", "),
+  };
+}
 
 /** Resting band levels, used to compose the still frame under reduced motion. */
 const RESTING = new Float32Array([0.42, 0.34, 0.3, 0.24, 0.18, 0.12]);
@@ -33,6 +56,7 @@ function draw(
   seed: number,
   bands: Float32Array,
   rotation: number,
+  palette: { tint: string; ground: string },
 ) {
   ctx.clearRect(0, 0, width, height);
   const shape = sigil(seed);
@@ -72,8 +96,8 @@ function draw(
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(rotation);
-  ctx.strokeStyle = TINT;
-  ctx.fillStyle = TINT;
+  ctx.strokeStyle = palette.tint;
+  ctx.fillStyle = palette.tint;
   ctx.lineCap = "round";
 
   shape.arcs.forEach((arc, i) => {
@@ -119,9 +143,9 @@ function draw(
   // when they meet, using the same light model rather than a panel behind the
   // words.
   const shade = ctx.createLinearGradient(0, height, width * 0.85, height * 0.2);
-  shade.addColorStop(0, "rgba(13, 10, 18, 0.92)");
-  shade.addColorStop(0.45, "rgba(13, 10, 18, 0.55)");
-  shade.addColorStop(1, "rgba(13, 10, 18, 0)");
+  shade.addColorStop(0, `rgba(${palette.ground}, 0.92)`);
+  shade.addColorStop(0.45, `rgba(${palette.ground}, 0.55)`);
+  shade.addColorStop(1, `rgba(${palette.ground}, 0)`);
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, width, height);
 }
@@ -135,9 +159,33 @@ export function HeroStage() {
   const velocity = useRef(0);
   const playing = status === "playing";
   const playingRef = useRef(playing);
+  // Read once and kept, because the drawing loop runs sixty times a second and
+  // `getComputedStyle` forces style resolution every time it is called.
+  const palette = useRef({ tint: sigilTint("late-library"), ground: "13, 10, 18" });
   // The drawing loop reads this every frame and must not be a dependency of it,
   // or the loop would be torn down and rebuilt on every status change.
   useEffect(() => { playingRef.current = playing; }, [playing]);
+
+  /**
+   * Follow the theme, from both directions it can change.
+   *
+   * The toggle writes `data-theme` on the root element, and a visitor who has
+   * made no choice follows the operating system, which can change under a
+   * running tab. Watching only one of the two leaves the canvas painting the
+   * previous theme's ground until the next resize.
+   */
+  useEffect(() => {
+    const refresh = () => { palette.current = readPalette(); };
+    refresh();
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    query.addEventListener("change", refresh);
+    const observer = new MutationObserver(refresh);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      query.removeEventListener("change", refresh);
+      observer.disconnect();
+    };
+  }, []);
 
   const resize = useCallback((canvas: HTMLCanvasElement) => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -169,7 +217,7 @@ export function HeroStage() {
     // function from fixed band levels rather than the animation stopped at an
     // arbitrary point.
     if (reduced) {
-      draw(ctx, size.width, size.height, contentTop(), seed, RESTING, 0);
+      draw(ctx, size.width, size.height, contentTop(), seed, RESTING, 0, palette.current);
       return () => window.removeEventListener("resize", onResize);
     }
 
@@ -181,7 +229,7 @@ export function HeroStage() {
       const target = playingRef.current ? 0.00055 : 0.00018;
       velocity.current += (target - velocity.current) * 0.03;
       rotation.current += velocity.current;
-      draw(ctx, size.width, size.height, contentTop(), seed, bands.current, rotation.current);
+      draw(ctx, size.width, size.height, contentTop(), seed, bands.current, rotation.current, palette.current);
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);

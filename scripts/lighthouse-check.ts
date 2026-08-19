@@ -23,13 +23,13 @@ interface Report {
   audits: Record<string, { score: number | null; title: string; scoreDisplayMode: string }>;
 }
 
-function run(path: string): Report {
+function run(path: string, theme: string): Report {
   const output = "/tmp/porchlight-lighthouse.json";
   execFileSync(
     "npx",
     [
       "lighthouse",
-      `${BASE_URL}${path}`,
+      `${BASE_URL}${path}?theme=${theme}`,
       "--quiet",
       "--output=json",
       `--output-path=${output}`,
@@ -46,14 +46,30 @@ function run(path: string): Report {
 function main(): void {
   let failed = false;
 
+  /**
+   * Warm every route before measuring any of them.
+   *
+   * The first request to a route pays for work the rest do not, and Lighthouse
+   * charges whichever page happens to go first for it. Measured on the landing
+   * page: 69 cold against 96 on the next run of the same build, which reads as
+   * a regression and is the server starting up. Two passes over the list costs
+   * a few seconds and removes the ordering from the result.
+   */
+  for (let pass = 0; pass < 2; pass++) {
+    for (const path of PAGES) {
+      execFileSync("curl", ["-s", "-o", "/dev/null", `${BASE_URL}${path}`], { stdio: "ignore" });
+    }
+  }
+
+  for (const theme of ["light", "dark"]) {
   for (const path of PAGES) {
-    const report = run(path);
+    const report = run(path, theme);
     const scores = CATEGORIES.map((category) => {
       const score = Math.round((report.categories[category]?.score ?? 0) * 100);
       if (score < THRESHOLD) failed = true;
       return `${category} ${String(score).padStart(3)}`;
     });
-    console.log(`${path.padEnd(10)} ${scores.join("   ")}`);
+    console.log(`${theme.padEnd(6)} ${path.padEnd(10)} ${scores.join("   ")}`);
 
     // Name the audits that failed, rather than only the score.
     const misses = Object.values(report.audits)
@@ -62,6 +78,7 @@ function main(): void {
     if (misses.length > 0) {
       for (const miss of misses.slice(0, 6)) console.log(`           · ${miss}`);
     }
+  }
   }
 
   console.log(`\n${failed ? "FAIL" : "PASS"}: every category at or above ${THRESHOLD}`);

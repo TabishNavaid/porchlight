@@ -75,6 +75,27 @@ export const SIGIL_TINTS: Record<string, string> = {
 export const SIGIL_TINT_DEFAULT = "#f2ce7e";
 
 /**
+ * The same tint, moved onto a light ground.
+ *
+ * The table above is a band of L* 70 to 90, which is chosen to sit on a dark
+ * page and is nearly invisible on a cream one. Forcing each tint down to a
+ * fixed contrast ratio does fix visibility and destroys the set: every mark
+ * lands at the same lightness and the closest pair falls from 8.2 to 0.4 dE00,
+ * which is the same colour twice.
+ *
+ * So the band is mapped rather than clamped. L* 70 to 90 becomes 52 to 30, hue
+ * and chroma untouched, and the order inverts so the tints carrying the most
+ * light become the deepest. Measured across the fourteen packs that keeps the
+ * closest pair at 8.2 dE00, matching the dark set exactly, with every mark at
+ * or above 3.26:1 against the raised surface.
+ */
+export function sigilTintLight(tint: string): string {
+  const [L, a, b] = hexToLab(tint);
+  const t = Math.min(1, Math.max(0, (L - 70) / 20));
+  return labToHex([52 - t * 22, a, b]);
+}
+
+/**
  * Lightness steps within a pack.
  *
  * Hue alone leaves the common case unimproved: rendering twenty tracks of one
@@ -222,13 +243,24 @@ export function SeedSigil({
   className?: string;
 }) {
   const shape = sigil(seed);
+  const dark = tint ?? SIGIL_TINT_DEFAULT;
   return (
     <svg
       viewBox="0 0 100 100"
       width={size}
       height={size}
       className={className}
-      style={{ color: tint ?? SIGIL_TINT_DEFAULT }}
+      /*
+        Both tints travel as custom properties and the stylesheet picks one.
+        Reading the theme in React instead would put a value the server cannot
+        know into the first render, which is a hydration mismatch on every mark
+        on the page.
+      */
+      style={{
+        "--sigil-light": sigilTintLight(dark),
+        "--sigil-dark": dark,
+        color: `var(--sigil-tint, ${dark})`,
+      } as React.CSSProperties}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

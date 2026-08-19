@@ -152,8 +152,21 @@ async function main(): Promise<void> {
 
   let failures = 0;
 
+  /**
+   * Both themes, measured separately.
+   *
+   * A token that clears the threshold on one ground says nothing about the
+   * other. Light and dark have different text colours over different surfaces
+   * and different textures on top of them, so passing one is half an answer.
+   */
+  const themes = ["light", "dark"] as const;
+
+  for (const theme of themes) {
   for (const target of PAGES) {
     const page = await context.newPage();
+    await page.addInitScript((value) => {
+      try { localStorage.setItem("porchlight-theme", value); } catch { /* private mode */ }
+    }, theme);
     await page.goto(`${base}${target.path}`, { waitUntil: "networkidle", timeout: 60_000 });
     // The landing page loads its engine after first paint. Let it settle.
     await page.waitForTimeout(1500);
@@ -270,7 +283,7 @@ async function main(): Promise<void> {
     failures += short.length;
 
     console.log(
-      `${target.name.padEnd(12)} ${String(results.length).padStart(3)} runs   ` +
+      `${`${theme} ${target.name}`.padEnd(20)} ${String(results.length).padStart(3)} runs   ` +
       `worst ${results[0] ? results[0].ratio.toFixed(2) : "n/a"}:1   ` +
       `${short.length === 0 ? "all clear" : `${short.length} below threshold`}`,
     );
@@ -290,6 +303,7 @@ async function main(): Promise<void> {
     }
 
     await page.close();
+  }
   }
 
   await context.close();

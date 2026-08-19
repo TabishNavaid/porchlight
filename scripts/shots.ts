@@ -105,6 +105,11 @@ async function main(): Promise<void> {
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 2,
   });
+  // Both themes, every page. A light-only sheet hides half the work and a
+  // dark-only one hides the half that is now the default.
+  const themes = process.argv.includes("--theme")
+    ? [arg("theme", "light")]
+    : ["light", "dark"];
 
   /**
    * Check which app is answering before photographing it.
@@ -125,8 +130,12 @@ async function main(): Promise<void> {
     );
   }
 
+  for (const theme of themes) {
   for (const page of PAGES) {
     const tab = await context.newPage();
+    await tab.addInitScript((value) => {
+      try { localStorage.setItem("porchlight-theme", value); } catch { /* private mode */ }
+    }, theme);
     await tab.goto(`${base}${page.path}`, { waitUntil: "networkidle", timeout: 60_000 });
     if (page.path === "/library") {
       await seedLibrary(tab);
@@ -135,10 +144,11 @@ async function main(): Promise<void> {
     // Fonts and the lazy client work settle a beat after networkidle. The
     // landing page renders a passage on idle before it has anything to draw.
     await tab.waitForTimeout(page.path === "/" ? 5000 : 900);
-    const path = `${out}/${page.name}.png`;
+    const path = `${out}/${page.name}-${theme}.png`;
     await tab.screenshot({ path, fullPage: full });
     console.log(`  ${path}`);
     await tab.close();
+  }
   }
 
   await browser.close();

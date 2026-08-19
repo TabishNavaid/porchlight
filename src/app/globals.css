@@ -1,57 +1,163 @@
 @import "tailwindcss";
 
 /**
- * A dark room at night with one warm light source.
+ * Two themes over one set of names.
  *
- * The base is plum-black rather than neutral grey. The lamp colour appears only
- * as light, meaning a falloff across a surface, and never as a flat fill. Those
- * two things carry most of the difference between a physical object and a
- * settings panel.
+ * Light is the default and gets the design attention. Warmth comes from the
+ * grounds themselves: a warm off-white page, a raised card a shade below it,
+ * and clay and plum blocks that carry whole sections. Dark is a real theme
+ * rather than an inversion, and every value in it is chosen against the same
+ * contrast floor.
  *
- * Every surface carries grain. A flat #171220 rectangle reads as synthetic; the
- * same rectangle under grain and a gradient reads as a panel with a lamp on it.
- * The grain is also what stops the large soft falloff banding on a dark screen.
+ * The palette is declared as plain custom properties and mapped into Tailwind
+ * with `@theme inline`, which emits `var(...)` in the generated utilities
+ * instead of resolving them at build time. That is what lets one class follow
+ * the theme; a non-inline `@theme` would bake the light value into every rule.
+ *
+ * Theme selection has three states and the CSS has to cover all three. An
+ * explicit choice writes `data-theme` on the root element and wins. With no
+ * choice recorded, `prefers-color-scheme` decides, which is why the media query
+ * is guarded against an explicit light setting rather than applied bare.
  */
-@theme {
-  /* ---- the palette ------------------------------------------------- */
 
-  --color-void: #0d0a12; /* base, plum-black */
-  --color-room: #171220; /* raised surface, barely distinguishable from void */
-  --color-lamp: #f2ce7e; /* the light source, used as light and not as fill */
-  --color-sage: #8fbfa0; /* running / active */
-  --color-rose: #c79bc4; /* kick lane, drums-out */
-  --color-bone: #ede7dc; /* text */
+:root {
+  /* ---- light: the default ------------------------------------------ */
+
+  --paper: #f4efe6; /* page ground, warm off-white */
+  --card: #eae3d6; /* raised surface */
+  --card-high: #e0d8c8; /* one step above card, for nested panels */
+
   /**
-   * Secondary text.
+   * Terracotta, deepened from the #c4622d the direction started at.
    *
-   * Measured against what is actually painted (the surface, plus grain, plus
-   * the brightest point of the lamp falloff), #8a7f9e lands at 4.4:1 on a
-   * raised panel and #948baa at exactly 4.50, which is the threshold with
-   * nothing in hand. This value clears 5:1 on every surface in the app under
-   * the same worst case.
+   * That value carries no small text in either direction: cream on it measures
+   * 4.09:1 and near-black 4.07:1, so a clay section could hold a heading and
+   * nothing else. This is the same hue at L*40, which puts page text on a clay
+   * block at 5.5:1 and clay text on the page at the same number, because
+   * contrast is symmetric. One token then serves as both the block ground and
+   * the accent.
    */
-  --color-dim: #9f96b4;
+  --clay: #a0440f;
+  --clay-lit: #c4622d; /* the original, for large display type and fills only */
 
-  /* ---- the same palette under the names the markup already uses ----- */
+  --plum: #3b2f45; /* deep block, and the studio's own ground */
+  --ink: #221c26; /* text */
+  --ink-soft: #5c5265; /* secondary text */
 
-  --color-chassis: #0d0a12; /* = void */
-  --color-panel: #171220; /* = room */
-  --color-panel-raised: #1e1729; /* one step above room */
-  --color-edge: #251d33; /* borders sit close to their surface now */
-  --color-edge-bright: #3a2f4d;
+  /** Sage at L*40 for the same reason clay moved: 5.8:1 on paper. */
+  --sage: #42644d;
+  --sage-lit: #5a7d64;
 
-  --color-bone-dim: #b9afc6;
-  --color-bone-faint: #9f96b4; /* = dim */
+  --rose: #8c4a86; /* kick lane */
+  --rust: #97331b; /* errors stay warm and clear 4.5 on both grounds */
 
-  --color-sage-dim: #5f8a6d;
-  --color-lamp-dim: #9c7a37;
-  --color-rust: #d08a63; /* errors stay warm-orange; rose is a state, not a fault */
+  --line: rgb(34 28 38 / 0.14); /* borders sit close to their surface */
+  --line-strong: rgb(34 28 38 / 0.28);
+  --track: #8d8296; /* slider track, clears 3:1 against card */
+
+  --shadow-lift: 0 1px 2px rgb(34 28 38 / 0.06), 0 8px 24px -12px rgb(34 28 38 / 0.18);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #17121f;
+    --card: #221a2c;
+    --card-high: #2b2137;
+
+    --clay: #e08a54;
+    --clay-lit: #f0a678;
+
+    --plum: #0e0a14;
+    --ink: #f0eae0;
+    --ink-soft: #a79bb5;
+
+    --sage: #8fbfa0;
+    --sage-lit: #a6d0b5;
+
+    --rose: #c79bc4;
+    --rust: #e09a76;
+
+    --line: rgb(240 234 224 / 0.12);
+    --line-strong: rgb(240 234 224 / 0.24);
+    --track: #7a6b90;
+
+    --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.7);
+
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #17121f;
+  --card: #221a2c;
+  --card-high: #2b2137;
+
+  --clay: #e08a54;
+  --clay-lit: #f0a678;
+
+  --plum: #0e0a14;
+  --ink: #f0eae0;
+  --ink-soft: #a79bb5;
+
+  --sage: #8fbfa0;
+  --sage-lit: #a6d0b5;
+
+  --rose: #c79bc4;
+  --rust: #e09a76;
+
+  --line: rgb(240 234 224 / 0.12);
+  --line-strong: rgb(240 234 224 / 0.24);
+  --track: #7a6b90;
+
+  --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.7);
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  /* ---- the palette, under its own names ---------------------------- */
+
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-card-high: var(--card-high);
+  --color-clay: var(--clay);
+  --color-clay-lit: var(--clay-lit);
+  --color-plum: var(--plum);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-sage: var(--sage);
+  --color-sage-lit: var(--sage-lit);
+  --color-rose: var(--rose);
+  --color-rust: var(--rust);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-track: var(--track);
 
   /**
-   * The slider track. Lighter than a border because it is a control and has to
-   * clear 3:1 against the surface behind it, which a border does not.
+   * The names the markup already uses, pointing at the same values.
+   *
+   * The interface was built against a dark-only vocabulary where the page
+   * ground was called `void` and the accent `lamp`. Keeping the aliases means
+   * the theme lands on every existing page without touching a single class,
+   * which is the only way to see the character change on its own. Later work
+   * moves the markup onto the names above.
    */
-  --color-track: #7a6b90;
+  --color-void: var(--paper);
+  --color-chassis: var(--paper);
+  --color-room: var(--card);
+  --color-panel: var(--card);
+  --color-panel-raised: var(--card-high);
+  --color-edge: var(--line);
+  --color-edge-bright: var(--line-strong);
+  --color-bone: var(--ink);
+  --color-bone-dim: var(--ink-soft);
+  --color-bone-faint: var(--ink-soft);
+  --color-dim: var(--ink-soft);
+  --color-lamp: var(--clay);
+  --color-lamp-dim: var(--clay);
+  --color-sage-dim: var(--sage);
 
   /* ---- type --------------------------------------------------------- */
 
@@ -78,13 +184,12 @@
 }
 
 html {
-  background: var(--color-void);
-  color-scheme: dark;
+  background: var(--paper);
 }
 
 body {
-  background: var(--color-void);
-  color: var(--color-bone);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
@@ -92,12 +197,59 @@ body {
 /* ------------------------------------------------------------ material */
 
 /**
- * The light. Two stacked radials rather than one, so the falloff never
- * resolves to an edge you can point at. It sits above and right of the reading
- * column on purpose: the brightest part of the page should be somewhere no
- * body text lands, because it costs contrast wherever it goes.
+ * Texture, and why each theme gets its own.
+ *
+ * Grain over a dark ground reads as film. The same tile over a light ground
+ * reads as dirt on the screen, so light gets a much fainter, coarser paper
+ * tooth instead and dark keeps the film grain. Both are one tile fixed to the
+ * viewport, so they behave like something in front of the page rather than
+ * texture printed onto the content.
+ */
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  opacity: 0.02;
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .grain {
+    opacity: 0.045;
+    mix-blend-mode: normal;
+  }
+}
+
+:root[data-theme="dark"] .grain {
+  opacity: 0.045;
+  mix-blend-mode: normal;
+}
+
+/**
+ * The lamp, which only exists in the dark.
+ *
+ * It is light emerging from darkness, and there is nothing for it to emerge
+ * from on a cream page: inverted it becomes a grey smear. In light mode the
+ * warmth comes from the clay and plum blocks instead, so this paints nothing.
  */
 .lamp-falloff {
+  background: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lamp-falloff {
+    background:
+      radial-gradient(
+        120vw 85vh at 86% -12%,
+        rgb(242 206 126 / 0.075),
+        rgb(242 206 126 / 0.032) 38%,
+        transparent 72%
+      ),
+      radial-gradient(60vw 45vh at 104% -4%, rgb(242 206 126 / 0.05), transparent 60%),
+      radial-gradient(90vw 70vh at 10% 110%, rgb(143 191 160 / 0.022), transparent 65%);
+  }
+}
+
+:root[data-theme="dark"] .lamp-falloff {
   background:
     radial-gradient(
       120vw 85vh at 86% -12%,
@@ -107,16 +259,6 @@ body {
     ),
     radial-gradient(60vw 45vh at 104% -4%, rgb(242 206 126 / 0.05), transparent 60%),
     radial-gradient(90vw 70vh at 10% 110%, rgb(143 191 160 / 0.022), transparent 65%);
-}
-
-/**
- * The grain. One tile, repeated, fixed to the viewport rather than the page, so
- * it behaves like grain in the lens instead of texture printed on the content.
- */
-.grain {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
-  opacity: 0.045;
 }
 
 /* Someone who has asked for more contrast should not be paying for texture. */
@@ -131,25 +273,52 @@ body {
 }
 
 /**
- * Lamp as light rather than as paint.
+ * The primary button: the accent as a lit surface rather than a flat fill.
  *
- * A flat yellow rectangle is the single thing that made the old build read as a
- * template. This is the same colour arriving from the top-left and falling off
- * across the surface, which is what a lit object does. The darkest part of the
- * gradient still clears 8:1 against the label.
+ * A single flat rectangle of accent colour is the thing that makes a page read
+ * as a template. This is the same colour arriving from one corner and falling
+ * off across the face, which is what a lit object does. The label is the page
+ * ground, and the darkest point of the gradient still clears 4.5 against it.
  */
 .btn-lamp {
-  color: #1a1206;
-  background:
-    radial-gradient(140% 190% at 14% -60%, #fbe7ba, #f2ce7e 46%, #d5a955 100%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.3),
-    0 12px 34px -14px rgb(242 206 126 / 0.55);
+  color: var(--paper);
+  background: radial-gradient(140% 190% at 14% -60%, var(--clay-lit), var(--clay) 55%);
+  box-shadow: var(--shadow-lift);
 }
 
 .btn-lamp:hover {
-  background:
-    radial-gradient(140% 190% at 14% -60%, #fdefd0, #f6d792 46%, #dcb262 100%);
+  background: radial-gradient(140% 190% at 14% -60%, var(--clay-lit), var(--clay) 75%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .btn-lamp {
+    color: var(--plum);
+  }
+}
+
+:root[data-theme="dark"] .btn-lamp {
+  color: var(--plum);
+}
+
+
+/**
+ * Which of a mark's two tints is painted.
+ *
+ * `SeedSigil` hands over both and this chooses, so the switch costs no
+ * JavaScript and cannot disagree with the server's render.
+ */
+:root {
+  --sigil-tint: var(--sigil-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sigil-tint: var(--sigil-dark);
+  }
+}
+
+:root[data-theme="dark"] {
+  --sigil-tint: var(--sigil-dark);
 }
 
 /* ------------------------------------------------------------ controls */
@@ -159,7 +328,7 @@ body {
  * it can land on. Never remove it. The whole studio is operable by keyboard.
  */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-lamp);
+  outline: 2px solid var(--clay);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -180,13 +349,13 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--color-track);
+  background: var(--track);
 }
 
 input[type="range"]::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--color-track);
+  background: var(--track);
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -196,8 +365,8 @@ input[type="range"]::-webkit-slider-thumb {
   height: 16px;
   margin-top: -6px;
   border-radius: 50%;
-  background: var(--color-bone);
-  border: 2px solid var(--color-void);
+  background: var(--ink);
+  border: 2px solid var(--paper);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
 }
 
@@ -205,8 +374,8 @@ input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--color-bone);
-  border: 2px solid var(--color-void);
+  background: var(--ink);
+  border: 2px solid var(--paper);
 }
 
 input[type="range"]:disabled {
@@ -266,6 +435,6 @@ input[type="range"]:disabled {
   clip-path: none;
   white-space: nowrap;
   border-radius: 4px;
-  background: var(--color-panel-raised);
-  color: var(--color-bone);
+  background: var(--card-high);
+  color: var(--ink);
 }
