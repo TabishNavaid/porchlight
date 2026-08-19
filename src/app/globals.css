@@ -48,6 +48,50 @@
   --sage: #42644d;
   --sage-lit: #5a7d64;
 
+  /**
+   * Section grounds.
+   *
+   * Each band of the page owns its ground, and the text tokens travel with it,
+   * so a section is one class rather than a colour picked per element. Every
+   * pair below was measured against the ground it sits on rather than against
+   * the page: `--on-band-soft` on clay is 4.94:1 and on plum 6.54:1, so
+   * secondary copy stays readable inside a coloured block instead of becoming
+   * decoration.
+   *
+   * Dark does not invert them. Clay at #e08a54 is a light colour in the dark
+   * theme, and a whole section of it is a lamp pointed at the reader, so the
+   * clay band becomes a deep ember of the same hue and the plum band the
+   * darkest ground in the set. Three distinct grounds either way.
+   */
+  --band-clay: var(--clay);
+  --band-clay-on: #f4efe6;
+  --band-clay-on-soft: #eae3d6;
+  --band-clay-accent: #f7d9bd;
+
+  --band-plum: var(--plum);
+  --band-plum-on: #f4efe6;
+  --band-plum-on-soft: #c3b7cd;
+  --band-plum-accent: #eab486;
+
+  /**
+   * The cassette on the landing page.
+   *
+   * The shell is a dark object in both themes and the label a cream sticker in
+   * both, because that is what the thing looks like; a cassette that inverts
+   * with the theme stops being an object and becomes a diagram. The label's ink
+   * is therefore fixed rather than themed, and measured against the label
+   * rather than the page: 13:1 for the name and 5.8:1 for the seed under it.
+   */
+  --deck-shell: #3b2f45;
+  --deck-shell-lit: #574764;
+  --deck-shell-dim: #2a2032;
+  --deck-label: #eae3d6;
+  --deck-label-ink: #221c26;
+  --deck-label-soft: #5c5265;
+  --deck-window: #17121f;
+  --deck-tape: #6f5847;
+  --deck-hub: #cdc2b1;
+
   --rose: #8c4a86; /* kick lane */
   --rust: #97331b; /* errors stay warm and clear 4.5 on both grounds */
 
@@ -56,6 +100,16 @@
   --track: #8d8296; /* slider track, clears 3:1 against card */
 
   --shadow-lift: 0 1px 2px rgb(34 28 38 / 0.06), 0 8px 24px -12px rgb(34 28 38 / 0.18);
+
+  /**
+   * Which ground the current section is on. Every band class rewrites these
+   * four, so a heading inside a clay block and one on the page use the same
+   * class and land on the right colour without knowing where they are.
+   */
+  --band: var(--paper);
+  --on-band: var(--ink);
+  --on-band-soft: var(--ink-soft);
+  --on-band-accent: var(--clay);
 
   color-scheme: light;
 }
@@ -75,6 +129,22 @@
 
     --sage: #8fbfa0;
     --sage-lit: #a6d0b5;
+
+    --band-clay: #241511;
+    --band-clay-on: #f0eae0;
+    --band-clay-on-soft: #b3a396;
+    --band-clay-accent: #e08a54;
+
+    --band-plum: #0e0a14;
+    --band-plum-on: #f0eae0;
+    --band-plum-on-soft: #a79bb5;
+    --band-plum-accent: #e08a54;
+
+    --deck-shell: #2b2137;
+    --deck-shell-lit: #443659;
+    --deck-shell-dim: #191322;
+    --deck-window: #0b0810;
+    --deck-hub: #b9ae9d;
 
     --rose: #c79bc4;
     --rust: #e09a76;
@@ -103,6 +173,22 @@
 
   --sage: #8fbfa0;
   --sage-lit: #a6d0b5;
+
+  --band-clay: #241511;
+  --band-clay-on: #f0eae0;
+  --band-clay-on-soft: #b3a396;
+  --band-clay-accent: #e08a54;
+
+  --band-plum: #0e0a14;
+  --band-plum-on: #f0eae0;
+  --band-plum-on-soft: #a79bb5;
+  --band-plum-accent: #e08a54;
+
+  --deck-shell: #2b2137;
+  --deck-shell-lit: #443659;
+  --deck-shell-dim: #191322;
+  --deck-window: #0b0810;
+  --deck-hub: #b9ae9d;
 
   --rose: #c79bc4;
   --rust: #e09a76;
@@ -134,6 +220,11 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-track: var(--track);
+
+  --color-band: var(--band);
+  --color-on-band: var(--on-band);
+  --color-on-band-soft: var(--on-band-soft);
+  --color-on-band-accent: var(--on-band-accent);
 
   /**
    * The names the markup already uses, pointing at the same values.
@@ -192,6 +283,75 @@ body {
   color: var(--ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------- sections */
+
+/**
+ * A band is a section with its own ground.
+ *
+ * The page is not one continuous surface. It runs paper, clay, plum, paper, and
+ * each band paints its ground and rewrites the four `--on-band` tokens for
+ * everything inside it. That is the difference between a site and an app
+ * chrome: an app has one background and puts panels on it, and the moment every
+ * section shares a ground the whole page reads as a dashboard.
+ *
+ * The tokens are set here rather than passed down as classes because a heading
+ * should not have to know which band it landed in.
+ */
+.band-paper {
+  --band: var(--paper);
+  --on-band: var(--ink);
+  --on-band-soft: var(--ink-soft);
+  --on-band-accent: var(--clay);
+  background-color: var(--band);
+  color: var(--on-band);
+}
+
+.band-card {
+  --band: var(--card);
+  --on-band: var(--ink);
+  --on-band-soft: var(--ink-soft);
+  --on-band-accent: var(--clay);
+  background-color: var(--band);
+  color: var(--on-band);
+}
+
+.band-clay {
+  --band: var(--band-clay);
+  --on-band: var(--band-clay-on);
+  --on-band-soft: var(--band-clay-on-soft);
+  --on-band-accent: var(--band-clay-accent);
+  background-color: var(--band);
+  color: var(--on-band);
+}
+
+.band-plum {
+  --band: var(--band-plum);
+  --on-band: var(--band-plum-on);
+  --on-band-soft: var(--band-plum-on-soft);
+  --on-band-accent: var(--band-plum-accent);
+  background-color: var(--band);
+  color: var(--on-band);
+}
+
+/**
+ * The button, on whichever ground it landed on.
+ *
+ * `.btn-lamp` is the accent as a lit surface, and it cannot be used inside a
+ * clay band because it is the clay. This is the same shape in the band's own
+ * text colour, so the primary action stays the brightest thing in the block
+ * without needing a second accent hue per band.
+ */
+.btn-band {
+  color: var(--band);
+  background: var(--on-band);
+  box-shadow: var(--shadow-lift);
+}
+
+.btn-band:hover {
+  background: var(--on-band-accent);
+  color: var(--band);
 }
 
 /* ------------------------------------------------------------ material */

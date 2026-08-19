@@ -23,6 +23,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { composeBar, type BarEvents } from "@/engine/compose";
 import { BAND_COUNT, readBands, type BandSource } from "@/lib/bands";
 import { getArrangement, sectionAtBar, timeAtBar } from "@/engine/sections";
+import { usePrefersReducedMotion } from "@/lib/reduced-motion";
 import { useStudio } from "@/studio/store";
 import type { LivePlayer } from "@/studio/player";
 
@@ -34,17 +35,11 @@ export interface PlayheadTarget {
   seconds: number;
 }
 
-export function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return reduced;
-}
+/**
+ * Re-exported so the studio's callers keep one import. It is defined in
+ * `lib/reduced-motion` because the landing page needs it without the engine.
+ */
+export { usePrefersReducedMotion };
 
 export function useStudioEngine() {
   const spec = useStudio((state) => state.spec);

@@ -693,3 +693,78 @@ export const FFMPEG_RECIPES: { title: string; note: string; command: string }[] 
     command: `ffmpeg -i track.wav -af ebur128=peak=true -f null -`,
   },
 ];
+
+/* -------------------------------------------------------- the landing page */
+
+/**
+ * The two halves of a track's name.
+ *
+ * A seed is a number and a number is not a thing anybody remembers, so every
+ * track also gets a name drawn from the same seed. The words are deliberately
+ * ordinary — the kind of thing somebody writes on a cassette label in biro,
+ * which is where they are shown. `lib/track-name.ts` does the drawing.
+ */
+export const TRACK_WORDS: { first: readonly string[]; second: readonly string[] } = {
+  first: [
+    "night", "second", "paper", "slow", "late", "quiet", "long", "cold",
+    "half", "east", "low", "soft", "grey", "small", "far", "warm",
+  ],
+  second: [
+    "shift", "coffee", "window", "traffic", "signal", "harbour", "static",
+    "lantern", "kitchen", "platform", "rainfall", "orbit", "current",
+    "hallway", "meadow", "junction",
+  ],
+};
+
+/** The landing page's opening block. */
+export const LANDING_HERO = {
+  eyebrow: "Generative lofi · nothing sampled",
+  headline: "Lofi you can keep.",
+  lead:
+    "Press play and this page starts writing a track. It is being worked out a bar at a time in your browser, from one number, right now — not streamed, and not a recording of anything.",
+  /** Under the play control, where somebody decides whether to press it. */
+  note: "No account, nothing uploaded, and the audio engine only loads when you press it.",
+};
+
+/**
+ * The middle band: what the thing actually is.
+ *
+ * Three claims, each one measurable and each one measured. The numbers here are
+ * the ones in the README's table, and they come from `scripts/`.
+ */
+export const LANDING_CLAIMS: { title: string; body: string }[] = [
+  {
+    title: "A track is a number.",
+    body:
+      "One seed decides every note, every drum hit and every click of surface noise. Type it again tomorrow, or send it to somebody else, and the same music comes back — not something similar, the same file, sample for sample.",
+  },
+  {
+    title: "It writes faster than it plays.",
+    body:
+      "An hour of audio takes about three minutes to render, straight onto your own disk as a WAV at -14 LUFS. It works a minute at a time, so a ninety-minute track costs about what a twenty-minute one does.",
+  },
+  {
+    title: "Fourteen styles, synthesized apart.",
+    body:
+      "A style owns its drum kit, its rhythm grammar, its instruments, how its chords are laid out and the room they play in. Chillhop and Atmospheric DnB from one seed are two different pieces of music, down to the drum synthesis.",
+  },
+];
+
+/** The closing band: the doors out of the landing page. */
+export const LANDING_DOORS: { href: string; title: string; body: string }[] = [
+  {
+    href: "/studio",
+    title: "Open the studio",
+    body: "Every fader, the seed, the key and the tempo, with a live preview that is an exact prediction of the file.",
+  },
+  {
+    href: "/render",
+    title: "Render an hour",
+    body: "Queue a length, pick a folder, and let it write. It runs offline in the tab and never asks for the network.",
+  },
+  {
+    href: "/guide",
+    title: "Read the guide",
+    body: "What every control does, in plain language, and the seven steps between a number and a finished file.",
+  },
+];

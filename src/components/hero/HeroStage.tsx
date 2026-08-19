@@ -1,297 +1,218 @@
 "use client";
 
 /**
- * The landing page's first viewport: the engine, drawing itself.
+ * The landing page's first screen: an object, a sentence, and one thing to press.
  *
- * The mark on screen is the seed's sigil at large scale, and its rings are
- * driven by six bands of the track being generated behind it. The same seed
- * gives the same mark and the same music.
+ * The order is deliberate. Somebody arriving has no idea what a seed is and no
+ * reason to care yet, so the page asks for one press and answers with music.
+ * Everything about rendering, faders and files is further down the page.
  *
- * Drawing happens on a canvas from an animation frame that writes pixels, never
- * through React. The only things that reach state are the status changes a
- * screen reader needs announced.
+ * The cassette is drawn by `Cassette` and animated from here. One animation
+ * frame writes attributes and styles directly on the parts marked with `data-`
+ * attributes; nothing that moves goes through React, because band energies move
+ * sixty times a second and a re-render at that rate would fight the audio
+ * thread for the main thread. The only things that reach state are the status
+ * changes a screen reader needs announced.
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
-import { sigil, sigilTint, sigilTintLight } from "@/components/SeedSigil";
-import { usePrefersReducedMotion } from "@/studio/useStudioEngine";
+import { Cassette, SPOOL_REST, spoolRadius } from "@/components/hero/Cassette";
+import { LANDING_HERO } from "@/content/glossary";
+import { usePrefersReducedMotion } from "@/lib/reduced-motion";
+import { trackName } from "@/lib/track-name";
 
 import { useHeroAudio, BAND_COUNT } from "./useHeroAudio";
 
-/**
- * The two colours the canvas needs, read from the stylesheet rather than fixed.
- *
- * The mark is drawn in the seed's tint and the shade below it is the page
- * ground, and both of those change with the theme. Hard-coding them leaves the
- * light page with a grey smear where the shade should be and near-black text
- * over it at 1.0:1. Reading the custom properties keeps one source for the
- * palette and costs one `getComputedStyle` per resize.
- */
-function readPalette(): { tint: string; ground: string } {
-  if (typeof window === "undefined") {
-    return { tint: sigilTint("late-library"), ground: "13, 10, 18" };
-  }
-  const style = getComputedStyle(document.documentElement);
-  const paper = style.getPropertyValue("--paper").trim() || "#0d0a12";
-  const base = sigilTint("late-library");
-  const dark = document.documentElement.dataset.theme === "dark"
-    || (!document.documentElement.dataset.theme
-      && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  return {
-    tint: dark ? base : sigilTintLight(base),
-    ground: [1, 3, 5].map((i) => parseInt(paper.slice(i, i + 2), 16)).join(", "),
-  };
-}
+/** The style the page opens on. The picker that changes it arrives with radio. */
+const HERO_PACK = { id: "chillhop", name: "Chillhop" };
 
-/** Resting band levels, used to compose the still frame under reduced motion. */
-const RESTING = new Float32Array([0.42, 0.34, 0.3, 0.24, 0.18, 0.12]);
+/** Hub radius and spool geometry, kept in step with `Cassette`. */
+const HUB_R = 13;
 
-function draw(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  /** Top of the text block, in canvas pixels. The mark lives above this. */
-  contentTop: number,
-  seed: number,
-  bands: Float32Array,
-  rotation: number,
-  palette: { tint: string; ground: string },
-) {
-  ctx.clearRect(0, 0, width, height);
-  const shape = sigil(seed);
+/** How long the spools take to cross the tape, in seconds. */
+const WIND_SECONDS = 150;
 
-  /*
-   * The mark takes the room above the words, and its size comes from how much
-   * room that is rather than from a fraction of the viewport.
-   *
-   * A viewport fraction does not survive a resize: bone text over lit gold
-   * strokes measures 2.7:1, and at 1440 the headline is 726 pixels of Fraunces
-   * reaching into where the outer ring would be. Deriving the placement from
-   * the text's own box holds at every width and degrades the right way: on a
-   * narrow screen the words take more height and the mark gets smaller.
-   */
-  const room = Math.max(80, contentTop);
-  // Nodes sit outside the outer ring, so the ring cannot be as large as the
-  // space. Sizing to the ring alone clips the top of the mark under the nav,
-  // which reads as an overflow bug rather than as a deliberate bleed.
-  const CLEARANCE = 1.28;
-  const radius = Math.min(width * 0.3, room * 0.46) / CLEARANCE;
-  const scale = radius / 50;
-  const cx = width * (width < 900 ? 0.5 : 0.7);
-  const cy = room * 0.5;
-
-  let energy = 0;
-  for (let b = 0; b < BAND_COUNT; b++) energy += bands[b];
-  energy /= BAND_COUNT;
-
-  // The lamp behind the mark, breathing with the whole mix.
-  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, 62 * scale * (1.4 + energy));
-  glow.addColorStop(0, `rgba(242, 206, 126, ${(0.1 + energy * 0.22).toFixed(3)})`);
-  glow.addColorStop(0.45, `rgba(242, 206, 126, ${(0.03 + energy * 0.06).toFixed(3)})`);
-  glow.addColorStop(1, "rgba(242, 206, 126, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(rotation);
-  ctx.strokeStyle = palette.tint;
-  ctx.fillStyle = palette.tint;
-  ctx.lineCap = "round";
-
-  shape.arcs.forEach((arc, i) => {
-    // Outer rings take the low bands: the kick moves the biggest thing on the
-    // page, which is what makes it read as one object rather than six meters.
-    const band = bands[Math.min(BAND_COUNT - 1, i)];
-    const r = (arc.r + band * 5.5) * scale;
-    ctx.globalAlpha = Math.min(1, 0.34 + i * 0.1 + band * 0.5);
-    ctx.lineWidth = arc.weight * scale * (1 + band * 0.7);
-    ctx.beginPath();
-    ctx.arc(0, 0, r, (arc.from * Math.PI) / 180, ((arc.from + arc.sweep) * Math.PI) / 180);
-    ctx.stroke();
-
-    if (arc.node) {
-      const angle = ((arc.from + arc.sweep) * Math.PI) / 180;
-      ctx.globalAlpha = Math.min(1, 0.55 + band * 0.45);
-      ctx.beginPath();
-      ctx.arc(Math.cos(angle) * r, Math.sin(angle) * r, arc.weight * 0.9 * scale * (1 + band), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-
-  if (shape.spoke) {
-    ctx.globalAlpha = 0.22 + bands[3] * 0.3;
-    ctx.lineWidth = 1.6 * scale;
-    ctx.beginPath();
-    ctx.moveTo((shape.spoke.from[0] - 50) * scale, (shape.spoke.from[1] - 50) * scale);
-    ctx.lineTo((shape.spoke.to[0] - 50) * scale, (shape.spoke.to[1] - 50) * scale);
-    ctx.stroke();
-  }
-
-  // The centre takes the kick on its own, so there is one thing on the page
-  // moving at the tempo.
-  ctx.globalAlpha = 0.75 + bands[0] * 0.25;
-  ctx.beginPath();
-  ctx.arc(0, 0, shape.centre * scale * (1 + bands[0] * 1.1), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  ctx.globalAlpha = 1;
-
-  // The room falls away from the lamp. On a narrow screen the mark and the
-  // headline cannot avoid each other, and this is what keeps the text legible
-  // when they meet, using the same light model rather than a panel behind the
-  // words.
-  const shade = ctx.createLinearGradient(0, height, width * 0.85, height * 0.2);
-  shade.addColorStop(0, `rgba(${palette.ground}, 0.92)`);
-  shade.addColorStop(0.45, `rgba(${palette.ground}, 0.55)`);
-  shade.addColorStop(1, `rgba(${palette.ground}, 0)`);
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, width, height);
-}
+/** Resting band levels, so a still hero is a hero at rest rather than at zero. */
+const RESTING = [0.42, 0.34, 0.3, 0.24, 0.18, 0.12];
 
 export function HeroStage() {
   const reduced = usePrefersReducedMotion();
   const { bands, read, status, seed, unmute, mute, nextSeed } = useHeroAudio(!reduced);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const rotation = useRef(0);
-  const velocity = useRef(0);
+  const stageRef = useRef<HTMLDivElement>(null);
   const playing = status === "playing";
+  // The loop reads this every frame and must not be a dependency of it, or the
+  // loop would be torn down and rebuilt on every status change.
   const playingRef = useRef(playing);
-  // Read once and kept, because the drawing loop runs sixty times a second and
-  // `getComputedStyle` forces style resolution every time it is called.
-  const palette = useRef({ tint: sigilTint("late-library"), ground: "13, 10, 18" });
-  // The drawing loop reads this every frame and must not be a dependency of it,
-  // or the loop would be torn down and rebuilt on every status change.
   useEffect(() => { playingRef.current = playing; }, [playing]);
 
-  /**
-   * Follow the theme, from both directions it can change.
-   *
-   * The toggle writes `data-theme` on the root element, and a visitor who has
-   * made no choice follows the operating system, which can change under a
-   * running tab. Watching only one of the two leaves the canvas painting the
-   * previous theme's ground until the next resize.
-   */
   useEffect(() => {
-    const refresh = () => { palette.current = readPalette(); };
-    refresh();
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    query.addEventListener("change", refresh);
-    const observer = new MutationObserver(refresh);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => {
-      query.removeEventListener("change", refresh);
-      observer.disconnect();
-    };
-  }, []);
+    const stage = stageRef.current;
+    if (!stage) return;
 
-  const resize = useCallback((canvas: HTMLCanvasElement) => {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = Math.round(rect.width * dpr);
-    canvas.height = Math.round(rect.height * dpr);
-    const ctx = canvas.getContext("2d");
-    ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { width: rect.width, height: rect.height };
-  }, []);
+    const reels = [0, 1].map((i) => stage.querySelector<SVGGElement>(`[data-reel="${i}"]`));
+    const spools = [0, 1].map((i) => stage.querySelector<SVGCircleElement>(`[data-spool="${i}"]`));
+    const edges = [0, 1].map((i) => stage.querySelector<SVGCircleElement>(`[data-spool-edge="${i}"]`));
+    const meters = Array.from(stage.querySelectorAll<HTMLElement>("[data-meter]"));
+    const lift = stage.querySelector<SVGEllipseElement>("[data-lift]");
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    let size = resize(canvas);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const onResize = () => { size = resize(canvas); };
-    window.addEventListener("resize", onResize);
-
-    const contentTop = () => {
-      const content = contentRef.current;
-      if (!content) return size.height * 0.6;
-      return content.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
+    const wind = (t: number) => {
+      for (const reel of [0, 1] as const) {
+        const r = spoolRadius(reel, t);
+        spools[reel]?.setAttribute("r", ((HUB_R + r) / 2).toFixed(2));
+        spools[reel]?.setAttribute("stroke-width", (r - HUB_R).toFixed(2));
+        edges[reel]?.setAttribute("r", r.toFixed(2));
+      }
     };
 
-    // Reduced motion gets a still frame of the mark at rest, drawn by the same
-    // function from fixed band levels rather than the animation stopped at an
-    // arbitrary point.
+    // Reduced motion gets the resting frame, drawn by the same code from fixed
+    // levels rather than the animation stopped wherever it happened to be.
     if (reduced) {
-      draw(ctx, size.width, size.height, contentTop(), seed, RESTING, 0, palette.current);
-      return () => window.removeEventListener("resize", onResize);
+      wind(SPOOL_REST);
+      meters.forEach((bar, i) => { bar.style.transform = `scaleY(${(0.2 + RESTING[i] * 0.8).toFixed(3)})`; });
+      return;
     }
 
+    const angle = [0, 0];
+    let velocity = 0;
+    let wound = SPOOL_REST;
+    let last = performance.now();
+    let lastWind = 0;
     let frame = 0;
+
     const loop = (now: number) => {
+      const dt = Math.min(64, now - last);
+      last = now;
       read(now);
-      // Eases toward a drift when the track is sounding and coasts down when it
-      // is not, so the object has mass.
-      const target = playingRef.current ? 0.00055 : 0.00018;
-      velocity.current += (target - velocity.current) * 0.03;
-      rotation.current += velocity.current;
-      draw(ctx, size.width, size.height, contentTop(), seed, bands.current, rotation.current, palette.current);
+      const level = bands.current;
+
+      // The reels ease up to speed and coast down, so the thing has mass. Muted
+      // it still turns, slowly: the engine is generating either way and a dead
+      // cassette would say it was not.
+      const target = playingRef.current ? 1 : 0.18;
+      velocity += (target - velocity) * (1 - Math.exp(-dt / 260));
+
+      // A cassette's two reels turn at the same tape speed, so the one carrying
+      // less tape turns faster. Same direction, different rate.
+      wound = (wound + (velocity * dt) / (WIND_SECONDS * 1000)) % 1;
+      /*
+        The spools take two and a half minutes to cross the tape, so writing
+        their radii sixty times a second spends four attribute changes a frame
+        to move a circle by a thousandth of a pixel. Every one of those forces
+        the SVG to lay out and repaint; the rotations below are transforms and
+        do not. Eight times a second is past the point anybody can see.
+      */
+      if (now - lastWind > 125) {
+        wind(wound);
+        lastWind = now;
+      }
+      for (const reel of [0, 1] as const) {
+        angle[reel] += (velocity * dt * 0.09) / spoolRadius(reel, wound);
+        reels[reel]?.setAttribute(
+          "transform",
+          `rotate(${((angle[reel] * 180) / Math.PI).toFixed(2)} ${reel === 0 ? 128 : 272} 178)`,
+        );
+      }
+
+      for (let b = 0; b < BAND_COUNT; b++) {
+        const bar = meters[b];
+        if (bar) bar.style.transform = `scaleY(${(0.14 + Math.min(1, level[b]) * 0.86).toFixed(3)})`;
+      }
+      lift?.setAttribute("opacity", (0.16 + Math.min(1, level[0]) * 0.2).toFixed(3));
+
       frame = requestAnimationFrame(loop);
     };
-    frame = requestAnimationFrame(loop);
 
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [reduced, resize, read, bands, seed]);
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [reduced, read, bands]);
 
   const label =
-    status === "loading" ? "Working out a track…"
+    status === "loading" ? "Working out a track"
       : status === "playing" ? "Sounding"
         : "Generating, muted";
 
   return (
-    <section className="relative isolate flex min-h-[86svh] flex-col justify-end overflow-hidden">
-      <canvas
-        ref={canvasRef}
-        aria-hidden
-        className="absolute inset-0 -z-10 h-full w-full"
-      />
-
-      <div ref={contentRef} className="mx-auto w-full max-w-6xl px-5 pb-10">
-        <p className="font-mono text-xs uppercase tracking-[0.22em] text-lamp">
-          Generative lofi · renders to disk
-        </p>
-        <h1 className="mt-5 max-w-[8ch] font-display text-display text-bone">
-          Lofi you can keep.
-        </h1>
-
-        <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <button
-            type="button"
-            onClick={() => (playing ? mute() : void unmute())}
-            aria-pressed={playing}
-            className="flex min-h-[44px] min-w-[44px] items-center gap-3 rounded-full border border-edge-bright px-5 text-sm text-bone hover:border-lamp"
+    <section className="band-paper" aria-labelledby="hero-heading">
+      <div
+        ref={stageRef}
+        className="mx-auto grid w-full max-w-6xl items-center gap-x-14 gap-y-12 px-5 pb-24 pt-14 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)] lg:pt-20"
+      >
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.22em] text-on-band-accent">
+            {LANDING_HERO.eyebrow}
+          </p>
+          <h1
+            id="hero-heading"
+            className="mt-5 max-w-[9ch] font-display text-display text-on-band"
           >
-            <span
-              aria-hidden
-              className={[
-                "h-2.5 w-2.5 rounded-full",
-                playing ? "bg-sage" : "bg-dim",
-              ].join(" ")}
-            />
-            {playing ? "Sound on" : "Hear it"}
-          </button>
+            {LANDING_HERO.headline}
+          </h1>
+          {/*
+            The control comes before the explanation. Somebody who has just read
+            "lofi you can keep" is one press from hearing whether that is true,
+            and a paragraph in between is a paragraph they have to get past
+            first. It also keeps the primary action above the fold at 720
+            pixels, which a three-line display headline and a lead does not.
+          */}
+          <div className="mt-9 flex flex-wrap items-center gap-x-4 gap-y-4">
+            <button
+              type="button"
+              onClick={() => (playing ? mute() : void unmute())}
+              className="btn-lamp inline-flex min-h-[56px] items-center gap-3 rounded-full px-8 text-lg font-medium"
+            >
+              <span aria-hidden className="text-sm leading-none">{playing ? "❙❙" : "▶"}</span>
+              {playing ? "Pause" : "Play the radio"}
+            </button>
 
-          <button
-            type="button"
-            onClick={nextSeed}
-            className="min-h-[44px] text-sm text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
-          >
-            A different one
-          </button>
+            <button
+              type="button"
+              onClick={nextSeed}
+              className="inline-flex min-h-[56px] items-center rounded-full border border-line-strong px-6 text-sm text-on-band hover:border-clay hover:text-on-band-accent"
+            >
+              A different one
+            </button>
 
-          <p className="font-mono text-xs text-dim">
-            <span aria-hidden>{label}</span>
+            {/*
+              Six bars, one per band, which is what the visuals are actually
+              driven from. It doubles as the answer to "is anything happening",
+              which matters most before the sound is on.
+            */}
+            <div className="flex items-end gap-[3px] self-stretch" aria-hidden>
+              {Array.from({ length: BAND_COUNT }, (_, b) => (
+                <span
+                  key={b}
+                  data-meter={b}
+                  className="block h-9 w-[3px] origin-bottom rounded-full bg-on-band-accent"
+                  style={{ transform: `scaleY(${0.14 + RESTING[b] * 0.86})` }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <p className="mt-8 max-w-[48ch] text-lg text-on-band-soft">{LANDING_HERO.lead}</p>
+
+          <p className="mt-5 max-w-[52ch] font-mono text-xs text-on-band-soft">
+            <span aria-hidden>{label} · {LANDING_HERO.note}</span>
             <span className="sr-only" role="status">
-              {label}. This is a track being generated now, not a recording.
+              {label}. {LANDING_HERO.note}
             </span>
           </p>
+        </div>
+
+        {/*
+          The object. It is tilted a degree and a half and carries its own
+          shadow, because a rectangle squared to the viewport reads as a panel
+          in the interface rather than as a thing lying on the page.
+        */}
+        <div className="lg:-mr-6">
+          <Cassette
+            seed={seed}
+            name={trackName(seed)}
+            styleName={HERO_PACK.name}
+            packId={HERO_PACK.id}
+            className="w-full max-w-[620px] rotate-[-1.5deg] drop-shadow-[0_24px_48px_rgb(34_28_38_/_0.22)]"
+          />
         </div>
       </div>
     </section>

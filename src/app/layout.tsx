@@ -18,10 +18,16 @@ const karla = Karla({
   display: "swap",
 });
 
+/**
+ * One weight. Nothing in the app sets a bold monospace — the mono voice is for
+ * seeds, times and levels, which are read rather than emphasised — and the
+ * second weight was a fourth font file on the critical path of every page for
+ * text that does not exist.
+ */
 const spaceMono = Space_Mono({
   variable: "--font-space-mono",
   subsets: ["latin"],
-  weight: ["400", "700"],
+  weight: ["400"],
   display: "swap",
 });
 
@@ -36,6 +42,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${fraunces.variable} ${karla.variable} ${spaceMono.variable} h-full antialiased`}
+      /*
+        The boot script below writes `data-theme` on this element before React
+        arrives, which is the whole point of it and is also, to React, an
+        attribute that changed between the server's HTML and the client's. Left
+        alone it logs a hydration mismatch on every visit by anyone who has
+        chosen a theme. Suppression is scoped to this element's attributes and
+        does not reach the tree under it.
+      */
+      suppressHydrationWarning
     >
       <head>
         {/*
@@ -50,9 +65,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           The material layer: one lamp, one grain, both fixed to the viewport
           and inert. Every surface in the app sits under these, which is why no
           component needs its own texture or its own gradient.
+
+          They sit above the content rather than behind it. Behind, they only
+          showed through where a surface was semi-transparent, and the landing
+          page's bands are opaque grounds — clay and plum would have come out as
+          two flat rectangles with the texture stopping at their edges. In front,
+          the grain multiplies over whatever is under it and the lamp adds to it,
+          which is what a tile of dust on the screen and a light in the room
+          actually do. Both are inert to the pointer, and `contrast-check`
+          photographs the composited result, so nothing here can quietly cost
+          text its contrast.
         */}
-        <div aria-hidden className="pointer-events-none fixed inset-0 z-0 lamp-falloff" />
-        <div aria-hidden className="pointer-events-none fixed inset-0 z-0 grain" />
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-20 lamp-falloff" />
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-20 grain" />
 
         <a href="#main" className="sr-only skip-link">
           Skip to content
