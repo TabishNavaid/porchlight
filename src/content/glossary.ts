@@ -768,3 +768,19 @@ export const LANDING_DOORS: { href: string; title: string; body: string }[] = [
     body: "What every control does, in plain language, and the seven steps between a number and a finished file.",
   },
 ];
+
+/**
+ * The radio.
+ *
+ * The announcements are here rather than inline because they are read aloud and
+ * nothing else is: they have to say what changed without the visual context the
+ * sighted reader has, and they get edited like copy rather than like markup.
+ */
+export const RADIO = {
+  stationsTitle: "Fourteen stations.",
+  stationsBlurb:
+    "Each one is a different set of instruments, a different kit and a different room, not the same track with the tone rolled off. Pick one and the radio moves to it.",
+  announcePlaying: "Playing",
+  announceSilent: "Ready to play",
+  announceLoading: "Working out a track.",
+};

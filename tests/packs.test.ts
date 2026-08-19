@@ -19,6 +19,8 @@ import { DEFAULT_MIX, MIX_KEYS, SAMPLE_RATE, type MixSpec } from "@/engine/spec"
 import { DEFAULT_INSTRUMENTS } from "@/engine/voices";
 import { renderBars } from "@/render/offline";
 import { CHILLHOP } from "@/styles/packs/chillhop";
+import { PACK_INDEX } from "@/content/pack-index";
+import { SIGIL_TINTS } from "@/components/SeedSigil";
 import { PACKS, packToSpec, TRIMMED_FADERS } from "@/styles";
 
 const SEED = 0x3f2a91c;
@@ -211,5 +213,31 @@ describe("a pack is a style rather than a mood", () => {
   it("gives every pack a distinct id and name", () => {
     expect(new Set(PACKS.map((p) => p.id)).size).toBe(PACKS.length);
     expect(new Set(PACKS.map((p) => p.name)).size).toBe(PACKS.length);
+  });
+
+  /**
+   * The landing page's style picker reads `PACK_INDEX`, a generated copy of the
+   * three fields it needs, because importing the registry would pull fourteen
+   * pack modules and the whole voice layer into the first chunk of a page that
+   * has not been asked for any audio.
+   *
+   * A copy that can drift silently is worse than an import, so this is the
+   * thing that makes it not drift. Regenerate with `npm run pack:index`.
+   */
+  it("keeps the generated pack index in step with the registry", () => {
+    expect(PACK_INDEX.map((pack) => ({ ...pack }))).toEqual(
+      PACKS.map((pack) => ({ id: pack.id, name: pack.name, blurb: pack.blurb })),
+    );
+  });
+
+  /**
+   * Every pack needs a tint, and the picker shows fourteen of them side by
+   * side. A pack added without one falls back to the lamp colour and becomes
+   * Chillhop's twin on the shelf, which no rendering test would notice.
+   */
+  it("gives every pack its own sigil tint", () => {
+    const tints = PACKS.map((pack) => SIGIL_TINTS[pack.id]);
+    expect(tints.filter(Boolean)).toHaveLength(PACKS.length);
+    expect(new Set(tints).size).toBe(PACKS.length);
   });
 });

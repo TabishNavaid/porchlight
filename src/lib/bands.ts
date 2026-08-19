@@ -20,10 +20,25 @@ export interface BandSource {
 }
 
 /**
- * Fill `out` with 0-1 energies. Allocates nothing: this runs every frame.
+ * Ease this frame's levels toward the last ones, in place.
  *
- * `attack`/`release` differ on purpose. A meter that falls as fast as it rises
+ * Attack and release differ on purpose. A meter that falls as fast as it rises
  * flickers; one that rises as slowly as it falls misses the kick.
+ *
+ * Separate from `readBands` because the landing page has a second source — a
+ * passage measured ahead of time, for the seconds before a gesture has let any
+ * audio start — and the two have to move the same way, or the switch from one
+ * to the other is a visible jump.
+ */
+export function smoothBands(out: Float32Array, smoothed: Float32Array): void {
+  for (let b = 0; b < BAND_COUNT; b++) {
+    smoothed[b] += (out[b] - smoothed[b]) * (out[b] > smoothed[b] ? 0.45 : 0.12);
+    out[b] = smoothed[b];
+  }
+}
+
+/**
+ * Fill `out` with 0-1 energies. Allocates nothing: this runs every frame.
  */
 export function readBands(
   source: BandSource | null,
@@ -47,8 +62,5 @@ export function readBands(
     }
   }
 
-  for (let b = 0; b < BAND_COUNT; b++) {
-    smoothed[b] += (out[b] - smoothed[b]) * (out[b] > smoothed[b] ? 0.45 : 0.12);
-    out[b] = smoothed[b];
-  }
+  smoothBands(out, smoothed);
 }

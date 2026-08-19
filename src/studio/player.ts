@@ -33,6 +33,15 @@ export interface PlayerListeners {
   onBarScheduled?: (events: BarEvents) => void;
   /** Called when playback starts or stops. */
   onRunningChange?: (running: boolean) => void;
+  /**
+   * Called once the last bar of the arrangement has played out.
+   *
+   * Without it a finished track wraps to its own first bar, which is right for
+   * a studio preview of one piece and wrong for a radio: a station that plays
+   * one track forever is a loop. Radio hands this in and advances the seed, so
+   * "continues indefinitely" means more music rather than the same music again.
+   */
+  onEnded?: () => void;
 }
 
 /** Fields that change what the notes are, rather than how loud they sound. */
@@ -202,10 +211,15 @@ export class LivePlayer {
       this.nextBar++;
     }
 
-    // Reached the end of the track: loop back rather than fall silent.
+    // Reached the end of the track. Whoever owns the player decides what that
+    // means; with nobody listening it wraps rather than falling silent.
     if (this.nextBar >= this.arrangement.totalBars) {
       const endsAt = this.originTime + (this.arrangement.totalSeconds - originAt);
-      if (now >= endsAt) this.seek(0);
+      if (now >= endsAt) {
+        const ended = this.listeners.onEnded;
+        if (ended) ended();
+        else this.seek(0);
+      }
     }
   }
 }

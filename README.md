@@ -36,8 +36,10 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The studio plays a live preview; the render page writes files
-to a folder you choose.
+Open http://localhost:3000. The landing page is a radio: one press and it starts writing
+a track, fourteen styles to move between, and skip for a different one. The studio opens
+every control on whatever it is playing, and the render page writes files to a folder you
+choose.
 
 Render a track from the command line without the browser:
 

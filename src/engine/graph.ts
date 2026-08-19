@@ -246,7 +246,22 @@ function resample(data: Float32Array, rate: number): Float32Array {
  */
 export class OneShotMixer {
   private readonly splitter: ChannelSplitterNode;
-  private readonly nodes: AudioBufferSourceNode[] = [];
+  /**
+   * Windows that have been handed to the audio thread and not yet finished.
+   *
+   * A set rather than a list, and emptied as each node ends, because a live
+   * graph flushes a window every bar and the radio never stops. This used to be
+   * an array cleared only on `dispose`, which is one node per bar for the life
+   * of the session: at Chillhop's tempo a window is 8.5 seconds over three
+   * channels, 4.3 MB, arriving 18.8 times a minute.
+   *
+   * The retained *audio* turned out not to show up in a ten-minute soak, so
+   * Chrome is already releasing a finished source's samples whether or not
+   * anything still points at the node. What was unbounded either way is this
+   * collection, and a collection that only grows is not a thing to leave under
+   * the one surface designed to be left on for hours.
+   */
+  private readonly nodes = new Set<AudioBufferSourceNode>();
   private readonly leadSamples: number;
   /** Time of the first sample of the working buffer, and its sample index. */
   private bufferStart = 0;
@@ -385,7 +400,14 @@ export class OneShotMixer {
     source.channelInterpretation = "discrete";
     source.connect(this.splitter);
     source.start(Math.max(0, this.bufferStart));
-    this.nodes.push(source);
+    this.nodes.add(source);
+    // Dropping the reference is what lets the buffer go. `onended` fires once a
+    // window has played out, which for a live graph is a second or two after
+    // the bar it belongs to.
+    source.onended = () => {
+      source.disconnect();
+      this.nodes.delete(source);
+    };
 
     if (!final && frames < this.data[0].length) {
       this.carry = this.data.map((channel) => Float32Array.from(channel.subarray(frames)));
@@ -397,6 +419,7 @@ export class OneShotMixer {
 
   dispose(): void {
     for (const node of this.nodes) {
+      node.onended = null;
       try {
         node.stop();
       } catch {
@@ -404,7 +427,7 @@ export class OneShotMixer {
       }
       node.disconnect();
     }
-    this.nodes.length = 0;
+    this.nodes.clear();
     this.carry = null;
     this.splitter.disconnect();
   }

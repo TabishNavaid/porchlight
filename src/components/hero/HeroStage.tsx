@@ -11,21 +11,21 @@
  * frame writes attributes and styles directly on the parts marked with `data-`
  * attributes; nothing that moves goes through React, because band energies move
  * sixty times a second and a re-render at that rate would fight the audio
- * thread for the main thread. The only things that reach state are the status
- * changes a screen reader needs announced.
+ * thread for the main thread. What reaches state is the track, the style and
+ * the status — the things a person changes and a screen reader is told about.
  */
 
-import { useEffect, useRef } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
 import { Cassette, SPOOL_REST, spoolRadius } from "@/components/hero/Cassette";
-import { LANDING_HERO } from "@/content/glossary";
+import { StylePicker } from "@/components/hero/StylePicker";
+import { LANDING_HERO, RADIO } from "@/content/glossary";
+import { PACK_INDEX } from "@/content/pack-index";
 import { usePrefersReducedMotion } from "@/lib/reduced-motion";
 import { trackName } from "@/lib/track-name";
 
-import { useHeroAudio, BAND_COUNT } from "./useHeroAudio";
-
-/** The style the page opens on. The picker that changes it arrives with radio. */
-const HERO_PACK = { id: "chillhop", name: "Chillhop" };
+import { useRadio, BAND_COUNT } from "./useRadio";
 
 /** Hub radius and spool geometry, kept in step with `Cassette`. */
 const HUB_R = 13;
@@ -36,10 +36,15 @@ const WIND_SECONDS = 150;
 /** Resting band levels, so a still hero is a hero at rest rather than at zero. */
 const RESTING = [0.42, 0.34, 0.3, 0.24, 0.18, 0.12];
 
+/** Lengths offered when sending what is playing to the render queue. */
+const LENGTHS = [20, 30, 45, 60, 90];
+
 export function HeroStage() {
   const reduced = usePrefersReducedMotion();
-  const { bands, read, status, seed, unmute, mute, nextSeed } = useHeroAudio(!reduced);
+  const radio = useRadio(!reduced);
+  const { bands, read, status, seed, packId, shareQuery } = radio;
   const stageRef = useRef<HTMLDivElement>(null);
+  const [length, setLength] = useState(60);
   const playing = status === "playing";
   // The loop reads this every frame and must not be a dependency of it, or the
   // loop would be torn down and rebuilt on every status change.
@@ -127,6 +132,8 @@ export function HeroStage() {
     return () => cancelAnimationFrame(frame);
   }, [reduced, read, bands]);
 
+  const pack = PACK_INDEX.find((entry) => entry.id === packId) ?? PACK_INDEX[0];
+  const name = trackName(seed);
   const label =
     status === "loading" ? "Working out a track"
       : status === "playing" ? "Sounding"
@@ -136,7 +143,7 @@ export function HeroStage() {
     <section className="band-paper" aria-labelledby="hero-heading">
       <div
         ref={stageRef}
-        className="mx-auto grid w-full max-w-6xl items-center gap-x-14 gap-y-12 px-5 pb-24 pt-14 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)] lg:pt-20"
+        className="mx-auto grid w-full max-w-6xl items-center gap-x-14 gap-y-12 px-5 pb-16 pt-14 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)] lg:pt-20"
       >
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-on-band-accent">
@@ -148,6 +155,7 @@ export function HeroStage() {
           >
             {LANDING_HERO.headline}
           </h1>
+
           {/*
             The control comes before the explanation. Somebody who has just read
             "lofi you can keep" is one press from hearing whether that is true,
@@ -158,7 +166,7 @@ export function HeroStage() {
           <div className="mt-9 flex flex-wrap items-center gap-x-4 gap-y-4">
             <button
               type="button"
-              onClick={() => (playing ? mute() : void unmute())}
+              onClick={() => (playing ? radio.mute() : void radio.unmute())}
               className="btn-lamp inline-flex min-h-[56px] items-center gap-3 rounded-full px-8 text-lg font-medium"
             >
               <span aria-hidden className="text-sm leading-none">{playing ? "❙❙" : "▶"}</span>
@@ -167,10 +175,10 @@ export function HeroStage() {
 
             <button
               type="button"
-              onClick={nextSeed}
+              onClick={radio.skip}
               className="inline-flex min-h-[56px] items-center rounded-full border border-line-strong px-6 text-sm text-on-band hover:border-clay hover:text-on-band-accent"
             >
-              A different one
+              Skip
             </button>
 
             {/*
@@ -194,9 +202,19 @@ export function HeroStage() {
 
           <p className="mt-5 max-w-[52ch] font-mono text-xs text-on-band-soft">
             <span aria-hidden>{label} · {LANDING_HERO.note}</span>
-            <span className="sr-only" role="status">
-              {label}. {LANDING_HERO.note}
-            </span>
+          </p>
+
+          {/*
+            One live region for the whole radio, rather than a status role on
+            each thing that changes. Skipping four times in ten seconds would
+            otherwise queue four announcements behind each other; this holds one
+            sentence that gets rewritten, and a polite region reads the latest
+            state rather than every state it passed through.
+          */}
+          <p aria-live="polite" className="sr-only">
+            {status === "loading"
+              ? RADIO.announceLoading
+              : `${playing ? RADIO.announcePlaying : RADIO.announceSilent} ${name}, ${pack.name}.`}
           </p>
         </div>
 
@@ -208,13 +226,74 @@ export function HeroStage() {
         <div className="lg:-mr-6">
           <Cassette
             seed={seed}
-            name={trackName(seed)}
-            styleName={HERO_PACK.name}
-            packId={HERO_PACK.id}
+            name={name}
+            styleName={pack.name}
+            packId={pack.id}
             className="w-full max-w-[620px] rotate-[-1.5deg] drop-shadow-[0_24px_48px_rgb(34_28_38_/_0.22)]"
           />
+
+          {/*
+            The two things you can do with whatever is playing. They appear once
+            there is a track to act on, because before the first press there is
+            a seed on the label but no spec behind it — the engine that would
+            encode one has not been loaded, which is the point.
+          */}
+          {shareQuery ? (
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+              <Link
+                href={`/studio?${shareQuery}`}
+                className="flex min-h-[44px] items-center rounded-full border border-line-strong px-5 text-on-band hover:border-clay hover:text-on-band-accent"
+              >
+                Open in the studio
+              </Link>
+              <span className="flex min-h-[44px] items-center gap-2 text-on-band-soft">
+                <label htmlFor="radio-length" className="sr-only">Render length</label>
+                <select
+                  id="radio-length"
+                  value={length}
+                  onChange={(event) => setLength(Number(event.target.value))}
+                  className="min-h-[44px] rounded-full border border-line-strong bg-transparent px-4 text-on-band"
+                >
+                  {LENGTHS.map((minutes) => (
+                    <option key={minutes} value={minutes}>{minutes} minutes</option>
+                  ))}
+                </select>
+                <Link
+                  href={`/render?${withLength(shareQuery, length)}`}
+                  className="flex min-h-[44px] items-center rounded-full border border-line-strong px-5 text-on-band hover:border-clay hover:text-on-band-accent"
+                >
+                  Send to the render queue
+                </Link>
+              </span>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* ------------------------------------------------------- the stations */}
+
+      <div className="mx-auto w-full max-w-6xl px-5 pb-24">
+        <div className="border-t border-line pt-10">
+          <h2 className="font-display text-2xl text-on-band">{RADIO.stationsTitle}</h2>
+          <p className="mt-2 max-w-[58ch] text-on-band-soft">{RADIO.stationsBlurb}</p>
+          <div className="mt-8">
+            <StylePicker value={packId} seed={seed} onChange={radio.choosePack} />
+          </div>
         </div>
       </div>
     </section>
   );
+}
+
+/**
+ * Swap the length into a spec query without decoding the spec.
+ *
+ * `min` is the parameter `specToParams` writes, and rewriting it here keeps
+ * `engine/spec` out of this component: the query arrived already encoded from
+ * the radio, which built it after the engine was loaded.
+ */
+function withLength(query: string, minutes: number): string {
+  const params = new URLSearchParams(query);
+  params.set("min", String(minutes));
+  return params.toString();
 }
