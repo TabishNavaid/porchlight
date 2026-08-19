@@ -83,7 +83,7 @@ export function PackShelf({
                 className={[
                   "group relative flex w-[15.5rem] shrink-0 cursor-pointer snap-start flex-col gap-3 p-5",
                   "transition-colors duration-200",
-                  selected ? "bg-room" : "bg-room/25 hover:bg-room/50",
+                  selected ? "bg-card" : "bg-card/25 hover:bg-card/50",
                 ].join(" ")}
                 /*
                   Fourteen plates are 328 DOM nodes, and nine plates are off the
@@ -115,25 +115,25 @@ export function PackShelf({
                   <span
                     className={[
                       "font-display text-[1.35rem] leading-none tracking-tight transition-colors",
-                      selected ? "text-bone" : "text-bone-dim group-hover:text-bone",
+                      selected ? "text-ink" : "text-ink-soft group-hover:text-ink",
                     ].join(" ")}
                   >
                     {pack.name}
                   </span>
                 </span>
 
-                <span className="relative text-[0.8125rem] leading-[1.55] text-bone-faint">
+                <span className="relative text-[0.8125rem] leading-[1.55] text-ink-soft">
                   {pack.blurb}
                 </span>
 
-                <span className="relative mt-auto font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-dim">
+                <span className="relative mt-auto font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-soft">
                   {pack.tempo.default} bpm
                   {/*
                     Lighting, fill and text colour all change with selection,
                     but colour alone is never allowed to be the only signal, so
                     the word "selected" appears here as well.
                   */}
-                  {selected ? <span className="ml-3 text-lamp">selected</span> : null}
+                  {selected ? <span className="ml-3 text-clay">selected</span> : null}
                 </span>
 
                 <input
@@ -151,7 +151,7 @@ export function PackShelf({
                 />
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 border-2 border-transparent peer-focus-visible:border-lamp"
+                  className="pointer-events-none absolute inset-0 border-2 border-transparent peer-focus-visible:border-clay"
                 />
               </label>
             );

@@ -26,7 +26,7 @@ export function GlossaryTip({ id, className = "" }: { id: string; className?: st
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-edge text-xs text-bone-dim transition-colors hover:border-edge-bright hover:text-bone"
+        className="flex h-6 w-6 items-center justify-center rounded-full border border-line text-xs text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
       >
         <span aria-hidden="true">?</span>
         <span className="sr-only">What does {entry.label} do?</span>
@@ -36,12 +36,12 @@ export function GlossaryTip({ id, className = "" }: { id: string; className?: st
         <span
           id={panelId}
           role="note"
-          className="absolute left-0 top-8 z-30 block w-72 rounded-lg border border-edge bg-panel-raised p-3 text-sm leading-relaxed shadow-xl"
+          className="absolute left-0 top-8 z-30 block w-72 rounded-lg border border-line bg-card-high p-3 text-sm leading-relaxed shadow-xl"
         >
-          <span className="block font-display text-base text-bone">{entry.label}</span>
-          <span className="mt-1 block text-bone-dim">{entry.plain}</span>
+          <span className="block font-display text-base text-ink">{entry.label}</span>
+          <span className="mt-1 block text-ink-soft">{entry.plain}</span>
           {entry.range ? (
-            <span className="mt-2 block text-xs text-bone-faint">{entry.range}</span>
+            <span className="mt-2 block text-xs text-ink-soft">{entry.range}</span>
           ) : null}
           {entry.hear ? (
             <span className="mt-2 block text-xs text-sage">Try it: {entry.hear}</span>

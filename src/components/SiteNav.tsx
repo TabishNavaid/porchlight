@@ -16,11 +16,11 @@ export function SiteNav() {
   const pathname = usePathname();
 
   return (
-    <header className="border-b border-edge/70 bg-room/50">
+    <header className="border-b border-line/70 bg-card/50">
       <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3">
         <Link
           href="/"
-          className="font-display text-lg tracking-tight text-bone hover:text-lamp"
+          className="font-display text-lg tracking-tight text-ink hover:text-clay"
         >
           Porchlight
         </Link>
@@ -35,8 +35,8 @@ export function SiteNav() {
                   className={[
                     "flex min-h-[24px] items-center rounded px-3 py-1.5 text-sm",
                     active
-                      ? "bg-panel-raised text-bone"
-                      : "text-bone-dim hover:bg-panel-raised/60 hover:text-bone",
+                      ? "bg-card-high text-ink"
+                      : "text-ink-soft hover:bg-card-high/60 hover:text-ink",
                   ].join(" ")}
                 >
                   {link.label}

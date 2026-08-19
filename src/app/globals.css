@@ -226,30 +226,6 @@
   --color-on-band-soft: var(--on-band-soft);
   --color-on-band-accent: var(--on-band-accent);
 
-  /**
-   * The names the markup already uses, pointing at the same values.
-   *
-   * The interface was built against a dark-only vocabulary where the page
-   * ground was called `void` and the accent `lamp`. Keeping the aliases means
-   * the theme lands on every existing page without touching a single class,
-   * which is the only way to see the character change on its own. Later work
-   * moves the markup onto the names above.
-   */
-  --color-void: var(--paper);
-  --color-chassis: var(--paper);
-  --color-room: var(--card);
-  --color-panel: var(--card);
-  --color-panel-raised: var(--card-high);
-  --color-edge: var(--line);
-  --color-edge-bright: var(--line-strong);
-  --color-bone: var(--ink);
-  --color-bone-dim: var(--ink-soft);
-  --color-bone-faint: var(--ink-soft);
-  --color-dim: var(--ink-soft);
-  --color-lamp: var(--clay);
-  --color-lamp-dim: var(--clay);
-  --color-sage-dim: var(--sage);
-
   /* ---- type --------------------------------------------------------- */
 
   --font-display: var(--font-fraunces), Georgia, serif;
@@ -298,6 +274,13 @@ body {
  *
  * The tokens are set here rather than passed down as classes because a heading
  * should not have to know which band it landed in.
+ *
+ * Which set to reach for: `--on-band` where a surface can land on a coloured
+ * ground, and the direct names — `--ink`, `--ink-soft`, `--clay` — where it
+ * cannot. The landing page, the guide and the track pages move between four
+ * grounds and take the first; the studio, the render queue and the library are
+ * paper and card only, where the two sets resolve to the same values, and
+ * naming the ground there would be indirection that never bends.
  */
 .band-paper {
   --band: var(--paper);
@@ -338,7 +321,7 @@ body {
 /**
  * The button, on whichever ground it landed on.
  *
- * `.btn-lamp` is the accent as a lit surface, and it cannot be used inside a
+ * `.btn-clay` is the accent as a lit surface, and it cannot be used inside a
  * clay band because it is the clay. This is the same shape in the band's own
  * text colour, so the primary action stays the brightest thing in the block
  * without needing a second accent hue per band.
@@ -440,23 +423,23 @@ body {
  * off across the face, which is what a lit object does. The label is the page
  * ground, and the darkest point of the gradient still clears 4.5 against it.
  */
-.btn-lamp {
+.btn-clay {
   color: var(--paper);
   background: radial-gradient(140% 190% at 14% -60%, var(--clay-lit), var(--clay) 55%);
   box-shadow: var(--shadow-lift);
 }
 
-.btn-lamp:hover {
+.btn-clay:hover {
   background: radial-gradient(140% 190% at 14% -60%, var(--clay-lit), var(--clay) 75%);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .btn-lamp {
+  :root:not([data-theme="light"]) .btn-clay {
     color: var(--plum);
   }
 }
 
-:root[data-theme="dark"] .btn-lamp {
+:root[data-theme="dark"] .btn-clay {
   color: var(--plum);
 }
 

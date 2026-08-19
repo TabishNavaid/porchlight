@@ -71,15 +71,15 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
     */
     <section aria-labelledby="loop-heading" className="relative">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="loop-heading" className="font-mono text-xs uppercase tracking-[0.2em] text-dim">
+        <h2 id="loop-heading" className="font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
           Loop
         </h2>
-        <p className="font-mono text-xs text-bone-faint">
+        <p className="font-mono text-xs text-ink-soft">
           bar {events.bar + 1} · section {events.section.index + 1} ·{" "}
           {Math.round(events.section.bpm)} bpm
           {events.section.rest ? " · resting" : ""}
           {" · "}
-          <span className={events.phrase.phrase.dropout ? "text-rose" : events.phrase.fill > 0 ? "text-lamp" : ""}>
+          <span className={events.phrase.phrase.dropout ? "text-rose" : events.phrase.fill > 0 ? "text-clay" : ""}>
             phrase {events.phrase.phrase.index + 1}, bar{" "}
             {events.bar - events.phrase.phrase.startBar + 1} of{" "}
             {events.phrase.phrase.endBar - events.phrase.phrase.startBar}
@@ -105,12 +105,12 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
                     // round it puts the strip back at the rank of a card.
                     "flex h-32 w-full flex-col items-stretch justify-end rounded-sm px-4 py-3 text-left transition-colors sm:h-40",
                     active
-                      ? "bg-room text-bone"
-                      : "bg-room/40 text-bone-dim hover:bg-room/70",
+                      ? "bg-card text-ink"
+                      : "bg-card/40 text-ink-soft hover:bg-card/70",
                   ].join(" ")}
                 >
                   <Voicing notes={voicings[index]} active={active} />
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-bone-faint">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-ink-soft">
                     {index + 1}
                   </span>
                   <span className="font-display text-3xl leading-none tracking-tight sm:text-4xl">{label}</span>
@@ -123,7 +123,7 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
         <div
           ref={playheadRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-lamp shadow-[0_0_14px_3px_rgba(242,206,126,0.5)]"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-clay shadow-[0_0_14px_3px_rgba(242,206,126,0.5)]"
           style={{ willChange: "transform" }}
         />
       </div>
@@ -186,8 +186,8 @@ function Voicing({
       {notes.keys.map((note, i) =>
         mark(
           note, `k${i}`,
-          active ? "bg-lamp" : "bg-bone-faint/70",
-          active ? "bg-lamp/25" : "bg-bone-faint/15",
+          active ? "bg-clay" : "bg-ink-soft/70",
+          active ? "bg-clay/25" : "bg-ink-soft/15",
           "h-[2px]",
         ))}
       {notes.bass.map((note, i) =>
@@ -258,7 +258,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
             y1={0}
             y2={44}
             stroke="currentColor"
-            className="text-edge"
+            className="text-line"
             strokeWidth={beat === 0 ? 2 : 1}
           />
         ))}
@@ -270,7 +270,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
             y1={lane.y}
             y2={lane.y}
             stroke="currentColor"
-            className="text-edge/60"
+            className="text-line/60"
             strokeWidth={1}
           />
         ))}
@@ -309,7 +309,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
                   y={lane.y - 5}
                   width={10}
                   height={10}
-                  className="fill-none stroke-sage-dim"
+                  className="fill-none stroke-sage"
                   strokeWidth={2.2}
                   opacity={Math.max(0.45, opacity)}
                 />
@@ -332,7 +332,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
                 <path
                   key={key}
                   d={`M ${x} ${lane.y - 9} L ${x + 9} ${lane.y} L ${x} ${lane.y + 9} L ${x - 9} ${lane.y} Z`}
-                  className="fill-none stroke-bone-dim"
+                  className="fill-none stroke-ink-soft"
                   strokeWidth={2.2}
                   opacity={opacity}
                 />
@@ -342,14 +342,14 @@ function DrumGrid({ events }: { events: BarEvents }) {
                 <path
                   key={key}
                   d={`M ${x} ${lane.y - 6} L ${x + 6} ${lane.y} L ${x} ${lane.y + 6} L ${x - 6} ${lane.y} Z`}
-                  className="fill-bone-faint"
+                  className="fill-ink-soft"
                   opacity={opacity}
                 />
               );
           }
         })}
       </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-wider text-bone-faint">
+      <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-wider text-ink-soft">
         <span>● kick</span>
         <span>■ snare</span>
         <span>□ ghost</span>

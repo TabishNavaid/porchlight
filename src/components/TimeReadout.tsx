@@ -36,9 +36,9 @@ export function TimeReadout({
   }, [subscribeToFrames]);
 
   return (
-    <span className="font-mono text-sm tabular-nums text-bone-dim">
+    <span className="font-mono text-sm tabular-nums text-ink-soft">
       <span ref={ref}>0:00</span>
-      <span className="text-bone-faint"> / {formatClock(totalSeconds)}</span>
+      <span className="text-ink-soft"> / {formatClock(totalSeconds)}</span>
     </span>
   );
 }

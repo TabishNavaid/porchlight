@@ -1,4 +1,4 @@
-import { arcPath, sigil, sigilTint } from "@/components/SeedSigil";
+import { sigilParts, sigilTint, sigilTintLight } from "@/components/SeedSigil";
 import { hashString } from "@/engine/rng";
 
 /**
@@ -25,7 +25,8 @@ export function PipelineDiagram() {
   // downstream comes from one number, and the mark is that claim made visible
   // before you have read a word of it.
   const seed = hashString("porchlight");
-  const mark = sigil(seed);
+  const { parts, centre } = sigilParts(seed);
+  const tint = sigilTint("late-library", seed);
 
   return (
     <figure className="mt-8">
@@ -45,14 +46,14 @@ export function PipelineDiagram() {
                 width={84}
                 height={46}
                 rx={8}
-                className="fill-[var(--color-panel-raised)] stroke-[var(--color-edge)]"
+                className="fill-[var(--card-high)] stroke-[var(--line)]"
                 strokeWidth={1}
               />
               <text
                 x={x + 42}
                 y={50}
                 textAnchor="middle"
-                className="fill-[var(--color-bone)]"
+                className="fill-[var(--ink)]"
                 style={{ font: "500 13px var(--font-body)" }}
               >
                 {stage.label}
@@ -61,7 +62,7 @@ export function PipelineDiagram() {
                 x={x + 42}
                 y={66}
                 textAnchor="middle"
-                className="fill-[var(--color-bone-faint)]"
+                className="fill-[var(--ink-soft)]"
                 style={{ font: "10px var(--font-mono)" }}
               >
                 {stage.detail}
@@ -69,7 +70,7 @@ export function PipelineDiagram() {
               {index < stages.length - 1 ? (
                 <path
                   d={`M ${x + 86} 53 L ${x + 97} 53`}
-                  className="stroke-[var(--color-edge-bright)]"
+                  className="stroke-[var(--line-strong)]"
                   strokeWidth={1.5}
                   markerEnd="url(#arrow)"
                 />
@@ -78,22 +79,38 @@ export function PipelineDiagram() {
           );
         })}
 
-        {/* The seed's own mark, at the left end. */}
-        <g transform="translate(-78 8) scale(0.9)" color={sigilTint("late-library", seed)} fill="none" stroke="currentColor">
-          {mark.arcs.map((arc, i) => (
+        {/*
+          The seed's own mark, at the left end.
+
+          `data-sigil` and the two tint properties, the same way every other
+          mark in the app declares itself, so the stylesheet picks the tint for
+          the theme. Painting `sigilTint` straight onto `color` here is what put
+          a mark drawn for a dark page onto a cream one.
+        */}
+        <g
+          transform="translate(-78 8) scale(0.9)"
+          data-sigil=""
+          style={{
+            "--sigil-light": sigilTintLight(tint),
+            "--sigil-dark": tint,
+          } as React.CSSProperties}
+          fill="none"
+          stroke="currentColor"
+        >
+          {parts.map((part) => (
             <path
-              key={arc.r}
-              d={arcPath(arc)}
-              strokeWidth={arc.weight}
+              key={part.d}
+              d={part.d}
+              strokeWidth={part.width}
               strokeLinecap="round"
-              opacity={0.45 + i * 0.16}
+              opacity={part.opacity}
             />
           ))}
-          <circle cx={50} cy={50} r={mark.centre} fill="currentColor" stroke="none" />
+          <circle cx={50} cy={50} r={centre} fill="currentColor" stroke="none" />
         </g>
         <path
           d="M 14 53 L 4 53"
-          className="stroke-[var(--color-edge-bright)]"
+          className="stroke-[var(--line-strong)]"
           strokeWidth={1.5}
           markerEnd="url(#arrow)"
           transform="translate(-6 0)"
@@ -102,7 +119,7 @@ export function PipelineDiagram() {
         {/* The seed reaches past the first box: every decision comes from it. */}
         <path
           d="M 50 30 C 50 8, 350 8, 350 8 C 350 8, 650 8, 650 30"
-          className="fill-none stroke-[var(--color-lamp-dim)]"
+          className="fill-none stroke-[var(--clay)]"
           strokeWidth={1}
           strokeDasharray="3 4"
         />
@@ -110,7 +127,7 @@ export function PipelineDiagram() {
           x={350}
           y={104}
           textAnchor="middle"
-          className="fill-[var(--color-bone-faint)]"
+          className="fill-[var(--ink-soft)]"
           style={{ font: "11px var(--font-body)" }}
         >
           every choice along the way comes from the seed, so the same seed gives the same file
@@ -118,7 +135,7 @@ export function PipelineDiagram() {
 
         <defs>
           <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M 0 1 L 7 4 L 0 7 z" className="fill-[var(--color-edge-bright)]" />
+            <path d="M 0 1 L 7 4 L 0 7 z" className="fill-[var(--line-strong)]" />
           </marker>
         </defs>
       </svg>

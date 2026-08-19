@@ -103,7 +103,7 @@ export function StudioClient() {
   ].filter(Boolean).join(", ");
 
   return (
-    <main className="flex-1 pb-24">
+    <main className="band-paper flex-1 pb-24">
       {audioError ? (
         <p role="alert" className="mx-auto mb-4 w-full max-w-6xl px-5 pt-6 text-sm text-rust">
           {audioError}
@@ -148,7 +148,7 @@ export function StudioClient() {
         />
       </section>
 
-      <section aria-label="Transport" className="border-y border-edge/60 bg-room/45">
+      <section aria-label="Transport" className="band-card border-y border-line/60">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-8 gap-y-6 px-5 py-8">
           <Disc seed={spec.seed} packId={spec.packId ?? spec.moodId} running={running} bands={bands} />
 
@@ -161,8 +161,8 @@ export function StudioClient() {
                 className={[
                   "flex min-h-[44px] min-w-[116px] items-center justify-center rounded-full px-6 font-medium transition-colors",
                   running
-                    ? "bg-sage text-void hover:bg-sage/90"
-                    : "border border-edge-bright text-bone hover:border-lamp",
+                    ? "bg-sage text-paper hover:bg-sage/90"
+                    : "border border-line-strong text-ink hover:border-clay",
                   loading ? "opacity-70" : "",
                 ].join(" ")}
               >
@@ -174,7 +174,7 @@ export function StudioClient() {
               <span
                 className={[
                   "flex items-center gap-2 font-mono text-xs uppercase tracking-wider",
-                  running ? "text-sage" : "text-bone-faint",
+                  running ? "text-sage" : "text-ink-soft",
                 ].join(" ")}
               >
                 <span aria-hidden="true">{running ? "▶" : "■"}</span>
@@ -183,7 +183,7 @@ export function StudioClient() {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <label htmlFor="seed-input" className="font-mono text-xs uppercase tracking-[0.16em] text-dim">
+              <label htmlFor="seed-input" className="font-mono text-xs uppercase tracking-[0.16em] text-ink-soft">
                 Seed
               </label>
               {/* Keyed on the seed so rolling a new one refills the box,
@@ -196,12 +196,12 @@ export function StudioClient() {
                 onKeyDown={(event) => {
                   if (event.key === "Enter") store.setSeed(event.currentTarget.value);
                 }}
-                className="h-10 w-[15ch] rounded-sm border-b border-edge-bright bg-transparent px-1 font-mono text-base text-bone focus:border-lamp"
+                className="h-10 w-[15ch] rounded-sm border-b border-line-strong bg-transparent px-1 font-mono text-base text-ink focus:border-clay"
               />
               <button
                 type="button"
                 onClick={store.rollSeed}
-                className="min-h-[44px] text-sm text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                className="min-h-[44px] text-sm text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
               >
                 New seed
               </button>
@@ -215,7 +215,7 @@ export function StudioClient() {
               <CopyLink
                 href={trackHref(spec.seed, { packId: spec.packId, key: spec.key, bpm: spec.bpm })}
                 label="Copy track link"
-                className="min-h-[44px] text-sm text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
+                className="min-h-[44px] text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
               />
               <button
                 type="button"
@@ -224,12 +224,12 @@ export function StudioClient() {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2500);
                 }}
-                className="min-h-[44px] text-sm text-dim underline decoration-dotted underline-offset-4 hover:text-bone"
+                className="min-h-[44px] text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
               >
                 {copied ? "Link copied" : "Copy settings link"}
               </button>
               <GlossaryTip id="seed" />
-              <p className="font-mono text-xs text-bone-faint">
+              <p className="font-mono text-xs text-ink-soft">
                 {arrangement.sections.length} section{arrangement.sections.length === 1 ? "" : "s"} ·{" "}
                 {arrangement.totalBars} bars
               </p>
@@ -240,14 +240,14 @@ export function StudioClient() {
             bands={bands}
             running={running}
             className={[
-              "hidden h-24 w-24 text-lamp/70 transition-opacity duration-500 xl:block",
+              "hidden h-24 w-24 text-clay/70 transition-opacity duration-500 xl:block",
               running ? "opacity-100" : "opacity-0",
             ].join(" ")}
           />
 
           <Link
             href={`/render?${store.shareQuery()}`}
-            className="flex min-h-[44px] items-center rounded-full border border-sage-dim px-5 text-sm text-sage transition-colors hover:bg-sage/10"
+            className="flex min-h-[44px] items-center rounded-full border border-sage px-5 text-sm text-sage transition-colors hover:bg-sage/10"
           >
             Send to render queue
           </Link>
@@ -262,11 +262,11 @@ export function StudioClient() {
       <section aria-labelledby="style-heading" className="mx-auto w-full max-w-6xl px-5 pt-12">
         <h2
           id="style-heading"
-          className="mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-dim"
+          className="mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-ink-soft"
         >
           Style
           <GlossaryTip id="style-pack" />
-          <span className="ml-2 normal-case tracking-normal text-bone-faint">
+          <span className="ml-2 normal-case tracking-normal text-ink-soft">
             {pack ? pack.name : "built by hand"}
           </span>
         </h2>
@@ -294,7 +294,7 @@ export function StudioClient() {
                       key={id}
                       className={[
                         "flex cursor-pointer items-baseline gap-3 rounded-sm px-2 py-2 transition-colors",
-                        selected ? "bg-room" : "hover:bg-room/60",
+                        selected ? "bg-card" : "hover:bg-card/60",
                       ].join(" ")}
                     >
                       <input
@@ -303,13 +303,13 @@ export function StudioClient() {
                         value={id}
                         checked={selected}
                         onChange={() => store.setMood(id)}
-                        className="mt-1 accent-lamp"
+                        className="mt-1 accent-clay"
                       />
                       <span>
-                        <span className={selected ? "block text-sm text-bone" : "block text-sm text-bone-dim"}>
+                        <span className={selected ? "block text-sm text-ink" : "block text-sm text-ink-soft"}>
                           {mood.label}
                         </span>
-                        <span className="block text-xs leading-relaxed text-bone-faint">{mood.blurb}</span>
+                        <span className="block text-xs leading-relaxed text-ink-soft">{mood.blurb}</span>
                       </span>
                     </label>
                   );
@@ -371,7 +371,7 @@ export function StudioClient() {
                 options={FX_PROFILE_IDS.map((id) => ({ value: id, label: getFxProfile(id).label }))}
               />
 
-              <p aria-live="polite" className="mt-1 text-xs leading-relaxed text-bone-faint">
+              <p aria-live="polite" className="mt-1 text-xs leading-relaxed text-ink-soft">
                 {pack === undefined ? (
                   "This track was built by hand and belongs to no style."
                 ) : departed ? (
@@ -380,7 +380,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={store.resetToPack}
-                      className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                      className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
                     >
                       Put it back
                     </button>
@@ -397,16 +397,16 @@ export function StudioClient() {
           <Group title="Shape">
             <div className="grid gap-4">
               <div className="grid grid-cols-[1fr_auto] items-center gap-x-3">
-                <label htmlFor="key-select" className="text-sm text-bone-dim">Key</label>
+                <label htmlFor="key-select" className="text-sm text-ink-soft">Key</label>
                 <span className="flex items-center gap-2">
                   <select
                     id="key-select"
                     value={spec.key}
                     onChange={(event) => store.setKey(event.target.value as (typeof KEYS)[number])}
-                    className="h-9 rounded-sm border-b border-edge-bright bg-transparent pr-6 font-mono text-sm text-bone focus:border-lamp"
+                    className="h-9 rounded-sm border-b border-line-strong bg-transparent pr-6 font-mono text-sm text-ink focus:border-clay"
                   >
                     {KEYS.map((key) => (
-                      <option key={key} value={key} className="bg-room">{key}</option>
+                      <option key={key} value={key} className="bg-card">{key}</option>
                     ))}
                   </select>
                   <GlossaryTip id="key-signature" />
@@ -442,7 +442,7 @@ export function StudioClient() {
                       max={180}
                       value={spec.minutes}
                       onChange={(event) => store.setMinutes(Number(event.target.value))}
-                      className="h-8 w-20 rounded-sm border-b border-edge-bright bg-transparent px-1 font-mono text-xs text-bone focus:border-lamp"
+                      className="h-8 w-20 rounded-sm border-b border-line-strong bg-transparent px-1 font-mono text-xs text-ink focus:border-clay"
                     />
                   </label>
                 }
@@ -500,7 +500,7 @@ function Group({
 }) {
   return (
     <section>
-      <h2 className="mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-dim">
+      <h2 className="mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
         {title}
         {tip ? <GlossaryTip id={tip} /> : null}
       </h2>
@@ -533,7 +533,7 @@ function Detail({
 }) {
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-x-3">
-      <label htmlFor={id} className="flex items-center gap-2 text-sm text-bone-dim">
+      <label htmlFor={id} className="flex items-center gap-2 text-sm text-ink-soft">
         {label}
         <GlossaryTip id={tip} />
       </label>
@@ -541,10 +541,10 @@ function Detail({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-9 max-w-[15rem] rounded-sm border-b border-edge-bright bg-transparent pr-6 text-right text-sm text-bone focus:border-lamp"
+        className="h-9 max-w-[15rem] rounded-sm border-b border-line-strong bg-transparent pr-6 text-right text-sm text-ink focus:border-clay"
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value} className="bg-room">
+          <option key={option.value} value={option.value} className="bg-card">
             {option.label}
           </option>
         ))}
@@ -575,7 +575,7 @@ function Chooser({
 }) {
   return (
     <fieldset>
-      <legend className="mb-2 flex items-center gap-2 text-sm text-bone-dim">
+      <legend className="mb-2 flex items-center gap-2 text-sm text-ink-soft">
         {legend}
         {tip ? <GlossaryTip id={tip} /> : null}
       </legend>
@@ -587,8 +587,8 @@ function Chooser({
               "flex min-h-[32px] cursor-pointer items-center border-b text-xs transition-colors",
               mono ? "font-mono" : "",
               value === option.value
-                ? "border-lamp text-bone"
-                : "border-transparent text-bone-faint hover:text-bone",
+                ? "border-clay text-ink"
+                : "border-transparent text-ink-soft hover:text-ink",
             ].join(" ")}
           >
             <input

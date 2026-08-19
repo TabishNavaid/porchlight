@@ -132,7 +132,8 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
         </div>
       </section>
 
-      <section aria-labelledby="track-licence" className="band-clay">
+      {/* The licence claim keeps one ground across the whole product. */}
+      <section aria-labelledby="track-licence" className="band-plum">
         <div className="mx-auto w-full max-w-6xl px-5 py-20">
           <h2 id="track-licence" className="font-display text-2xl text-on-band">
             You own what comes out.

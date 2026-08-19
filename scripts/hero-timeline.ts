@@ -22,6 +22,7 @@
 import "node-web-audio-api/polyfill.js";
 
 import { mkdir, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { dirname } from "node:path";
 
 import {
@@ -121,10 +122,22 @@ export const HERO_TIMELINE: PackedTimeline = {
   console.log(`  scale     ${packed.scale.toFixed(6)}`);
 }
 
-main().then(
-  () => process.exit(0),
-  (error) => {
-    console.error(error);
-    process.exit(1);
-  },
-);
+/**
+ * Only when run as a program.
+ *
+ * `tests/hero-timeline.test.ts` imports `buildHeroTimeline` from this file to
+ * check the committed timeline against a fresh render. Unguarded, that import
+ * also runs `main`, so the test rewrote the very file it was about to compare
+ * against and then called `process.exit(0)` inside the test runner — which
+ * vitest reports as an unhandled rejection, after the suite has already said
+ * everything passed.
+ */
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().then(
+    () => process.exit(0),
+    (error) => {
+      console.error(error);
+      process.exit(1);
+    },
+  );
+}

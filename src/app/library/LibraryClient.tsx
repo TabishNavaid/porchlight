@@ -133,25 +133,25 @@ export function LibraryClient() {
   }, []);
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pb-16 pt-14">
+    <main className="band-paper mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pb-16 pt-14">
       <h1 className="font-display text-title tracking-tight">Library</h1>
-      <p className="mt-4 max-w-[68ch] text-lg leading-[1.7] text-bone-dim">
+      <p className="mt-4 max-w-[68ch] text-lg leading-[1.7] text-ink-soft">
         Everything you have rendered, with the loudness we actually measured in the finished
         file. The audio lives in your folder — this is the index, not a copy.
       </p>
 
-      <p aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm text-lamp">
+      <p aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm text-clay">
         {notice}
       </p>
 
       {tracks.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-bone-dim">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-soft">
           <span className="flex items-center gap-2">
             Picture for MP4s
             <GlossaryTip id="mp4" />
           </span>
           <span>{still ? still.name : "each track's own mark"}</span>
-          <label className="min-h-[24px] cursor-pointer text-sage underline decoration-dotted underline-offset-4 hover:text-bone">
+          <label className="min-h-[24px] cursor-pointer text-sage underline decoration-dotted underline-offset-4 hover:text-ink">
             Use my own image
             <input
               type="file"
@@ -164,7 +164,7 @@ export function LibraryClient() {
             <button
               type="button"
               onClick={() => setStill(null)}
-              className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+              className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
             >
               Back to the mark
             </button>
@@ -173,9 +173,9 @@ export function LibraryClient() {
       ) : null}
 
       {!loaded ? (
-        <p className="mt-8 text-bone-dim">Loading…</p>
+        <p className="mt-8 text-ink-soft">Loading…</p>
       ) : tracks.length === 0 ? (
-        <p className="mt-10 max-w-[56ch] text-bone-dim">
+        <p className="mt-10 max-w-[56ch] text-ink-soft">
           Nothing here yet.{" "}
           <Link href="/studio" className="text-sage underline">
             Make something in the studio
@@ -206,7 +206,7 @@ export function LibraryClient() {
              */
             const stale = track.sidecar.engine !== ENGINE_VERSION;
             return (
-              <li key={track.id} className="px-4 odd:bg-room/35">
+              <li key={track.id} className="px-4 odd:bg-card/35">
                 <details className="group">
                   <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-6 gap-y-2 py-4">
                     <SeedSigil
@@ -216,14 +216,14 @@ export function LibraryClient() {
                       label={`Seed ${seedToHex(track.spec.seed)}`}
                       className="shrink-0"
                     />
-                    <span className="min-w-[14ch] flex-1 font-display text-xl text-bone">
+                    <span className="min-w-[14ch] flex-1 font-display text-xl text-ink">
                       {track.name}
                     </span>
-                    <span className="w-[13ch] text-sm text-bone-dim">{mood.label}</span>
-                    <span className="w-[7ch] font-mono text-sm text-bone-dim">
+                    <span className="w-[13ch] text-sm text-ink-soft">{mood.label}</span>
+                    <span className="w-[7ch] font-mono text-sm text-ink-soft">
                       {formatClock(track.durationSeconds)}
                     </span>
-                    <span className="w-[13ch] font-mono text-xs text-bone-faint">
+                    <span className="w-[13ch] font-mono text-xs text-ink-soft">
                       {new Date(track.renderedAt).toLocaleDateString()}
                     </span>
                     {stale ? (
@@ -236,7 +236,7 @@ export function LibraryClient() {
                     ) : null}
                     <span
                       aria-hidden
-                      className="font-mono text-xs text-dim transition-transform group-open:rotate-90"
+                      className="font-mono text-xs text-ink-soft transition-transform group-open:rotate-90"
                     >
                       ›
                     </span>
@@ -246,31 +246,31 @@ export function LibraryClient() {
                   <div className="pb-5 pl-[3.75rem]">
                     <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-4">
                       <div>
-                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-dim">
+                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">
                           Loudness
                           <GlossaryTip id="lufs" />
                         </dt>
-                        <dd className={`font-mono ${onTarget ? "text-sage" : "text-lamp"}`}>
+                        <dd className={`font-mono ${onTarget ? "text-sage" : "text-clay"}`}>
                           {track.integratedLufs.toFixed(2)} LUFS
                         </dd>
                       </div>
                       <div>
-                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-dim">
+                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">
                           True peak
                           <GlossaryTip id="true-peak" />
                         </dt>
                         <dd className="font-mono">{track.truePeakDb.toFixed(2)} dBTP</dd>
                       </div>
                       <div>
-                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Seed</dt>
+                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">Seed</dt>
                         <dd className="font-mono">{seedToHex(track.spec.seed)}</dd>
                       </div>
                       <div>
-                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">Key and tempo</dt>
+                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">Key and tempo</dt>
                         <dd className="font-mono">{track.spec.key} · {track.spec.bpm} bpm</dd>
                       </div>
                       <div className="col-span-2 sm:col-span-4">
-                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dim">File</dt>
+                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">File</dt>
                         <dd className="truncate font-mono text-xs">
                           {track.folderName ? `${track.folderName}/` : ""}{track.fileName}
                         </dd>
@@ -285,7 +285,7 @@ export function LibraryClient() {
                       <button
                         type="button"
                         onClick={() => play(track)}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
                         Play the file
                       </button>
@@ -294,12 +294,12 @@ export function LibraryClient() {
                           packId: track.spec.packId, key: track.spec.key, bpm: track.spec.bpm,
                         })}
                         label="Copy track link"
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
                       />
                       <button
                         type="button"
                         onClick={() => copyDescription(track)}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
                         Copy the description
                       </button>
@@ -307,18 +307,18 @@ export function LibraryClient() {
                         type="button"
                         onClick={() => makeVideo(track)}
                         disabled={encoding !== null}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone disabled:text-bone-faint disabled:no-underline"
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink disabled:text-ink-soft disabled:no-underline"
                       >
                         {encoding?.id === track.id ? encoding.message : "Make an MP4"}
                       </button>
                       <Link
                         href={`/studio?${specToQuery(track.spec)}`}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-bone"
+                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
                         Open in the studio
                       </Link>
                       <span className="flex items-center gap-2">
-                        <label htmlFor={`rerender-${track.id}`} className="text-bone-dim">
+                        <label htmlFor={`rerender-${track.id}`} className="text-ink-soft">
                           Render again at
                         </label>
                         <RerenderLink track={track} id={`rerender-${track.id}`} stale={stale} />
@@ -329,17 +329,17 @@ export function LibraryClient() {
                         pressing something else, so it does not sit in a row with
                         four that can.
                       */}
-                      <span className="ml-auto flex items-center gap-3 border-l border-edge pl-5">
+                      <span className="ml-auto flex items-center gap-3 border-l border-line pl-5">
                         <button
                           type="button"
                           onClick={() => remove(track)}
-                          className="min-h-[24px] text-rust underline decoration-dotted underline-offset-4 hover:text-bone"
+                          className="min-h-[24px] text-rust underline decoration-dotted underline-offset-4 hover:text-ink"
                         >
                           Remove from library
                         </button>
                       </span>
                     </div>
-                    <p className="mt-2 text-xs text-bone-faint">
+                    <p className="mt-2 text-xs text-ink-soft">
                       Removing takes it out of this index. The file in your folder is untouched.
                     </p>
                     {stale ? (
@@ -364,30 +364,30 @@ export function LibraryClient() {
         the composition: what is actually in the folder, totalled.
       */}
       {loaded && tracks.length > 0 ? (
-        <footer className="mt-auto border-t border-edge/60 pt-6">
+        <footer className="mt-auto border-t border-line/60 pt-6">
           <dl className="flex flex-wrap gap-x-12 gap-y-3 font-mono text-xs uppercase tracking-[0.14em]">
             <div>
-              <dt className="text-dim">Tracks</dt>
-              <dd className="mt-1 text-base normal-case tracking-normal text-bone">{tracks.length}</dd>
+              <dt className="text-ink-soft">Tracks</dt>
+              <dd className="mt-1 text-base normal-case tracking-normal text-ink">{tracks.length}</dd>
             </div>
             <div>
-              <dt className="text-dim">Audio</dt>
-              <dd className="mt-1 text-base normal-case tracking-normal text-bone">
+              <dt className="text-ink-soft">Audio</dt>
+              <dd className="mt-1 text-base normal-case tracking-normal text-ink">
                 {formatClock(tracks.reduce((sum, track) => sum + track.durationSeconds, 0))}
               </dd>
             </div>
             <div>
-              <dt className="text-dim">On target</dt>
-              <dd className="mt-1 text-base normal-case tracking-normal text-bone">
+              <dt className="text-ink-soft">On target</dt>
+              <dd className="mt-1 text-base normal-case tracking-normal text-ink">
                 {tracks.filter((track) =>
                   Math.abs(track.integratedLufs - track.sidecar.loudness.targetLufs) <= 0.5).length}
                 {" of "}{tracks.length}
-                <span className="ml-2 text-sm text-bone-faint">within 0.5 LUFS</span>
+                <span className="ml-2 text-sm text-ink-soft">within 0.5 LUFS</span>
               </dd>
             </div>
             <div className="min-w-[16ch]">
-              <dt className="text-dim">Folder</dt>
-              <dd className="mt-1 truncate text-base normal-case tracking-normal text-bone">
+              <dt className="text-ink-soft">Folder</dt>
+              <dd className="mt-1 truncate text-base normal-case tracking-normal text-ink">
                 {directory?.name ?? tracks[0]?.folderName ?? "not connected"}
               </dd>
             </div>
@@ -412,7 +412,7 @@ function RerenderLink({ track, id, stale }: { track: LibraryTrack; id: string; s
         id={id}
         value={minutes}
         onChange={(event) => setMinutes(Number(event.target.value))}
-        className="h-8 rounded-sm border-b border-edge-bright bg-transparent px-1 font-mono text-xs focus:border-lamp"
+        className="h-8 rounded-sm border-b border-line-strong bg-transparent px-1 font-mono text-xs focus:border-clay"
       >
         {LENGTH_PRESETS.map((preset) => (
           <option key={preset} value={preset}>{preset}m</option>
@@ -426,7 +426,7 @@ function RerenderLink({ track, id, stale }: { track: LibraryTrack; id: string; s
       */}
       <Link
         href={`/render?${query}`}
-        className={stale ? "text-rust underline hover:text-bone" : "text-sage underline hover:text-bone"}
+        className={stale ? "text-rust underline hover:text-ink" : "text-sage underline hover:text-ink"}
       >
         {stale ? "Queue it — will sound different" : "Queue it"}
       </Link>

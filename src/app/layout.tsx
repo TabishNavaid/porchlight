@@ -69,7 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
-      <body className="min-h-full flex flex-col bg-void text-bone">
+      <body className="min-h-full flex flex-col bg-paper text-ink">
         {/*
           The material layer: one lamp, one grain, both fixed to the viewport
           and inert. Every surface in the app sits under these, which is why no

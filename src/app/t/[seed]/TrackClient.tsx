@@ -178,7 +178,7 @@ export function TrackClient({
         <button
           type="button"
           onClick={() => (playing ? stop() : void play())}
-          className="btn-lamp inline-flex min-h-[56px] items-center gap-3 rounded-full px-8 text-lg font-medium"
+          className="btn-clay inline-flex min-h-[56px] items-center gap-3 rounded-full px-8 text-lg font-medium"
         >
           <span aria-hidden className="text-sm leading-none">{playing ? "❙❙" : "▶"}</span>
           {playing ? "Pause" : status === "loading" ? TRACK_PAGE.loading : TRACK_PAGE.play}

@@ -6,20 +6,30 @@
  * seed reproduces both the music and the mark. A caller can supply its own
  * image instead, which simply replaces it.
  *
- * Drawn by rasterising the same SVG that `SeedSigil` renders, rather than
- * reimplementing the geometry on a canvas. A second drawing path would let the
- * video and the page drift apart with nothing to catch it, and that matters
- * more once the mark is animated into a looping clip.
+ * Drawn by rasterising the SVG `SeedSigil` builds, rather than reimplementing
+ * the geometry on a canvas. This module used to hold its own copy of the
+ * drawing loop, which is the drift the comment was written to warn about; it
+ * now calls `sigilSvg`, so the video, the page and the link preview resolve the
+ * same parts.
  */
 
-import { arcPath, sigil, SIGIL_TINT_DEFAULT } from "@/components/SeedSigil";
+import { sigilSvg, SIGIL_TINT_DEFAULT } from "@/components/SeedSigil";
 
 /** 1080p. The mark is line art, so the file costs almost nothing at this size. */
 export const STILL_WIDTH = 1920;
 export const STILL_HEIGHT = 1080;
 
-/** `--color-void`, the plum-black the whole product sits on. */
-const GROUND = "#0d0a12";
+/**
+ * The ground the mark sits on, and the one surface that does not follow the
+ * theme.
+ *
+ * This is a frame of video. It leaves the app and plays inside somebody else's
+ * player, with no idea what theme they are reading in and no way to be asked
+ * later, so it commits to one — the dark theme's deepest ground, because that
+ * is what an hour of lofi under a still image looks like everywhere it is
+ * watched. The mark keeps its dark tint for the same reason.
+ */
+const GROUND = "#0e0a14";
 
 export interface StillOptions {
   seed: number;
@@ -29,42 +39,6 @@ export interface StillOptions {
   height?: number;
   /** Fraction of the shorter edge the mark occupies. */
   scale?: number;
-}
-
-/**
- * The sigil as standalone SVG markup.
- *
- * Exported because an `<img>` cannot load a React element and the video path
- * needs frames of it. The markup is self-contained (no CSS variables, no
- * external font) because it has to render inside an image decoder that has no
- * document to inherit from.
- */
-export function sigilSvg({ seed, tint = SIGIL_TINT_DEFAULT }: { seed: number; tint?: string }): string {
-  const shape = sigil(seed);
-  const parts: string[] = [];
-
-  if (shape.spoke) {
-    parts.push(
-      `<line x1="${shape.spoke.from[0]}" y1="${shape.spoke.from[1]}"`
-      + ` x2="${shape.spoke.to[0]}" y2="${shape.spoke.to[1]}" stroke-width="1.6" opacity="0.4"/>`,
-    );
-  }
-  shape.arcs.forEach((arc, i) => {
-    parts.push(
-      `<path d="${arcPath(arc)}" stroke-width="${arc.weight}"`
-      + ` stroke-linecap="round" opacity="${0.45 + i * 0.16}"/>`,
-    );
-    if (arc.node) {
-      parts.push(
-        `<circle cx="${arc.node[0]}" cy="${arc.node[1]}" r="${arc.weight * 0.85}"`
-        + ` fill="${tint}" stroke="none"/>`,
-      );
-    }
-  });
-  parts.push(`<circle cx="50" cy="50" r="${shape.centre}" fill="${tint}" stroke="none"/>`);
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"`
-    + ` fill="none" stroke="${tint}">${parts.join("")}</svg>`;
 }
 
 /**
@@ -79,7 +53,7 @@ export async function sigilStillPng(options: StillOptions): Promise<Blob> {
   const height = options.height ?? STILL_HEIGHT;
   const scale = options.scale ?? 0.42;
 
-  const svg = sigilSvg({ seed: options.seed, tint: options.tint });
+  const svg = sigilSvg(options.seed, options.tint ?? SIGIL_TINT_DEFAULT);
   const image = new Image();
   image.width = 100;
   image.height = 100;

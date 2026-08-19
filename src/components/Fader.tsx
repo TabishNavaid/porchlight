@@ -46,11 +46,11 @@ export function Fader({
 
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1">
-      <label htmlFor={id} className="text-sm text-bone-dim">
+      <label htmlFor={id} className="text-sm text-ink-soft">
         {label}
       </label>
       <div className="flex items-center gap-2">
-        <output htmlFor={id} className="font-mono text-xs tabular-nums text-bone">
+        <output htmlFor={id} className="font-mono text-xs tabular-nums text-ink">
           {display}
         </output>
         {tip ? <GlossaryTip id={tip} /> : null}

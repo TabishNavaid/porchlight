@@ -121,20 +121,20 @@ export function TrackShape({
             y={0}
             width={Math.max(1, section.width * width - 1)}
             height={108}
-            className={section.rest ? "fill-void" : "fill-room"}
+            className={section.rest ? "fill-paper" : "fill-card"}
             opacity={section.rest ? 0.85 : 0.5}
           />
         ))}
 
         {/* The whole track, dim, so what is coming stays visible alongside what
             is already done. */}
-        <path d={path} className="fill-bone-faint" opacity={written ? 0.2 : 0.16} />
+        <path d={path} className="fill-ink-soft" opacity={written ? 0.2 : 0.16} />
         {/* What is actually on disk. Falls back to the outline before the first
             segment lands, so the stage is never blank. */}
         {written ? (
-          <path d={written} className={active ? "fill-sage" : "fill-lamp"} opacity={0.85} />
+          <path d={written} className={active ? "fill-sage" : "fill-clay"} opacity={0.85} />
         ) : (
-          <path d={path} className={active ? "fill-sage" : "fill-lamp"} opacity={0.75} clipPath={`url(#${clipId})`} />
+          <path d={path} className={active ? "fill-sage" : "fill-clay"} opacity={0.75} clipPath={`url(#${clipId})`} />
         )}
 
         {progress > 0 && progress < 1 ? (
@@ -143,7 +143,7 @@ export function TrackShape({
             x2={progress * width}
             y1={0}
             y2={108}
-            className="stroke-lamp"
+            className="stroke-clay"
             strokeWidth={2}
             vectorEffect="non-scaling-stroke"
           />
