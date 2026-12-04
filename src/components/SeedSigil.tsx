@@ -224,7 +224,7 @@ export function sigil(seed: number, faceGuard = true): SigilShape {
 /**
  * The mark, resolved to what gets drawn.
  *
- * Three surfaces paint a sigil now: this component, the cassette label, and the
+ * Three surfaces paint a sigil now: this component, the record's label, and the
  * card image a shared link previews with, which is a string of SVG rather than
  * a React tree. `sigil` already guarantees they agree on the geometry; this is
  * what makes them agree on the drawing — the stroke widths, the opacity ramp

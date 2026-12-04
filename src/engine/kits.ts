@@ -123,6 +123,19 @@ export interface DrumKitParams {
     readonly shaker: boolean;
     readonly logDrum: boolean;
   };
+  /**
+   * A recording of a real kit to play instead, where there is one.
+   *
+   * The numbers above describe a computed kit, and they stay: they are what
+   * plays if the recording has not been loaded, and they set how loud each
+   * drum is, because a recorded hit is brought to the level of the computed
+   * one it replaces. Drum machines have no recording. An 808 is a circuit, and
+   * the computed one is the real thing.
+   *
+   * `rate` plays the kit faster and therefore higher and tighter, the way a
+   * break is when a record is sped up.
+   */
+  recording?: { readonly id: string; readonly rate?: number };
 }
 
 /**
@@ -177,6 +190,7 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
     hat: { path: "noise", decay: 0.055, openDecay: 0.34, tone: 6200, metalBase: 800, metalPartials: 4, metalQ: 3.5 },
     subFloorHz: 30,
     extras: { shaker: false, logDrum: false },
+    recording: { id: "kit-sticks" },
   },
 
   sub808: {
@@ -235,6 +249,7 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
     subFloorHz: 34,
     // A brush kit without a shaker is a kit missing its right hand.
     extras: { shaker: true, logDrum: false },
+    recording: { id: "kit-brushes" },
   },
 
   /**
@@ -284,6 +299,7 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
     hat: { path: "noise", decay: 0.05, openDecay: 0.3, tone: 6600, metalBase: 800, metalPartials: 4, metalQ: 3.5 },
     subFloorHz: 46,
     extras: { shaker: true, logDrum: true },
+    recording: { id: "kit-sticks" },
   },
 
   /**
@@ -320,6 +336,7 @@ const KITS: Record<DrumKitId, DrumKitParams> = {
     // the bass part.
     subFloorHz: 58,
     extras: { shaker: false, logDrum: false },
+    recording: { id: "kit-sticks", rate: 1.12 },
   },
 };
 

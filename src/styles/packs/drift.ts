@@ -34,6 +34,6 @@ export const DRIFT: StylePack = {
   moodIds: ["slow-elevator", "paper-cranes"],
   arc: "flat",
   mix: { drums: 26, melody: 0, space: 66, keys: 68 },
-  /** Measured -20.56 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: -1.4,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -2.2,
 };

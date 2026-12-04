@@ -7,8 +7,8 @@ import { useState } from "react";
  * mistype.
  *
  * It paints its own ground *and* its own ink. Setting only the ground is the
- * trap: this block appears inside the guide's plum chapter, where the inherited
- * text colour is the near-white that reads on plum, and paper-on-paper measures
+ * trap: this block appears inside the guide's deep chapter, where the inherited
+ * text colour is the near-white that reads on deep, and paper-on-paper measures
  * 1.00:1 — a command block that is perfectly laid out and completely invisible.
  * A surface that opts out of the band's ground has to opt out of its text too.
  */
@@ -18,7 +18,7 @@ export function CopyableCommand({ command, label }: { command: string; label: st
   return (
     <div className="mt-2 overflow-hidden rounded-lg border border-line bg-paper text-ink">
       <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
-        <span className="font-mono text-[10px] uppercase tracking-wider text-ink-soft">
+        <span className="font-mono text-xs uppercase tracking-wider text-ink-soft">
           terminal
         </span>
         <button

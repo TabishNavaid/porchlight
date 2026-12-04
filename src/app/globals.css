@@ -1,18 +1,28 @@
 @import "tailwindcss";
 
 /**
- * Two themes over one set of names.
+ * A meadow, in pixels.
  *
- * Light is the default and gets the design attention. Warmth comes from the
- * grounds themselves: a warm off-white page, a raised card a shade below it,
- * and clay and plum blocks that carry whole sections. Dark is a real theme
- * rather than an inversion, and every value in it is chosen against the same
- * contrast floor.
+ * The whole product is a small game screen. The page is a field of grass; on
+ * it sit boxes with hard dark edges, the way a game puts a dialog on its map;
+ * and every picture is pixel art, painted by script onto a tiny canvas and
+ * scaled up with hard edges. One typeface, made of squares. No rounded
+ * corners, no gradients, no blur: a soft edge anywhere would break the
+ * illusion everywhere.
+ *
+ * Day is a green meadow with cream boxes. Night is the same meadow after
+ * dark: deep green grass with a firefly or two, and boxes the colour of a
+ * handheld's screen with the light off. Neither is the other inverted, and
+ * every text colour in both is chosen against the same contrast floor.
+ *
+ * Text never sits on the grass. The field is a pattern, and a pattern is not
+ * a ground anybody chose the contrast of, so everything that is read is in a
+ * box.
  *
  * The palette is declared as plain custom properties and mapped into Tailwind
  * with `@theme inline`, which emits `var(...)` in the generated utilities
  * instead of resolving them at build time. That is what lets one class follow
- * the theme; a non-inline `@theme` would bake the light value into every rule.
+ * the theme.
  *
  * Theme selection has three states and the CSS has to cover all three. An
  * explicit choice writes `data-theme` on the root element and wins. With no
@@ -21,202 +31,156 @@
  */
 
 :root {
-  /* ---- light: the default ------------------------------------------ */
+  /* ---- day ----------------------------------------------------------- */
 
-  --paper: #f4efe6; /* page ground, warm off-white */
-  --card: #eae3d6; /* raised surface */
-  --card-high: #e0d8c8; /* one step above card, for nested panels */
+  --field: #7fb24a; /* the grass the page is */
+  --field-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Crect width='32' height='32' fill='%237fb24a'/%3E%3Cg fill='%235f9a44'%3E%3Crect x='3' y='4' width='1' height='2'/%3E%3Crect x='14' y='9' width='1' height='2'/%3E%3Crect x='25' y='3' width='1' height='2'/%3E%3Crect x='8' y='20' width='1' height='2'/%3E%3Crect x='20' y='25' width='1' height='2'/%3E%3Crect x='29' y='17' width='1' height='2'/%3E%3Crect x='11' y='29' width='2' height='1'/%3E%3C/g%3E%3Cg fill='%23b8d96a'%3E%3Crect x='6' y='12' width='1' height='1'/%3E%3Crect x='19' y='5' width='1' height='1'/%3E%3Crect x='27' y='27' width='1' height='1'/%3E%3Crect x='2' y='26' width='1' height='1'/%3E%3Crect x='16' y='18' width='1' height='1'/%3E%3C/g%3E%3Crect x='22' y='13' width='1' height='1' fill='%23ff9ec4'/%3E%3Crect x='5' y='22' width='1' height='1' fill='%23f2f0c9'/%3E%3C/svg%3E");
+  --paper: #f2f0c9; /* a box: the cream of an old handheld's screen */
+  --card: #e6e3b3; /* a shade down, for something inside a box */
+  --card-high: #d9d6a0; /* and one more */
+  --edge: #1d1a2b; /* the hard line round every box, and its shadow */
 
-  /**
-   * Terracotta, deepened from the #c4622d the direction started at.
-   *
-   * That value carries no small text in either direction: cream on it measures
-   * 4.09:1 and near-black 4.07:1, so a clay section could hold a heading and
-   * nothing else. This is the same hue at L*40, which puts page text on a clay
-   * block at 5.5:1 and clay text on the page at the same number, because
-   * contrast is symmetric. One token then serves as both the block ground and
-   * the accent.
-   */
-  --clay: #a0440f;
-  --clay-lit: #c4622d; /* the original, for large display type and fills only */
-
-  --plum: #3b2f45; /* deep block, and the studio's own ground */
-  --ink: #221c26; /* text */
-  --ink-soft: #5c5265; /* secondary text */
-
-  /** Sage at L*40 for the same reason clay moved: 5.8:1 on paper. */
-  --sage: #42644d;
-  --sage-lit: #5a7d64;
+  --ink: #1d1a2b; /* text */
+  --ink-soft: #3d3c37; /* secondary text: 9:1 on a box, 7.5:1 on the deepest card */
 
   /**
-   * Section grounds.
-   *
-   * Each band of the page owns its ground, and the text tokens travel with it,
-   * so a section is one class rather than a colour picked per element. Every
-   * pair below was measured against the ground it sits on rather than against
-   * the page: `--on-band-soft` on clay is 4.94:1 and on plum 6.54:1, so
-   * secondary copy stays readable inside a coloured block instead of becoming
-   * decoration.
-   *
-   * Dark does not invert them. Clay at #e08a54 is a light colour in the dark
-   * theme, and a whole section of it is a lamp pointed at the reader, so the
-   * clay band becomes a deep ember of the same hue and the plum band the
-   * darkest ground in the set. Three distinct grounds either way.
+   * Red, for the thing to press and the thing that is selected. Deep enough
+   * to carry small text at 7:1 on a box and 5.8:1 on the deepest card. The
+   * brighter one is for fills that carry no small text.
    */
-  --band-clay: var(--clay);
-  --band-clay-on: #f4efe6;
-  --band-clay-on-soft: #eae3d6;
-  --band-clay-accent: #f7d9bd;
+  --pop: #8f2416;
+  --pop-lit: #e0523f;
 
-  --band-plum: var(--plum);
-  --band-plum-on: #f4efe6;
-  --band-plum-on-soft: #c3b7cd;
-  --band-plum-accent: #eab486;
+  /** The green of the grass in shadow: the second accent, and a full meter. */
+  --mint: #264f2a;
+  --mint-lit: #5f9a44;
+
+  --deep: #1d1a2b;
+  --rose: #7a3f8f; /* kick lane */
+  --rust: #8f1f3a; /* errors */
+  --sun: #f2c84b; /* decoration only: never carries text */
+
+  --line: rgb(29 26 43 / 0.22); /* a rule between two things in one box */
+  --line-strong: rgb(29 26 43 / 0.7);
+  --track: #1d1a2b;
 
   /**
-   * The cassette on the landing page.
-   *
-   * The shell is a dark object in both themes and the label a cream sticker in
-   * both, because that is what the thing looks like; a cassette that inverts
-   * with the theme stops being an object and becomes a diagram. The label's ink
-   * is therefore fixed rather than themed, and measured against the label
-   * rather than the page: 13:1 for the name and 5.8:1 for the seed under it.
+   * Section grounds, for the few places a block changes colour. The text
+   * tokens travel with the ground, and every pair was measured against the
+   * ground it sits on.
    */
-  --deck-shell: #3b2f45;
-  --deck-shell-lit: #574764;
-  --deck-shell-dim: #2a2032;
-  --deck-label: #eae3d6;
-  --deck-label-ink: #221c26;
-  --deck-label-soft: #5c5265;
-  --deck-window: #17121f;
-  --deck-tape: #6f5847;
-  --deck-hub: #cdc2b1;
+  --band-pop: #8f2416;
+  --band-pop-on: #f2f0c9;
+  --band-pop-on-soft: #f6dcc9;
+  --band-pop-accent: #f2c84b;
 
-  --rose: #8c4a86; /* kick lane */
-  --rust: #97331b; /* errors stay warm and clear 4.5 on both grounds */
+  --band-deep: #1d1a2b;
+  --band-deep-on: #f2f0c9;
+  --band-deep-on-soft: #cfcdb0;
+  --band-deep-accent: #f2c84b;
 
-  --line: rgb(34 28 38 / 0.14); /* borders sit close to their surface */
-  --line-strong: rgb(34 28 38 / 0.28);
-  --track: #8d8296; /* slider track, clears 3:1 against card */
-
-  --shadow-lift: 0 1px 2px rgb(34 28 38 / 0.06), 0 8px 24px -12px rgb(34 28 38 / 0.18);
-
-  /**
-   * Which ground the current section is on. Every band class rewrites these
-   * four, so a heading inside a clay block and one on the page use the same
-   * class and land on the right colour without knowing where they are.
-   */
   --band: var(--paper);
   --on-band: var(--ink);
   --on-band-soft: var(--ink-soft);
-  --on-band-accent: var(--clay);
+  --on-band-accent: var(--pop);
 
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #17121f;
-    --card: #221a2c;
-    --card-high: #2b2137;
+    --field: #1c3b35;
+    --field-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Crect width='32' height='32' fill='%231c3b35'/%3E%3Cg fill='%2316302b'%3E%3Crect x='3' y='4' width='1' height='2'/%3E%3Crect x='14' y='9' width='1' height='2'/%3E%3Crect x='25' y='3' width='1' height='2'/%3E%3Crect x='8' y='20' width='1' height='2'/%3E%3Crect x='20' y='25' width='1' height='2'/%3E%3Crect x='29' y='17' width='1' height='2'/%3E%3C/g%3E%3Cg fill='%232b5a4b'%3E%3Crect x='6' y='12' width='1' height='1'/%3E%3Crect x='19' y='5' width='1' height='1'/%3E%3Crect x='27' y='27' width='1' height='1'/%3E%3Crect x='16' y='18' width='1' height='1'/%3E%3C/g%3E%3Crect x='22' y='13' width='1' height='1' fill='%23f2c84b'/%3E%3Crect x='5' y='24' width='1' height='1' fill='%23f2c84b'/%3E%3C/svg%3E");
+    --paper: #232036;
+    --card: #2d2a45;
+    --card-high: #383456;
+    --edge: #0b0a14;
 
-    --clay: #e08a54;
-    --clay-lit: #f0a678;
+    --ink: #f2f0c9;
+    --ink-soft: #d0ceb4;
 
-    --plum: #0e0a14;
-    --ink: #f0eae0;
-    --ink-soft: #a79bb5;
+    --pop: #ff9a85;
+    --pop-lit: #ff9a85;
+    --mint: #a8d96a;
+    --mint-lit: #c7ec94;
 
-    --sage: #8fbfa0;
-    --sage-lit: #a6d0b5;
+    --deep: #15131f;
+    --rose: #d9a5e8;
+    --rust: #ff9d85;
+    --sun: #f2c84b;
 
-    --band-clay: #241511;
-    --band-clay-on: #f0eae0;
-    --band-clay-on-soft: #b3a396;
-    --band-clay-accent: #e08a54;
+    --line: rgb(242 240 201 / 0.2);
+    --line-strong: rgb(242 240 201 / 0.6);
+    --track: #f2f0c9;
 
-    --band-plum: #0e0a14;
-    --band-plum-on: #f0eae0;
-    --band-plum-on-soft: #a79bb5;
-    --band-plum-accent: #e08a54;
+    --band-pop: #4a2136;
+    --band-pop-on: #f2f0c9;
+    --band-pop-on-soft: #d6cdb4;
+    --band-pop-accent: #ff9a85;
 
-    --deck-shell: #2b2137;
-    --deck-shell-lit: #443659;
-    --deck-shell-dim: #191322;
-    --deck-window: #0b0810;
-    --deck-hub: #b9ae9d;
-
-    --rose: #c79bc4;
-    --rust: #e09a76;
-
-    --line: rgb(240 234 224 / 0.12);
-    --line-strong: rgb(240 234 224 / 0.24);
-    --track: #7a6b90;
-
-    --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.7);
+    --band-deep: #15131f;
+    --band-deep-on: #f2f0c9;
+    --band-deep-on-soft: #b9b79a;
+    --band-deep-accent: #f2c84b;
 
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --paper: #17121f;
-  --card: #221a2c;
-  --card-high: #2b2137;
+  --field: #1c3b35;
+  --field-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Crect width='32' height='32' fill='%231c3b35'/%3E%3Cg fill='%2316302b'%3E%3Crect x='3' y='4' width='1' height='2'/%3E%3Crect x='14' y='9' width='1' height='2'/%3E%3Crect x='25' y='3' width='1' height='2'/%3E%3Crect x='8' y='20' width='1' height='2'/%3E%3Crect x='20' y='25' width='1' height='2'/%3E%3Crect x='29' y='17' width='1' height='2'/%3E%3C/g%3E%3Cg fill='%232b5a4b'%3E%3Crect x='6' y='12' width='1' height='1'/%3E%3Crect x='19' y='5' width='1' height='1'/%3E%3Crect x='27' y='27' width='1' height='1'/%3E%3Crect x='16' y='18' width='1' height='1'/%3E%3C/g%3E%3Crect x='22' y='13' width='1' height='1' fill='%23f2c84b'/%3E%3Crect x='5' y='24' width='1' height='1' fill='%23f2c84b'/%3E%3C/svg%3E");
+  --paper: #232036;
+  --card: #2d2a45;
+  --card-high: #383456;
+  --edge: #0b0a14;
 
-  --clay: #e08a54;
-  --clay-lit: #f0a678;
+  --ink: #f2f0c9;
+  --ink-soft: #d0ceb4;
 
-  --plum: #0e0a14;
-  --ink: #f0eae0;
-  --ink-soft: #a79bb5;
+  --pop: #ff9a85;
+  --pop-lit: #ff9a85;
+  --mint: #a8d96a;
+  --mint-lit: #c7ec94;
 
-  --sage: #8fbfa0;
-  --sage-lit: #a6d0b5;
+  --deep: #15131f;
+  --rose: #d9a5e8;
+  --rust: #ff9d85;
+  --sun: #f2c84b;
 
-  --band-clay: #241511;
-  --band-clay-on: #f0eae0;
-  --band-clay-on-soft: #b3a396;
-  --band-clay-accent: #e08a54;
+  --line: rgb(242 240 201 / 0.2);
+  --line-strong: rgb(242 240 201 / 0.6);
+  --track: #f2f0c9;
 
-  --band-plum: #0e0a14;
-  --band-plum-on: #f0eae0;
-  --band-plum-on-soft: #a79bb5;
-  --band-plum-accent: #e08a54;
+  --band-pop: #4a2136;
+  --band-pop-on: #f2f0c9;
+  --band-pop-on-soft: #d6cdb4;
+  --band-pop-accent: #ff9a85;
 
-  --deck-shell: #2b2137;
-  --deck-shell-lit: #443659;
-  --deck-shell-dim: #191322;
-  --deck-window: #0b0810;
-  --deck-hub: #b9ae9d;
-
-  --rose: #c79bc4;
-  --rust: #e09a76;
-
-  --line: rgb(240 234 224 / 0.12);
-  --line-strong: rgb(240 234 224 / 0.24);
-  --track: #7a6b90;
-
-  --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.7);
+  --band-deep: #15131f;
+  --band-deep-on: #f2f0c9;
+  --band-deep-on-soft: #b9b79a;
+  --band-deep-accent: #f2c84b;
 
   color-scheme: dark;
 }
 
 @theme inline {
-  /* ---- the palette, under its own names ---------------------------- */
-
+  --color-field: var(--field);
   --color-paper: var(--paper);
   --color-card: var(--card);
   --color-card-high: var(--card-high);
-  --color-clay: var(--clay);
-  --color-clay-lit: var(--clay-lit);
-  --color-plum: var(--plum);
+  --color-edge: var(--edge);
+  --color-pop: var(--pop);
+  --color-pop-lit: var(--pop-lit);
+  --color-deep: var(--deep);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
-  --color-sage: var(--sage);
-  --color-sage-lit: var(--sage-lit);
+  --color-mint: var(--mint);
+  --color-mint-lit: var(--mint-lit);
   --color-rose: var(--rose);
   --color-rust: var(--rust);
+  --color-sun: var(--sun);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-track: var(--track);
@@ -226,67 +190,148 @@
   --color-on-band-soft: var(--on-band-soft);
   --color-on-band-accent: var(--on-band-accent);
 
-  /* ---- type --------------------------------------------------------- */
+  /**
+   * One typeface, made of squares, in every voice. The four names survive
+   * because the pages ask for a display face, a body face, a hand and a mono
+   * by what the text is for; here they all answer with the same pixels.
+   */
+  --font-display: var(--font-pixel), ui-monospace, monospace;
+  --font-body: var(--font-pixel), ui-monospace, monospace;
+  --font-hand: var(--font-pixel), ui-monospace, monospace;
+  --font-mono: var(--font-pixel), ui-monospace, monospace;
 
-  --font-display: var(--font-fraunces), Georgia, serif;
-  --font-body: var(--font-karla), system-ui, sans-serif;
-  --font-mono: var(--font-space-mono), ui-monospace, monospace;
+  --text-display: clamp(2.5rem, 5vw, 4rem);
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: 0.01em;
+
+  --text-title: clamp(1.75rem, 3vw, 2.5rem);
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: 0.01em;
 
   /**
-   * One display moment per page, at a size that commits. Numerics stay small
-   * and monospaced; body copy runs larger than a dashboard would set it.
+   * Nothing small. A face made of squares has no thin strokes to fall back
+   * on, and below about fourteen pixels its letters start to fill in, so the
+   * two smallest steps of the scale are each moved up one.
    */
-  --text-display: clamp(3.5rem, 11vw, 8.75rem);
-  --text-display--line-height: 0.9;
-  --text-display--letter-spacing: -0.045em;
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.45;
 
-  --text-title: clamp(2rem, 4.5vw, 3.25rem);
-  --text-title--line-height: 1.02;
-  --text-title--letter-spacing: -0.025em;
-
-  --text-base: 1.0625rem; /* 17px */
-  --text-base--line-height: 1.65;
-  --text-lg: 1.1875rem; /* 19px */
-  --text-lg--line-height: 1.6;
+  --text-base: 1.125rem; /* 18px: a pixel face needs the room */
+  --text-base--line-height: 1.6;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.5;
 }
 
 html {
-  background: var(--paper);
+  background: var(--field);
 }
 
+/**
+ * The field. One 32-pixel tile of grass, drawn four times its size with hard
+ * edges, so each of its pixels is four of the screen's and lines up with the
+ * pixel art sitting on it.
+ */
 body {
-  background: var(--paper);
+  background-color: var(--field);
+  background-image: var(--field-tile);
+  background-size: 128px 128px;
+  image-rendering: pixelated;
   color: var(--ink);
   font-family: var(--font-body);
+  font-weight: 500;
+  -webkit-font-smoothing: none;
+}
+
+/**
+ * No rounded corners, anywhere. The pages were written with rounded classes
+ * all through them, and one soft corner on a pixel screen reads as a mistake;
+ * this is the one rule that cannot be allowed an exception.
+ */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+}
+
+/**
+ * Vector drawings lose their smoothing too. The chord strip's dots and the
+ * seed's mark are circles and arcs, and with their edges left hard they sit
+ * in a pixel screen as rough circles made of steps rather than as the one
+ * smooth thing on it.
+ */
+svg {
+  shape-rendering: crispEdges;
+}
+
+.font-display {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* -------------------------------------------------------- easy-read text */
+
+/**
+ * The pixel typeface, switched off.
+ *
+ * `data-font="plain"` is written by the easy-read button. It swaps the one
+ * custom property every font in the product is built from, so every heading,
+ * label and paragraph follows at once, and it undoes the two things that only
+ * suit a pixel face: forced capitals and unsmoothed edges. The pictures stay
+ * pixel art. The words become ordinary words.
+ */
+:root[data-font="plain"] {
+  --font-pixel: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+:root[data-font="plain"] body {
+  font-weight: 400;
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-font="plain"] .font-display {
+  text-transform: none;
+}
+
+/* ---------------------------------------------------------------- boxes */
+
+/**
+ * A box: where everything that is read lives.
+ *
+ * A flat ground, a hard dark edge, and a shadow that is a second box offset
+ * down and right. It is a game's dialog box, and it is also what guarantees
+ * contrast: text in a box is read against a colour that was chosen, not
+ * against grass.
+ */
+.box {
+  --band: var(--paper);
+  --on-band: var(--ink);
+  --on-band-soft: var(--ink-soft);
+  --on-band-accent: var(--pop);
+  background: var(--paper);
+  color: var(--ink);
+  border: 4px solid var(--edge);
+  box-shadow: 6px 6px 0 var(--edge);
+}
+
+/** A box inside a box: a shade down, with a thinner edge and no shadow. */
+.inset {
+  background: var(--card);
+  border: 3px solid var(--edge);
 }
 
 /* ------------------------------------------------------------- sections */
 
-/**
- * A band is a section with its own ground.
- *
- * The page is not one continuous surface. It runs paper, clay, plum, paper, and
- * each band paints its ground and rewrites the four `--on-band` tokens for
- * everything inside it. That is the difference between a site and an app
- * chrome: an app has one background and puts panels on it, and the moment every
- * section shares a ground the whole page reads as a dashboard.
- *
- * The tokens are set here rather than passed down as classes because a heading
- * should not have to know which band it landed in.
- *
- * Which set to reach for: `--on-band` where a surface can land on a coloured
- * ground, and the direct names — `--ink`, `--ink-soft`, `--clay` — where it
- * cannot. The landing page, the guide and the track pages move between four
- * grounds and take the first; the studio, the render queue and the library are
- * paper and card only, where the two sets resolve to the same values, and
- * naming the ground there would be indirection that never bends.
- */
 .band-paper {
   --band: var(--paper);
   --on-band: var(--ink);
   --on-band-soft: var(--ink-soft);
-  --on-band-accent: var(--clay);
+  --on-band-accent: var(--pop);
   background-color: var(--band);
   color: var(--on-band);
 }
@@ -295,154 +340,176 @@ body {
   --band: var(--card);
   --on-band: var(--ink);
   --on-band-soft: var(--ink-soft);
-  --on-band-accent: var(--clay);
+  --on-band-accent: var(--pop);
   background-color: var(--band);
   color: var(--on-band);
 }
 
-.band-clay {
-  --band: var(--band-clay);
-  --on-band: var(--band-clay-on);
-  --on-band-soft: var(--band-clay-on-soft);
-  --on-band-accent: var(--band-clay-accent);
+.band-pop {
+  --band: var(--band-pop);
+  --on-band: var(--band-pop-on);
+  --on-band-soft: var(--band-pop-on-soft);
+  --on-band-accent: var(--band-pop-accent);
   background-color: var(--band);
   color: var(--on-band);
 }
 
-.band-plum {
-  --band: var(--band-plum);
-  --on-band: var(--band-plum-on);
-  --on-band-soft: var(--band-plum-on-soft);
-  --on-band-accent: var(--band-plum-accent);
+.band-deep {
+  --band: var(--band-deep);
+  --on-band: var(--band-deep-on);
+  --on-band-soft: var(--band-deep-on-soft);
+  --on-band-accent: var(--band-deep-accent);
   background-color: var(--band);
   color: var(--on-band);
 }
+
+/* -------------------------------------------------------------- buttons */
 
 /**
- * The button, on whichever ground it landed on.
- *
- * `.btn-clay` is the accent as a lit surface, and it cannot be used inside a
- * clay band because it is the clay. This is the same shape in the band's own
- * text colour, so the primary action stays the brightest thing in the block
- * without needing a second accent hue per band.
+ * A button is a block with a thick underside. Pressing it pushes it down onto
+ * that underside: the block moves four pixels and the shadow goes, which is
+ * the whole of the animation and all a button made of squares needs.
  */
+.btn-pop,
+.btn-soft,
+.btn-round {
+  border: 3px solid var(--edge);
+  box-shadow: 0 4px 0 var(--edge);
+  font-weight: 700;
+  transition: none;
+}
+
+.btn-pop {
+  color: var(--paper);
+  background: var(--pop);
+}
+
+.btn-soft {
+  color: var(--ink);
+  background: var(--card);
+}
+
+.btn-pop:hover,
+.btn-soft:hover,
+.btn-round:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 var(--edge);
+}
+
+.btn-pop:active,
+.btn-soft:active,
+.btn-round:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
 .btn-band {
   color: var(--band);
   background: var(--on-band);
-  box-shadow: var(--shadow-lift);
+  border: 3px solid var(--edge);
 }
 
 .btn-band:hover {
   background: var(--on-band-accent);
-  color: var(--band);
-}
-
-/* ------------------------------------------------------------ material */
-
-/**
- * Texture, and why each theme gets its own.
- *
- * Grain over a dark ground reads as film. The same tile over a light ground
- * reads as dirt on the screen, so light gets a much fainter, coarser paper
- * tooth instead and dark keeps the film grain. Both are one tile fixed to the
- * viewport, so they behave like something in front of the page rather than
- * texture printed onto the content.
- */
-.grain {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
-  opacity: 0.02;
-  mix-blend-mode: multiply;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .grain {
-    opacity: 0.045;
-    mix-blend-mode: normal;
-  }
-}
-
-:root[data-theme="dark"] .grain {
-  opacity: 0.045;
-  mix-blend-mode: normal;
 }
 
 /**
- * The lamp, which only exists in the dark.
- *
- * It is light emerging from darkness, and there is nothing for it to emerge
- * from on a cream page: inverted it becomes a grey smear. In light mode the
- * warmth comes from the clay and plum blocks instead, so this paints nothing.
+ * The buttons in the corner: a picture, and its name where there is room.
+ * Forty-four pixels each way at the least, which is a fingertip.
  */
-.lamp-falloff {
-  background: none;
+.btn-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 0.6rem;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+/** The page you are on, and a switch that is on. */
+.btn-round[aria-current="page"],
+.btn-round[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--pop);
+}
+
+/** A small label with its own ground. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0.6rem;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--edge);
+}
+
+/* ----------------------------------------------------------- time of day */
+
+/**
+ * Words that belong to one time of day. A station is "Rooftop, dusk" at night
+ * and "Rooftop, cherry season" by day; both are in the markup and this shows
+ * one, so the server does not have to know what time it is.
+ */
+.only-night {
+  display: none;
+}
+
+.only-day {
+  display: inline;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lamp-falloff {
-    background:
-      radial-gradient(
-        120vw 85vh at 86% -12%,
-        rgb(242 206 126 / 0.075),
-        rgb(242 206 126 / 0.032) 38%,
-        transparent 72%
-      ),
-      radial-gradient(60vw 45vh at 104% -4%, rgb(242 206 126 / 0.05), transparent 60%),
-      radial-gradient(90vw 70vh at 10% 110%, rgb(143 191 160 / 0.022), transparent 65%);
+  :root:not([data-theme="light"]) .only-night {
+    display: inline;
   }
-}
 
-:root[data-theme="dark"] .lamp-falloff {
-  background:
-    radial-gradient(
-      120vw 85vh at 86% -12%,
-      rgb(242 206 126 / 0.075),
-      rgb(242 206 126 / 0.032) 38%,
-      transparent 72%
-    ),
-    radial-gradient(60vw 45vh at 104% -4%, rgb(242 206 126 / 0.05), transparent 60%),
-    radial-gradient(90vw 70vh at 10% 110%, rgb(143 191 160 / 0.022), transparent 65%);
-}
-
-/* Someone who has asked for more contrast should not be paying for texture. */
-@media (prefers-contrast: more) {
-  .grain {
+  :root:not([data-theme="light"]) .only-day {
     display: none;
   }
-
-  .lamp-falloff {
-    opacity: 0.35;
-  }
 }
 
-/**
- * The primary button: the accent as a lit surface rather than a flat fill.
- *
- * A single flat rectangle of accent colour is the thing that makes a page read
- * as a template. This is the same colour arriving from one corner and falling
- * off across the face, which is what a lit object does. The label is the page
- * ground, and the darkest point of the gradient still clears 4.5 against it.
- */
-.btn-clay {
-  color: var(--paper);
-  background: radial-gradient(140% 190% at 14% -60%, var(--clay-lit), var(--clay) 55%);
-  box-shadow: var(--shadow-lift);
+:root[data-theme="dark"] .only-night {
+  display: inline;
 }
 
-.btn-clay:hover {
-  background: radial-gradient(140% 190% at 14% -60%, var(--clay-lit), var(--clay) 75%);
+:root[data-theme="dark"] .only-day {
+  display: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .btn-clay {
-    color: var(--plum);
-  }
+/* ---------------------------------------------------------------- vinyl */
+
+/** A record, as a flat black square with a hole in it. Pixel art has no round. */
+.vinyl {
+  background: #15131f;
 }
 
-:root[data-theme="dark"] .btn-clay {
-  color: var(--plum);
+/* --------------------------------------------------------------- motion */
+
+/** One station's picture fading in over the last one. */
+.world-in {
+  animation: world-in 400ms steps(4) both;
 }
 
+@keyframes world-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/** A cursor: on, off, on, off, the way a game marks the thing you are on. */
+.blink {
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 
 /**
  * Which of a mark's two tints is painted.
@@ -456,10 +523,8 @@ body {
  * not fail loudly: a custom property is substituted at computed-value time on
  * the element that declares it, `--sigil-light` does not exist at the root, so
  * the property computes to the guaranteed-invalid value and every mark inherits
- * nothing. The `var(..., fallback)` under it then paints the fallback, which was
- * the dark tint — so the light theme was painting the dark set at 1.3:1 against
- * cream. Nothing catches that: the marks are decorative, so axe skips them, and
- * the contrast checker reads text.
+ * nothing. Nothing catches that: the marks are decorative, so axe skips them,
+ * and the contrast checker reads text.
  */
 [data-sigil] {
   color: var(--sigil-light);
@@ -478,58 +543,69 @@ body {
 /* ------------------------------------------------------------ controls */
 
 /**
- * One focus style everywhere, on a colour that clears 3:1 against every surface
- * it can land on. Never remove it. The whole studio is operable by keyboard.
+ * One focus style everywhere: a thick line in the accent, clear of the box it
+ * is round. Never remove it. The whole product is operable by keyboard.
  */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--clay);
-  outline-offset: 2px;
-  border-radius: 3px;
+  outline: 3px solid var(--pop);
+  outline-offset: 3px;
 }
 
 /**
- * Sliders are real range inputs. They are styled, but the element underneath is
- * the one the browser and the screen reader already understand.
+ * A slider is a meter you can push.
+ *
+ * The bar fills with green up to the knob, the way a health bar does, and the
+ * knob is a block. They are real range inputs: the fill is a background that
+ * stops at `--fill`, which each slider sets from its own value, and the
+ * element underneath is the one the browser and the screen reader already
+ * understand.
  */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 24px;
+  height: 28px;
   background: transparent;
   cursor: pointer;
 }
 
 input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
+  height: 16px;
+  border: 3px solid var(--edge);
+  background: linear-gradient(to right, var(--mint-lit) var(--fill, 50%), var(--card-high) var(--fill, 50%));
 }
 
 input[type="range"]::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
+  height: 10px;
+  border: 3px solid var(--edge);
+  background: var(--card-high);
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 10px;
+  background: var(--mint-lit);
 }
 
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
-  border-radius: 50%;
-  background: var(--ink);
-  border: 2px solid var(--paper);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+  width: 12px;
+  height: 26px;
+  margin-top: -8px;
+  background: var(--paper);
+  border: 3px solid var(--edge);
+}
+
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  background: var(--pop-lit);
 }
 
 input[type="range"]::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--ink);
-  border: 2px solid var(--paper);
+  width: 8px;
+  height: 20px;
+  background: var(--paper);
+  border: 3px solid var(--edge);
 }
 
 input[type="range"]:disabled {
@@ -539,7 +615,8 @@ input[type="range"]:disabled {
 
 /**
  * Anything that moves on its own stops moving when the reader has asked for
- * that. The playhead still tracks the audio; it just jumps rather than glides.
+ * that. The pixel pictures are painted by script, and the script paints one
+ * still frame instead; this covers what is left to CSS.
  */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -550,6 +627,31 @@ input[type="range"]:disabled {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/**
+ * Somebody who has asked their system for more contrast gets it here too:
+ * secondary text becomes full-strength text, the faint rules between things
+ * become solid ones, and the grass loses its pattern so nothing sits on
+ * texture.
+ */
+@media (prefers-contrast: more) {
+  :root {
+    --ink-soft: var(--ink);
+    --line: var(--edge);
+    --line-strong: var(--edge);
+    --field-tile: none;
+  }
+}
+
+/** The same, when it was asked for with the page's own pause button. */
+:root[data-motion="still"] *,
+:root[data-motion="still"] *::before,
+:root[data-motion="still"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 .sr-only {
@@ -579,7 +681,7 @@ input[type="range"]:disabled {
   position: fixed;
   top: 1rem;
   left: 1rem;
-  z-index: 50;
+  z-index: 60;
   width: auto;
   height: auto;
   margin: 0;
@@ -588,7 +690,6 @@ input[type="range"]:disabled {
   clip: auto;
   clip-path: none;
   white-space: nowrap;
-  border-radius: 4px;
   background: var(--card-high);
   color: var(--ink);
 }

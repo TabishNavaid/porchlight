@@ -19,6 +19,8 @@ import { getPack, packToSpec } from "@/styles";
 import { SAMPLE_RATE } from "@/engine/spec";
 import { parseSeed, seedToHex } from "@/engine/rng";
 import { renderTrack } from "@/render/offline";
+
+import { loadRecordingsFromDisk } from "./lib/load-recordings";
 import { MemoryWavTarget } from "@/render/wav";
 
 function arg(name: string, fallback: string): string {
@@ -27,6 +29,8 @@ function arg(name: string, fallback: string): string {
 }
 
 async function main(): Promise<void> {
+  // The recorded instruments, or this renders the computed stand-ins instead.
+  loadRecordingsFromDisk();
   const id = arg("pack", "chillhop");
   const pack = getPack(id);
   if (!pack) throw new Error(`no pack "${id}"`);

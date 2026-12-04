@@ -7,7 +7,7 @@
  * moving the way a jazz set does.
  */
 
-import { BASS_VOICE, KEYS_VOICE, MELODY_VOICE } from "@/engine/voices";
+import { REAL_UPRIGHT, REAL_UPRIGHT_BASS, REAL_VIBRAPHONE } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -23,9 +23,10 @@ export const CAFE_JAZZ: StylePack = {
   kitId: "brushed",
 
   instruments: {
-    keys: KEYS_VOICE,
-    melody: MELODY_VOICE,
-    bass: BASS_VOICE,
+    keys: REAL_UPRIGHT,
+    // Vibes take the tune, which is what a small café band has that a bedroom producer does not.
+    melody: REAL_VIBRAPHONE,
+    bass: REAL_UPRIGHT_BASS,
   },
 
   voicing: "close",
@@ -35,6 +36,6 @@ export const CAFE_JAZZ: StylePack = {
   moodIds: ["two-sugars", "late-library"],
   arc: "wandering",
   mix: { drums: 58 },
-  /** Measured -22.92 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: 0.9,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -1.1,
 };

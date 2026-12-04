@@ -3,9 +3,10 @@
  *
  * axe computes a background by walking the style chain, which is the right
  * answer for a flat fill and the wrong one here: every surface in this app sits
- * under a fixed grain tile at 0.045 and two lamp radials, and neither is in any
- * element's own background. A page can pass axe and still put 4.3:1 text under
- * the bright corner of the lamp.
+ * under a fixed grain tile, and the landing page sets its headline straight
+ * onto a drawn sky with stars and clouds moving across it. None of that is in
+ * any element's own background. A page can pass axe and still put 4.3:1 text
+ * over a cloud.
  *
  * So this measures instead of computing. Every glyph is made transparent and
  * the page is photographed a screenful at a time; what is left in the image is
@@ -36,6 +37,17 @@ const VIEWPORT = { width: 1280, height: 900 };
 
 /** Sampled positions per line box. Enough to find the grain's worst pixel. */
 const MAX_SAMPLES = 240;
+
+/**
+ * How much of each screenful repeats the one before it.
+ *
+ * The nav is a pill that stays at the top of the viewport, so at any scroll
+ * position a strip of the page is underneath it and cannot be read. A line that
+ * is covered in one screenful is skipped there (see `covered` below), and the
+ * overlap is what guarantees it is photographed again, uncovered, in the next.
+ * It has to be taller than the nav; it is twice that.
+ */
+const OVERLAP = 160;
 
 interface TextRun {
   id: number;
@@ -177,13 +189,16 @@ async function main(): Promise<void> {
 
     /**
      * Hide the glyphs, keep everything else. SVG text is covered separately
-     * because it paints through `fill`.
+     * because it paints through `fill`. An underline goes with the glyphs: it
+     * is drawn by the text, inside the text's own line box, and left visible
+     * it is photographed as the "background" of the link it belongs to.
      */
     await page.addStyleTag({
       content: `*, *::before, *::after {
         color: transparent !important;
         -webkit-text-fill-color: transparent !important;
         text-shadow: none !important;
+        text-decoration-color: transparent !important;
         caret-color: transparent !important;
       }
       svg text, svg tspan { fill: transparent !important; }`,
@@ -194,12 +209,12 @@ async function main(): Promise<void> {
     const worst = new Map<number, { ratio: number; at: [number, number] }>();
 
     /**
-     * A screenful at a time rather than one full-page image. The grain is fixed
-     * to the viewport and the lamp radials are sized in vw/vh, so a full-page
-     * capture paints them once across the whole document and asks a question no
-     * reader ever asks.
+     * A screenful at a time rather than one full-page image. The grain, the
+     * nav and the landing page's world are fixed to the viewport, so a
+     * full-page capture paints them once across the whole document and asks a
+     * question no reader ever asks.
      */
-    for (let scroll = 0; scroll < Math.max(pageHeight, 1); scroll += VIEWPORT.height) {
+    for (let scroll = 0; scroll < Math.max(pageHeight, 1); scroll += VIEWPORT.height - OVERLAP) {
       await page.evaluate((top) => window.scrollTo(0, top), scroll);
       await page.waitForTimeout(100);
       const offset = await page.evaluate(() => window.scrollY);
@@ -213,6 +228,25 @@ async function main(): Promise<void> {
        * sampling the button's rectangle reads that dot as the background behind
        * the text and reports 1.0:1. A range over the element's own text nodes
        * covers the glyphs and nothing else.
+       *
+       * A line that something else is painted over is left out of this
+       * screenful. Text under the sticky nav is not being read against the nav:
+       * it is not being read at all, and measuring it reports the nav's own
+       * colours as its background — 1.0:1 against the active link's pill, for
+       * a paragraph that is fine. The page is asked what is on top at nine
+       * points over the line, and the line counts only if every one of them is
+       * the text's own element, something inside it, or something it is
+       * inside. What the nav casts is another matter: its shadow is not an
+       * element, so a line passing under the shadow is still measured, darkened
+       * ground and all.
+       *
+       * Two limits, both deliberate. The hit test ignores anything with
+       * `pointer-events: none`, which is what the grain is, so the grain is
+       * still photographed over the text and still measured. And text that is
+       * itself inert to the pointer cannot be hit-tested, so it is never
+       * treated as covered. A line skipped here is seen again in the next
+       * screenful's overlap; one that is covered everywhere is counted and
+       * reported below rather than silently dropped.
        */
       const boxes = await page.evaluate(() => {
         const found: { id: number; x: number; y: number; width: number; height: number }[] = [];
@@ -220,15 +254,57 @@ async function main(): Promise<void> {
 
         for (const element of Array.from(document.querySelectorAll("[data-contrast-id]"))) {
           const id = Number(element.getAttribute("data-contrast-id"));
+          const inert = getComputedStyle(element).pointerEvents === "none";
 
           for (const node of Array.from(element.childNodes)) {
             if (node.nodeType !== Node.TEXT_NODE) continue;
             if (!(node.textContent ?? "").trim()) continue;
 
             range.selectNodeContents(node);
-            for (const rect of Array.from(range.getClientRects())) {
+            for (const whole of Array.from(range.getClientRects())) {
+              /**
+               * Only the part of the line that is actually on show. A line box
+               * is where the text would be, and a scrolling list or a
+               * truncated label cuts some of that off: the fourth station in a
+               * list three rows tall has a line box that runs out through the
+               * bottom of the list and over its border. Measuring the cut-off
+               * part reads the border as the background of text nobody can
+               * see, so the box is trimmed to every ancestor that clips.
+               */
+              let [left, top, right, bottom] = [whole.left, whole.top, whole.right, whole.bottom];
+              for (let up = element as Element | null; up && up !== document.body; up = up.parentElement) {
+                const style = getComputedStyle(up);
+                if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+                const box = up.getBoundingClientRect();
+                const [x0, y0] = [box.left + up.clientLeft, box.top + up.clientTop];
+                left = Math.max(left, x0);
+                top = Math.max(top, y0);
+                right = Math.min(right, x0 + up.clientWidth);
+                bottom = Math.min(bottom, y0 + up.clientHeight);
+              }
+              const rect = { left, top, bottom, width: right - left, height: bottom - top };
+
               if (rect.width < 2 || rect.height < 2) continue;
               if (rect.bottom <= 0 || rect.top >= window.innerHeight) continue;
+
+              if (!inert) {
+                // The top and bottom edges as well as the middle: a line that
+                // is half under the nav has its middle clear and its top row
+                // of pixels painted in the nav's colours.
+                let covered = false;
+                for (const down of [1, rect.height / 2, rect.height - 1]) {
+                  const y = Math.min(window.innerHeight - 1, Math.max(0, rect.top + down));
+                  for (const across of [0.1, 0.5, 0.9]) {
+                    const x = Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width * across));
+                    const top = document.elementFromPoint(x, y);
+                    if (top && top !== element && !element.contains(top) && !top.contains(element)) {
+                      covered = true;
+                    }
+                  }
+                }
+                if (covered) continue;
+              }
+
               found.push({ id, x: rect.left, y: rect.top, width: rect.width, height: rect.height });
             }
           }
@@ -283,10 +359,16 @@ async function main(): Promise<void> {
     const short = results.filter((result) => result.ratio < result.threshold);
     failures += short.length;
 
+    // Text that was never photographed uncovered: off-screen, zero-sized, or
+    // under something in every screenful. Reported so that a new overlay
+    // hiding a paragraph shows up as a number here instead of as a pass.
+    const unseen = runs.length - results.length;
+
     console.log(
       `${`${theme} ${target.name}`.padEnd(20)} ${String(results.length).padStart(3)} runs   ` +
       `worst ${results[0] ? results[0].ratio.toFixed(2) : "n/a"}:1   ` +
-      `${short.length === 0 ? "all clear" : `${short.length} below threshold`}`,
+      `${short.length === 0 ? "all clear" : `${short.length} below threshold`}` +
+      `${unseen > 0 ? `   (${unseen} never on show)` : ""}`,
     );
 
     for (const result of short.slice(0, 10)) {

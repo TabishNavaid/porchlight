@@ -23,13 +23,14 @@ import { composeBar, type BarEvents } from "./compose";
 import { getMood } from "./moods";
 import { densityLevelDb } from "./feels";
 import { getFxProfile, saturationCurve, type FxProfile } from "./fx";
-import { LOG_DRUM_DEGREES } from "./kits";
+import { getDrumKit, LOG_DRUM_DEGREES } from "./kits";
+import { drumTakesAt, RECORDED_DRUM_VOICES, TEXTURE_RECORDINGS, textureAt } from "./recordings";
 import { buildCrackle, buildDrumKit, buildImpulse, buildRain, buildVinylNoise, type DrumVoice } from "./samples";
 import { phraseAt } from "./phrases";
 import { noteRng, Stream, type Rng } from "./rng";
 import { barSecondsAtBpm, getArrangement, sectionAtBar, type Arrangement } from "./sections";
 import type { MixSpec, TrackSpec } from "./spec";
-import { midiToFreq } from "./theory";
+import { keyRootPc, midiToFreq } from "./theory";
 import { buildVoice, DEFAULT_INSTRUMENTS, type InstrumentSpec, type Voice } from "./voices";
 
 /** Seconds of reverb and delay tail to let ring out past the last note. */
@@ -40,6 +41,9 @@ const MASTER_TRIM_DB = 0;
 
 /** Playback rates for the three copies of each drum voice. */
 const DRUM_RATES = [0.985, 1, 1.017];
+
+/** Seconds to -40 dB past which a kick is heard as a note and gets tuned. */
+const KICK_HAS_A_PITCH = 0.5;
 
 /**
  * Slack added to the computed overhang. Covers rounding and the odd note held
@@ -69,6 +73,17 @@ export function overhangFor(arrangement: Arrangement, voices: readonly Voice[]):
  * a second.
  */
 const LEAD_SECONDS = 0.5;
+
+/**
+ * How close to the audio clock a live window may be asked to start before it
+ * is treated as late. The audio thread runs a few render quanta ahead of the
+ * `currentTime` the page can read, so a start time a few milliseconds away has
+ * in practice already gone.
+ */
+const LATE_GUARD_SECONDS = 0.03;
+
+/** Fade applied where a late window is joined part-way through. */
+const LATE_FADE_SECONDS = 0.004;
 
 /** Channels of the pre-mix buffer, and where each one is routed. */
 const CH_MELODIC = 0;
@@ -105,6 +120,15 @@ export interface GraphOptions {
    * costs real time on every segment.
    */
   preallocateTextures?: boolean;
+  /**
+   * The graph is playing against a running clock rather than being rendered.
+   *
+   * Only live playback sets it. It lets the mixer join a window part-way
+   * through when the window reaches it after its start time, instead of
+   * playing the whole of it late. An offline render has no clock to be late
+   * against, never sets this, and is untouched by it.
+   */
+  realtime?: boolean;
   /**
    * Which voice plays which part. Defaults to `DEFAULT_INSTRUMENTS`; a style
    * pack supplies its own. Partial, so a caller can swap one part (usually the
@@ -205,6 +229,29 @@ function makeBuffer(channels: Float32Array[], sampleRate: number): AudioBuffer {
   return buffer;
 }
 
+/**
+ * A recorded texture as a stereo pair, or undefined if it is not loaded.
+ *
+ * The recording is mono. The right channel is the same loop half a loop
+ * later, so the two sides are never playing the same crackle at the same
+ * moment and the noise sits around the music instead of in the middle of it.
+ */
+function recordedTexture(id: string, sampleRate: number): Float32Array[] | undefined {
+  const left = textureAt(id, sampleRate);
+  if (!left) return undefined;
+  const half = left.length >> 1;
+  const right = new Float32Array(left.length);
+  right.set(left.subarray(half), 0);
+  right.set(left.subarray(0, half), left.length - half);
+  return [left, right];
+}
+
+function sumOfSquares(data: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+  return sum;
+}
+
 function resample(data: Float32Array, rate: number): Float32Array {
   if (rate === 1) return data;
   const length = Math.max(1, Math.floor(data.length / rate));
@@ -287,6 +334,8 @@ export class OneShotMixer {
      */
     private readonly overhangSeconds: number,
     destinations: Tone.InputNode[],
+    /** Playing against a running clock. See `GraphOptions.realtime`. */
+    private readonly realtime = false,
   ) {
     this.leadSamples = Math.round(LEAD_SECONDS * sampleRate);
     const ctx = Tone.getContext();
@@ -399,15 +448,51 @@ export class OneShotMixer {
     source.channelCountMode = "explicit";
     source.channelInterpretation = "discrete";
     source.connect(this.splitter);
-    source.start(Math.max(0, this.bufferStart));
-    this.nodes.add(source);
-    // Dropping the reference is what lets the buffer go. `onended` fires once a
-    // window has played out, which for a live graph is a second or two after
-    // the bar it belongs to.
-    source.onended = () => {
+    const startAt = Math.max(0, this.bufferStart);
+    const skip = this.realtime
+      ? Math.ceil((ctx.currentTime + LATE_GUARD_SECONDS - startAt) * this.sampleRate)
+      : 0;
+    if (skip <= 0) {
+      source.start(startAt);
+    } else if (skip < frames) {
+      /**
+       * The window arrived after it was due to start.
+       *
+       * Asked to start in the past, a source starts now, from its first sample,
+       * so the whole bar sounds late by however much it missed by and runs over
+       * the top of the next one. That is a stumble every time the page is busy
+       * for a moment, and every bar when the tab is in the background and its
+       * timers are held to once a second.
+       *
+       * So a late window is joined where the clock already is, a whole number
+       * of samples in, which keeps every note on the sample it was written
+       * to. What is lost is what has already gone by, and a window opens with
+       * half a second of lead-in that is almost always silent, so that much
+       * lateness costs nothing that can be heard. The short fade is for the
+       * case where it lands in sound.
+       */
+      const fade = Math.min(Math.round(LATE_FADE_SECONDS * this.sampleRate), frames - skip);
+      for (let c = 0; c < MIX_CHANNELS; c++) {
+        const channel = buffer.getChannelData(c);
+        for (let i = 0; i < fade; i++) channel[skip + i] *= i / fade;
+      }
+      source.start(startAt + skip / this.sampleRate, skip / this.sampleRate);
+    }
+
+    if (skip < frames) {
+      this.nodes.add(source);
+      // Dropping the reference is what lets the buffer go. `onended` fires once
+      // a window has played out, which for a live graph is a second or two
+      // after the bar it belongs to.
+      source.onended = () => {
+        source.disconnect();
+        this.nodes.delete(source);
+      };
+    } else {
+      // Late by more than its own length: nothing of it is left to play, so it
+      // is never started, and never held.
       source.disconnect();
-      this.nodes.delete(source);
-    };
+    }
 
     if (!final && frames < this.data[0].length) {
       this.carry = this.data.map((channel) => Float32Array.from(channel.subarray(frames)));
@@ -546,6 +631,40 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   /* ---- drums (not ducked; they cause the ducking) --------------------- */
 
   const kit = buildDrumKit(spec.seed, sampleRate, spec.kitId);
+
+  /**
+   * Drums that have a pitch are tuned to the track's key.
+   *
+   * The log drum is built at A and plays a scale, so in any key but the one
+   * it happened to suit it was playing a tune in A minor over chords in
+   * something else. It is moved, the shorter way round, to where its scale is
+   * the key's own.
+   *
+   * A long kick has a note too. The 808's is a second of 45 Hz under a bass
+   * line; left where it was built it sits a semitone off the bass in some
+   * keys, which is heard as the low end being out of tune rather than as a
+   * drum. It is moved to
+   * the key's root or fifth, whichever is nearer, which is never more than
+   * three semitones and so never changes what kind of kick it is. Short kicks
+   * are left alone: under about half a second the ear hears a thump, not a
+   * pitch, so in practice this is the 808.
+   */
+  const keyPc = keyRootPc(spec.key);
+  // Its five notes are a minor pentatonic. Rooted on the key's sixth degree
+  // that is the same five notes as the key's own pentatonic scale, which is
+  // the one the melody is in, so the two play out of one set of notes.
+  const logShift = ((keyPc + 18) % 12) - 6;
+  const kick = getDrumKit(spec.kitId).kick;
+  let kickTune = 1;
+  if (kick.bodyDecay >= KICK_HAS_A_PITCH) {
+    const built = Math.round(69 + 12 * Math.log2(kick.baseFreq / 440));
+    const offsets = [0, 1, -1, 2, -2, 3, -3];
+    const move = offsets.find((offset) => {
+      const pc = (((built + offset - keyPc) % 12) + 12) % 12;
+      return pc === 0 || pc === 7;
+    }) ?? 0;
+    kickTune = Math.pow(2, move / 12);
+  }
   // Three slightly detuned copies of each voice, so repeated hits are not
   // stamped out identically. Resampling once costs nothing; doing it per hit
   // with playbackRate would mean a node per hit.
@@ -560,8 +679,35 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
      * with a different grain.
      */
     drumVariants[voice] = voice === "logdrum"
-      ? LOG_DRUM_DEGREES.map((semitones) => resample(kit[voice], Math.pow(2, semitones / 12)))
-      : DRUM_RATES.map((rate) => resample(kit[voice], rate));
+      ? LOG_DRUM_DEGREES.map((semitones) => resample(kit[voice], Math.pow(2, (semitones + logShift) / 12)))
+      : DRUM_RATES.map((rate) => resample(kit[voice], voice === "kick" ? rate * kickTune : rate));
+  }
+
+  /**
+   * A real kit, where the station has one and it has been loaded.
+   *
+   * Each recorded take replaces the computed copies of its drum. The takes are
+   * different hits by a drummer rather than one hit detuned three ways, so the
+   * rotation that used to disguise a repeated sample now plays three real
+   * ones. Every take is brought to the energy of the computed drum it stands
+   * in for: that level was set so that changing kit is not changing volume,
+   * and a recording should not undo it.
+   */
+  const realKit = getDrumKit(spec.kitId).recording;
+  const takes = realKit ? drumTakesAt(realKit.id, sampleRate, realKit.rate) : undefined;
+  if (takes) {
+    for (const voice of RECORDED_DRUM_VOICES) {
+      const recorded = takes[voice];
+      if (!recorded || recorded.length === 0) continue;
+      const wanted = sumOfSquares(kit[voice]);
+      drumVariants[voice] = recorded.map((take) => {
+        const have = sumOfSquares(take);
+        const gain = have > 0 && wanted > 0 ? Math.min(8, Math.max(0.1, Math.sqrt(wanted / have))) : 1;
+        const out = new Float32Array(take.length);
+        for (let i = 0; i < take.length; i++) out[i] = take[i] * gain;
+        return out;
+      });
+    }
   }
 
   const drumBus = new Tone.Gain(faderGain(mix.drums, -8));
@@ -582,13 +728,20 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   const vinylGain = new Tone.Gain(faderGain(mix.tapeDust, -26));
   vinylGain.connect(textureBus);
   if (mix.tapeDust > 0 || options.preallocateTextures) {
-    const vinylBuffer = makeBuffer(buildVinylNoise(spec.seed, sampleRate, 8), sampleRate);
+    // A real record's surface if one has been loaded, the computed one if not.
+    const vinylBuffer = makeBuffer(
+      recordedTexture(TEXTURE_RECORDINGS.vinyl, sampleRate) ?? buildVinylNoise(spec.seed, sampleRate, 8),
+      sampleRate,
+    );
     loops.push(startLoop(vinylBuffer, vinylGain, timeOffset));
   }
 
   let rainGain: Tone.Gain | null = null;
   if (mix.rain > 0 || options.preallocateTextures) {
-    const rainBuffer = makeBuffer(buildRain(spec.seed, sampleRate, 10), sampleRate);
+    const rainBuffer = makeBuffer(
+      recordedTexture(TEXTURE_RECORDINGS.rain, sampleRate) ?? buildRain(spec.seed, sampleRate, 10),
+      sampleRate,
+    );
     rainGain = new Tone.Gain(faderGain(mix.rain, -18));
     rainGain.connect(textureBus);
     loops.push(startLoop(rainBuffer, rainGain, timeOffset));
@@ -609,7 +762,9 @@ export function buildGraph(spec: TrackSpec, options: GraphOptions = {}): Graph {
   };
 
   const overhang = overhangFor(arrangement, [voices.keys, voices.melody, voices.bass]);
-  const mixer = new OneShotMixer(sampleRate, windowSeconds, overhang, [melodicBus, drumBus, crackleBus]);
+  const mixer = new OneShotMixer(
+    sampleRate, windowSeconds, overhang, [melodicBus, drumBus, crackleBus], options.realtime ?? false,
+  );
 
   const graph: Graph = {
     spec,

@@ -24,6 +24,10 @@ import { describe, expect, it } from "vitest";
 
 import { HERO_SEED, HERO_TIMELINE } from "@/content/hero-timeline";
 import { buildHeroTimeline, CANONICAL_SEED } from "../scripts/hero-timeline";
+import { loadRecordingsFromDisk } from "../scripts/lib/load-recordings";
+
+// The picture is drawn from the track as it plays, recorded instruments and all.
+loadRecordingsFromDisk();
 
 describe("the hero timeline", () => {
   it("is the seed the generator uses", () => {

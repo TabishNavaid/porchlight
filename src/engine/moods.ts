@@ -1,13 +1,28 @@
 /**
  * The chord banks.
  *
- * Design principle: none of these use the progression every lofi generator
- * reaches for (Imaj7 - vi7 - ii7 - V7, or the descending IVmaj7 - iii7 - ii7 -
- * Imaj7 run). Each bank instead commits to one harmonic idea and stays with it,
- * because a 60-minute track built on a single convincing idea wears better than
- * one built on four familiar chords.
+ * Design principle: every chord in every bank is built from the notes of one
+ * major scale, the one on the track's key. That is how the music this imitates
+ * is written. Lofi took its harmony from jazz records: the two-five-one, the
+ * one-six-two-five, the four-three-two-one walking down, played as sevenths
+ * and ninths. Those progressions never leave the key, which is why a melody
+ * drawn from the same scale sits over all of them, and why nothing in them
+ * sounds like a wrong note.
+ *
+ * An earlier set of banks avoided those progressions on purpose, to be less
+ * familiar. They were less familiar. They also moved between unrelated
+ * scales from bar to bar, so the melody, the bass and a tuned drum each had a
+ * different idea of what key the bar was in, and the result was heard as
+ * clashing rather than as character. Familiar is what the genre is.
+ *
+ * Each bank keeps one character: which chord feels like home (the one for a
+ * bright bank, the six for a grey one), and how the bass moves. `tests/
+ * engine.test.ts` holds the rule: a chord that reaches outside the key's major
+ * scale fails the build.
  *
  * Degrees are semitones above the key root, so every bank transposes anywhere.
+ * In C: 0 is C major, 2 is D minor, 4 is E minor, 5 is F major, 7 is G
+ * dominant, 9 is A minor.
  */
 
 import type { ChordSymbol } from "./theory";
@@ -41,167 +56,159 @@ export interface Mood {
 
 export const MOODS: Record<MoodId, Mood> = {
   /**
-   * Quartal harmony and modal planing. Chords stacked in fourths have no third,
-   * so they refuse to say major or minor; sliding them around the Dorian mode
-   * moves without ever resolving. There is no dominant chord anywhere in the
-   * bank, which is why it never sounds like it is going somewhere.
+   * The two-five-one. The cadence lofi inherited from jazz, and the default
+   * for a reason: each chord leans into the next, and the last one lets go.
    */
   "late-library": {
     id: "late-library",
     label: "Late Library",
-    blurb: "Open, unhurried, slightly hollow. Nothing resolves, so nothing demands attention.",
-    idea: "Fourth-stacked chords planed through Dorian, with no dominant chord to pull anywhere.",
+    blurb: "Warm and unhurried. Each chord leans into the next, and the third one is home.",
+    idea: "The jazz two-five-one in sevenths and ninths, with the six chord to turn it round.",
     bpm: [62, 74],
     brightness: 0.45,
     density: 0.4,
     progressions: [
-      [{ deg: 0, q: "min11" }, { deg: 10, q: "maj7s11" }, { deg: 5, q: "min9" }, { deg: 3, q: "maj69" }],
-      [{ deg: 0, q: "quartal" }, { deg: 5, q: "quartal" }, { deg: 7, q: "quartal" }, { deg: 3, q: "quartal" }],
-      [{ deg: 0, q: "min9" }, { deg: 2, q: "min7" }, { deg: 10, q: "maj9" }, { deg: 5, q: "min11" }],
+      [{ deg: 2, q: "min9" }, { deg: 7, q: "dom13" }, { deg: 0, q: "maj9" }, { deg: 9, q: "min7" }],
+      [{ deg: 2, q: "min9" }, { deg: 7, q: "dom9" }, { deg: 0, q: "maj9" }, { deg: 0, q: "maj69" }],
+      [{ deg: 9, q: "min9" }, { deg: 2, q: "min9" }, { deg: 7, q: "dom13" }, { deg: 0, q: "maj9" }],
     ],
   },
 
   /**
-   * Aeolian with the flat sixth and flat seventh doing all the work, plus a
-   * minor-major seventh that sits there unresolved. The fifth degree is absent
-   * from the bank entirely, so the music has no cadence available to it.
+   * Home is the six chord, the relative minor, and the dominant is softened to
+   * a suspension so nothing ever pushes. Minor without being a sad song.
    */
   overcast: {
     id: "overcast",
     label: "Overcast",
     blurb: "Grey and low. Minor, but never sad enough to be dramatic about it.",
-    idea: "Natural minor leaning on bVI and bVII, with the dominant chord removed so it cannot cadence.",
+    idea: "Centred on the relative minor, falling to the four and the one, with the five left suspended.",
     bpm: [60, 70],
     brightness: 0.28,
     density: 0.35,
     progressions: [
-      [{ deg: 0, q: "min9" }, { deg: 8, q: "maj7" }, { deg: 10, q: "maj7" }, { deg: 0, q: "minMaj7" }],
-      [{ deg: 0, q: "min7" }, { deg: 5, q: "min7" }, { deg: 8, q: "maj9" }, { deg: 3, q: "maj7" }],
-      [{ deg: 8, q: "maj7" }, { deg: 10, q: "dom7s11" }, { deg: 0, q: "min9" }, { deg: 0, q: "min6" }],
+      [{ deg: 9, q: "min9" }, { deg: 5, q: "maj9" }, { deg: 0, q: "maj9" }, { deg: 7, q: "sus9" }],
+      [{ deg: 9, q: "min9" }, { deg: 2, q: "min9" }, { deg: 5, q: "maj7" }, { deg: 4, q: "min7" }],
+      [{ deg: 9, q: "min9" }, { deg: 4, q: "min7" }, { deg: 5, q: "maj9" }, { deg: 5, q: "maj69" }],
     ],
   },
 
   /**
-   * Chromatic mediants: roots a major third apart. Two such chords share a note
-   * or two but belong to different keys, so the shift is warm and slightly
-   * surprising rather than functional. Nothing here is a ii-V.
+   * The bright ones: one-six-two-five, one-six-four-five, and the
+   * four-five-three-six that Japanese pop made famous. Home is the one chord
+   * and every bar steps away from it and back.
    */
   "two-sugars": {
     id: "two-sugars",
     label: "Two Sugars",
     blurb: "Warm and slightly sweet. Each change lifts a little without going anywhere obvious.",
-    idea: "Chromatic mediants — roots a major third apart — so every move is a colour change, not a cadence.",
+    idea: "Major-key turnarounds: one-six-two-five, one-six-four-five and four-five-three-six.",
     bpm: [68, 80],
     brightness: 0.7,
     density: 0.55,
     progressions: [
-      [{ deg: 0, q: "maj9" }, { deg: 8, q: "maj9" }, { deg: 4, q: "maj7" }, { deg: 0, q: "maj69" }],
-      [{ deg: 0, q: "maj69" }, { deg: 9, q: "min9" }, { deg: 5, q: "maj7s11" }, { deg: 8, q: "maj9" }],
-      [{ deg: 0, q: "maj7" }, { deg: 3, q: "maj7" }, { deg: 8, q: "maj9" }, { deg: 1, q: "maj7s11" }],
+      [{ deg: 0, q: "maj9" }, { deg: 9, q: "min9" }, { deg: 2, q: "min9" }, { deg: 7, q: "dom13" }],
+      [{ deg: 0, q: "maj9" }, { deg: 9, q: "min7" }, { deg: 5, q: "maj9" }, { deg: 7, q: "sus9" }],
+      [{ deg: 5, q: "maj9" }, { deg: 7, q: "dom9" }, { deg: 4, q: "min7" }, { deg: 9, q: "min9" }],
     ],
   },
 
   /**
-   * A bass line walking down by semitone under upper structures that keep
-   * changing quality. The ear follows the descending line and accepts almost
-   * any chord placed on top of it, which is what makes it feel like motion.
+   * The bass walks down the scale a step at a time. Four-three-two-one is the
+   * other progression every lofi record has, and its whole character is that
+   * descent.
    */
   "night-bus": {
     id: "night-bus",
     label: "Night Bus",
     blurb: "Moving, a bit noir. The low notes step downwards the whole way.",
-    idea: "A chromatically descending bass line with shifting chord qualities stacked over it.",
+    idea: "Descending bass lines through the key: four-three-two-one and six-five-four-three.",
     bpm: [66, 76],
     brightness: 0.33,
     density: 0.5,
     progressions: [
-      [{ deg: 0, q: "min9" }, { deg: 11, q: "maj7s11" }, { deg: 10, q: "dom9" }, { deg: 9, q: "halfdim" }],
-      [{ deg: 0, q: "min7" }, { deg: 11, q: "dom7b9" }, { deg: 10, q: "maj7" }, { deg: 9, q: "min7" }],
-      [{ deg: 0, q: "minMaj7" }, { deg: 11, q: "maj7" }, { deg: 10, q: "min9" }, { deg: 8, q: "maj9" }],
+      [{ deg: 5, q: "maj9" }, { deg: 4, q: "min7" }, { deg: 2, q: "min9" }, { deg: 0, q: "maj9" }],
+      [{ deg: 9, q: "min9" }, { deg: 7, q: "dom9" }, { deg: 5, q: "maj9" }, { deg: 4, q: "min7" }],
+      [{ deg: 5, q: "maj9" }, { deg: 4, q: "min7" }, { deg: 2, q: "min9" }, { deg: 7, q: "dom13" }],
     ],
   },
 
   /**
-   * Suspended chords moved in parallel. With the third removed there is nothing
-   * to tell you whether you are in a major or a minor key, so the progression
-   * reads as pure shape. Parallel motion is normally avoided; here it is
-   * deliberate.
+   * Chords with their deciding note left out or doubled by a neighbour:
+   * suspended and added-ninth shapes on the one, four and five. Nothing says
+   * major or minor very loudly, so it floats.
    */
   "paper-cranes": {
     id: "paper-cranes",
     label: "Paper Cranes",
-    blurb: "Light and weightless. Neither happy nor sad — the notes that would decide are missing.",
-    idea: "Parallel suspended chords with no thirds, so the harmony never commits to major or minor.",
+    blurb: "Light and weightless. Neither happy nor sad, and in no hurry to decide.",
+    idea: "Suspended and added-ninth chords on the one, four and five, with the third mostly left out.",
     bpm: [64, 74],
     brightness: 0.62,
     density: 0.3,
     progressions: [
-      [{ deg: 0, q: "sus2" }, { deg: 5, q: "sus2" }, { deg: 7, q: "sus2" }, { deg: 2, q: "sus2" }],
-      [{ deg: 0, q: "sus9" }, { deg: 10, q: "sus2" }, { deg: 5, q: "sus4" }, { deg: 3, q: "sus2" }],
-      [{ deg: 0, q: "sus2" }, { deg: 2, q: "sus2" }, { deg: 7, q: "sus9" }, { deg: 5, q: "sus2" }],
+      [{ deg: 0, q: "add9" }, { deg: 5, q: "add9" }, { deg: 9, q: "min11" }, { deg: 7, q: "sus9" }],
+      [{ deg: 0, q: "sus2" }, { deg: 7, q: "sus4" }, { deg: 5, q: "add9" }, { deg: 5, q: "maj69" }],
+      [{ deg: 5, q: "add9" }, { deg: 0, q: "add9" }, { deg: 7, q: "sus9" }, { deg: 9, q: "min11" }],
     ],
   },
 
   /**
-   * Bossa-adjacent, except every dominant chord has been swapped for the chord
-   * a tritone away. The two share their third and seventh, so the harmony still
-   * works, but the roots now slide down by a semitone instead of leaping a
-   * fifth, which is the sound of a lounge rather than a jazz standard.
+   * Two chords, back and forth. A vamp is the smoothest thing harmony can do:
+   * there is no progression to follow, only a slow rocking between two rooms.
    */
   "slow-elevator": {
     id: "slow-elevator",
     label: "Slow Elevator",
-    blurb: "Smooth, faintly lounge. It keeps sliding sideways by the smallest possible step.",
-    idea: "Tritone substitutions everywhere, so dominant chords fall by a semitone instead of a fifth.",
+    blurb: "Smooth, faintly lounge. Two chords rocking back and forth, going nowhere pleasantly.",
+    idea: "Two-chord vamps: one and four, two and five, each held for a bar and repeated.",
     bpm: [70, 82],
     brightness: 0.55,
     density: 0.6,
     progressions: [
-      [{ deg: 2, q: "min9" }, { deg: 8, q: "dom7s11" }, { deg: 0, q: "maj69" }, { deg: 6, q: "dom7s11" }],
-      [{ deg: 0, q: "maj7" }, { deg: 6, q: "dom7s11" }, { deg: 5, q: "min9" }, { deg: 1, q: "dom7s11" }],
-      [{ deg: 9, q: "min9" }, { deg: 3, q: "dom7s11" }, { deg: 2, q: "min7" }, { deg: 8, q: "dom7s11" }],
+      [{ deg: 0, q: "maj9" }, { deg: 5, q: "maj9" }, { deg: 0, q: "maj9" }, { deg: 5, q: "maj7s11" }],
+      [{ deg: 2, q: "min9" }, { deg: 7, q: "dom13" }, { deg: 2, q: "min9" }, { deg: 7, q: "dom9" }],
+      [{ deg: 0, q: "maj69" }, { deg: 2, q: "min9" }, { deg: 0, q: "maj69" }, { deg: 2, q: "min11" }],
     ],
   },
 
   /**
-   * Two major-seventh-sharp-eleven chords a whole tone apart share six of their
-   * seven notes, so moving between them changes the light without changing the
-   * room. The bank drifts along the whole-tone scale and deliberately never
-   * lands on a chord with a perfect fourth in it.
+   * Home is the four chord, which is the Lydian sound: the key's brightest
+   * chord treated as the place to rest. The changes are small and keep
+   * returning to it, so they barely register.
    */
   "chalk-dust": {
     id: "chalk-dust",
     label: "Chalk Dust",
-    blurb: "Hazy and wide. The changes are so close together they read as one long chord.",
-    idea: "Lydian chords drifting by whole tones, sharing almost every note, so harmony becomes texture.",
+    blurb: "Hazy and wide. The changes barely register, and it never quite lands.",
+    idea: "Centred on the four chord with its raised fourth, drifting to the one and three and back.",
     bpm: [58, 68],
     brightness: 0.6,
     density: 0.25,
     progressions: [
-      [{ deg: 0, q: "maj7s11" }, { deg: 2, q: "maj7s11" }, { deg: 0, q: "maj7s11" }, { deg: 10, q: "maj7s11" }],
-      [{ deg: 0, q: "maj7s11" }, { deg: 2, q: "maj69" }, { deg: 4, q: "min9" }, { deg: 2, q: "maj7s11" }],
-      [{ deg: 0, q: "maj9" }, { deg: 2, q: "maj7s11" }, { deg: 7, q: "sus2" }, { deg: 10, q: "maj7s11" }],
+      [{ deg: 5, q: "maj7s11" }, { deg: 0, q: "maj9" }, { deg: 5, q: "maj9" }, { deg: 0, q: "maj69" }],
+      [{ deg: 5, q: "maj9" }, { deg: 4, q: "min7" }, { deg: 5, q: "maj7s11" }, { deg: 7, q: "sus9" }],
+      [{ deg: 5, q: "maj9" }, { deg: 9, q: "min9" }, { deg: 5, q: "maj7s11" }, { deg: 0, q: "maj9" }],
     ],
   },
 
   /**
-   * A pedal point: the bass holds the tonic through the whole progression while
-   * unrelated chords walk over the top. Because the low note never moves, the
-   * upper harmony is heard as colour rather than as a change of key, and quite
-   * distant chords become usable.
+   * A pedal: the bass holds the six while the chords above it change. Every
+   * chord here contains or sits a sixth above that note, so the held bass
+   * never rubs against what is moving over it.
    */
   "wet-pavement": {
     id: "wet-pavement",
     label: "Wet Pavement",
-    blurb: "Still and dark, with something shifting above it. The low note barely moves.",
-    idea: "A tonic pedal in the bass with unrelated chords walking over it, so motion becomes colour.",
+    blurb: "Still and dark underneath, with something slowly changing above it.",
+    idea: "The bass holds the relative minor's root while the four, one and two chords pass over it.",
     bpm: [60, 70],
     brightness: 0.35,
     density: 0.45,
     progressions: [
-      [{ deg: 0, q: "min9" }, { deg: 5, q: "maj69", bass: 0 }, { deg: 10, q: "maj7s11", bass: 0 }, { deg: 3, q: "maj9", bass: 0 }],
-      [{ deg: 0, q: "min11" }, { deg: 7, q: "min7", bass: 0 }, { deg: 8, q: "maj7", bass: 0 }, { deg: 0, q: "min6" }],
-      [{ deg: 0, q: "min9" }, { deg: 2, q: "min7", bass: 0 }, { deg: 5, q: "maj9", bass: 0 }, { deg: 10, q: "dom9", bass: 0 }],
+      [{ deg: 9, q: "min9" }, { deg: 5, q: "maj7", bass: 9 }, { deg: 0, q: "maj9", bass: 9 }, { deg: 2, q: "min7", bass: 9 }],
+      [{ deg: 9, q: "min9" }, { deg: 0, q: "maj9", bass: 9 }, { deg: 5, q: "maj7", bass: 9 }, { deg: 9, q: "min11" }],
+      [{ deg: 9, q: "min11" }, { deg: 2, q: "min7", bass: 9 }, { deg: 0, q: "maj9", bass: 9 }, { deg: 5, q: "maj9", bass: 9 }],
     ],
   },
 };

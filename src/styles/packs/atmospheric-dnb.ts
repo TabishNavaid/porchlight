@@ -16,7 +16,7 @@
  * of sitting as a sine under the kick.
  */
 
-import { FM_HOLLOW, KEYS_FM_VOICE, PAD_GLASS } from "@/engine/voices";
+import { FM_HOLLOW, PAD_GLASS, REAL_ELECTRIC_PIANO } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -35,7 +35,7 @@ export const ATMOSPHERIC_DNB: StylePack = {
 
   instruments: {
     keys: PAD_GLASS,
-    melody: KEYS_FM_VOICE,
+    melody: REAL_ELECTRIC_PIANO,
     // Harmonicity 1 at index 3, sustaining at half. The sidebands on the
     // fundamental put the bass above the kick rather than under it. Every other
     // pack uses the wavetable bass; this one needs the harmonics.
@@ -56,6 +56,6 @@ export const ATMOSPHERIC_DNB: StylePack = {
   // sixteenths into each other and the result reads as atmosphere with no
   // rhythm in it.
   mix: { space: 48, drums: 74 },
-  /** Measured -21.77 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: -0.2,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -0.4,
 };

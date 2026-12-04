@@ -2,8 +2,14 @@
 
 import { useEffect, useState } from "react";
 
+import { PixelIcon } from "@/pixel/PixelIcon";
+
 /**
- * Light and dark, as an explicit choice that outlives the tab.
+ * Day and night, as an explicit choice that outlives the tab.
+ *
+ * The theme is the time of day in every world: night puts the stars out and
+ * the windows on, day brings the sun up. Underneath it is still a light theme
+ * and a dark one, and it is stored and announced as such.
  *
  * Three states exist and only two of them are reachable from here. With nothing
  * stored, the operating system decides through `prefers-color-scheme`; pressing
@@ -23,11 +29,16 @@ export const THEME_KEY = "porchlight-theme";
  * because anything module-shaped arrives after the first paint it exists to
  * prevent.
  *
+ * It restores the two display preferences as well — paused movement and
+ * easy-read text — for the same reason: a page that starts moving and then
+ * stops, or draws in one typeface and then another, has already done the
+ * thing the reader asked it not to.
+ *
  * `?theme=dark` applies for that load without being stored. It exists so a tool
  * driving a fresh browser profile can measure a theme it has no way to click
  * into, and it makes a link to a particular theme work.
  */
-export const THEME_BOOT = `(function(){try{var q=new URLSearchParams(location.search).get("theme");var t=q==="light"||q==="dark"?q:localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t}}catch(e){}})()`;
+export const THEME_BOOT = `(function(){try{var d=document.documentElement,q=new URLSearchParams(location.search).get("theme");var t=q==="light"||q==="dark"?q:localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t==="light"||t==="dark"){d.dataset.theme=t}if(localStorage.getItem("porchlight-motion")==="still"){d.dataset.motion="still"}if(localStorage.getItem("porchlight-font")==="plain"){d.dataset.font="plain"}}catch(e){}})()`;
 
 type Theme = "light" | "dark";
 
@@ -65,20 +76,16 @@ export function ThemeToggle() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={swap}
-        className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full border border-line-strong px-3 text-xs text-ink-soft transition-colors hover:border-clay hover:text-ink"
-      >
+      <button type="button" onClick={swap} title={label} className="btn-round">
         {/*
-          The icon is decorative and the word is not. A sun alone would leave a
-          screen reader with an unlabelled button, and colour alone would leave
-          a monochrome display with nothing.
+          The theme is the time of day, so the button shows which it is: a sun
+          or a moon. The picture is decorative and the words behind it are not;
+          a moon alone would leave a screen reader with an unlabelled button.
         */}
-        <span aria-hidden className="mr-2 text-sm leading-none">
-          {theme === "dark" ? "☾" : "☀"}
+        <PixelIcon name={theme === "dark" ? "moon" : "sun"} />
+        <span className="max-xl:sr-only">
+          {theme === null ? "Theme" : theme === "dark" ? "Night" : "Day"}
         </span>
-        {theme === null ? "Theme" : theme === "dark" ? "Dark" : "Light"}
         <span className="sr-only">. {label}</span>
       </button>
       {/*
@@ -87,7 +94,7 @@ export function ThemeToggle() {
         reliably read back.
       */}
       <span aria-live="polite" className="sr-only">
-        {theme === null ? "" : `${theme === "dark" ? "Dark" : "Light"} theme`}
+        {theme === null ? "" : `${theme === "dark" ? "Night: dark" : "Day: light"} theme`}
       </span>
     </>
   );

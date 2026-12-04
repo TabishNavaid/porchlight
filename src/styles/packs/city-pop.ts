@@ -6,7 +6,7 @@
  * point. Glassy FM in a high register is the chorused electric piano.
  */
 
-import { BASS_VOICE, FM_GLASS, MELODY_VOICE } from "@/engine/voices";
+import { FM_WOODY, REAL_ELECTRIC_BASS, REAL_ELECTRIC_PIANO } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -22,9 +22,19 @@ export const CITY_POP: StylePack = {
   kitId: "house",
 
   instruments: {
-    keys: FM_GLASS,
-    melody: MELODY_VOICE,
-    bass: BASS_VOICE,
+    /**
+     * The tine electric piano, which is the instrument the blurb promises.
+     *
+     * This was `FM_GLASS`, whose partials are tuned to the square root of two
+     * so that nothing lines up with anything. That is a fine sound for one
+     * note. Under five-note ninth chords it is ten clashing overtones, and it
+     * is what made this station sound out of tune once its chords were real
+     * ones.
+     */
+    keys: REAL_ELECTRIC_PIANO,
+    // A rounder FM voice for the tune, an octave of harmonics and no more.
+    melody: FM_WOODY,
+    bass: REAL_ELECTRIC_BASS,
   },
 
   voicing: "close",
@@ -34,6 +44,6 @@ export const CITY_POP: StylePack = {
   moodIds: ["two-sugars", "late-library"],
   arc: "gentle",
   mix: { melody: 66, keys: 78 },
-  /** Measured -23.97 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: 2,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: 0.8,
 };

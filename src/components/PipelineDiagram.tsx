@@ -14,7 +14,7 @@ export function PipelineDiagram() {
     { label: "Seed", detail: "one number" },
     { label: "Chords", detail: "a mood bank" },
     { label: "Notes", detail: "per bar" },
-    { label: "Voices", detail: "synthesised" },
+    { label: "Voices", detail: "the instruments" },
     { label: "Effects", detail: "room, tape" },
     { label: "Segments", detail: "one minute each" },
     { label: "File", detail: "a WAV on disk" },
@@ -34,7 +34,7 @@ export function PipelineDiagram() {
         viewBox="-84 0 784 120"
         className="w-full"
         role="img"
-        aria-label="A diagram of the pipeline: a seed, drawn as its own mark, becomes chords, then notes, then synthesised voices, then effects, then one-minute segments, then a WAV file on disk. The seed feeds every stage that makes a choice."
+        aria-label="A diagram of the pipeline: a seed, drawn as its own mark, becomes chords, then notes, then the instruments that play them, then effects, then one-minute segments, then a WAV file on disk. The seed feeds every stage that makes a choice."
       >
         {stages.map((stage, index) => {
           const x = 8 + index * 99;
@@ -119,7 +119,7 @@ export function PipelineDiagram() {
         {/* The seed reaches past the first box: every decision comes from it. */}
         <path
           d="M 50 30 C 50 8, 350 8, 350 8 C 350 8, 650 8, 650 30"
-          className="fill-none stroke-[var(--clay)]"
+          className="fill-none stroke-[var(--pop)]"
           strokeWidth={1}
           strokeDasharray="3 4"
         />

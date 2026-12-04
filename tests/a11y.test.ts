@@ -310,13 +310,76 @@ describe("accessibility", () => {
   }, 120_000);
 
   /**
+   * Movement can be stopped from the page itself.
+   *
+   * The picture on the landing page moves for as long as the page is open,
+   * and WCAG 2.2.2 asks that anything which does that can be paused by the
+   * person looking at it. The system's reduced-motion setting is not that:
+   * most people do not know it exists. So there is a button, it says it is
+   * pressed, the picture stops changing, and the choice is still in force
+   * after a reload.
+   */
+  it("pauses everything that moves from a button on the page", async () => {
+    const page = await open("/");
+    try {
+      const picture = () => page.evaluate(
+        () => (document.querySelector("main canvas") as HTMLCanvasElement).toDataURL(),
+      );
+      const button = page.getByRole("button", { name: "Pause movement" });
+      await button.click();
+      expect(await button.getAttribute("aria-pressed")).toBe("true");
+
+      await page.waitForTimeout(400);
+      const before = await picture();
+      await page.waitForTimeout(1500);
+      expect(await picture()).toBe(before);
+
+      await page.reload({ waitUntil: "networkidle" });
+      expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe("still");
+    } finally {
+      // The context is shared, and so is its storage: leave it as it was found.
+      await page.evaluate(() => localStorage.removeItem("porchlight-motion"));
+      await page.close();
+    }
+  }, 120_000);
+
+  /**
+   * The words are available in an ordinary typeface.
+   *
+   * A face made of squares is the look of the thing and is also harder to
+   * read than a plain one. The easy-read button swaps it everywhere at once,
+   * and keeps it swapped.
+   */
+  it("offers every word in a plain typeface", async () => {
+    const page = await open("/guide");
+    try {
+      const face = () => page.evaluate(
+        () => getComputedStyle(document.querySelector("h1") as Element).fontFamily,
+      );
+      expect(await face()).toMatch(/pixel/i);
+
+      const button = page.getByRole("button", { name: "Easy-read text" });
+      await button.click();
+      expect(await button.getAttribute("aria-pressed")).toBe("true");
+      expect(await face()).not.toMatch(/pixel/i);
+
+      await page.reload({ waitUntil: "networkidle" });
+      expect(await face()).not.toMatch(/pixel/i);
+    } finally {
+      await page.evaluate(() => localStorage.removeItem("porchlight-font"));
+      await page.close();
+    }
+  }, 120_000);
+
+  /**
    * The hero holds still when it has been asked to.
    *
-   * The cassette is the one thing in the product that moves on its own before
-   * anybody presses anything, so it is the one most likely to be forgotten
-   * when the reduced-motion rule is written. A `prefers-reduced-motion` media
-   * query cannot cover it either: the movement is an animation frame writing
-   * attributes, not a CSS transition.
+   * The picture is the one thing in the product that moves before anybody
+   * presses anything — clouds, weather, the record — so it is the one most
+   * likely to be forgotten when the reduced-motion rule is written. A
+   * `prefers-reduced-motion` media query cannot cover it: the movement is a
+   * script repainting a canvas, not a CSS transition, so the script has to
+   * paint one still frame instead and this checks that it does.
    */
   it("holds the hero still under reduced motion", async () => {
     const still = await browser.newContext({
@@ -327,8 +390,8 @@ describe("accessibility", () => {
     try {
       await page.goto(`${url}/`, { waitUntil: "networkidle", timeout: 60_000 });
       const frame = () => page.evaluate(() => ({
-        reel: document.querySelector('[data-reel="0"]')?.getAttribute("transform"),
-        spool: document.querySelector('[data-spool="0"]')?.getAttribute("r"),
+        // The picture is pixels, so the picture itself is what is compared.
+        picture: (document.querySelector("main canvas") as HTMLCanvasElement | null)?.toDataURL(),
         meters: Array.from(document.querySelectorAll("[data-meter]"))
           .map((bar) => (bar as HTMLElement).style.transform).join(),
       }));
@@ -336,8 +399,9 @@ describe("accessibility", () => {
       await page.waitForTimeout(1500);
       expect(await frame()).toEqual(before);
       // Still at rest rather than at zero: a hero that is not moving should
-      // still look like a hero.
+      // still look like a hero, with its meters up and its picture painted.
       expect(before.meters).toContain("scaleY(");
+      expect(before.picture?.length ?? 0).toBeGreaterThan(2000);
     } finally {
       await still.close();
     }

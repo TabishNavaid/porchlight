@@ -22,7 +22,9 @@ import { getArrangement, timeAtBar } from "@/engine/sections";
 import { SAMPLE_RATE } from "@/engine/spec";
 import { renderBars } from "@/render/offline";
 import { floatToInt16Interleaved, wavHeader } from "@/render/wav";
-import { PACKS, packToSpec } from "@/styles";
+import { PACKS, stationSpec } from "@/styles";
+
+import { loadRecordingsFromDisk } from "./lib/load-recordings";
 
 const GAP_SECONDS = 2;
 
@@ -32,6 +34,8 @@ function arg(name: string, fallback: string): string {
 }
 
 async function main(): Promise<void> {
+  // The recorded instruments, so the level measured is the level heard.
+  loadRecordingsFromDisk();
   const seconds = Number(arg("seconds", "30"));
   const seed = parseSeed(arg("seed", "3f2a91c"));
   await mkdir("out/packs", { recursive: true });
@@ -41,14 +45,20 @@ async function main(): Promise<void> {
   const levels: { name: string; rms: number; peak: number }[] = [];
 
   for (const pack of PACKS) {
-    const spec = packToSpec(pack, seed, { minutes: 6 });
+    // The track the radio would play for this seed, so the level measured is
+    // the level heard: the station's own key, tempo and chord bank.
+    const spec = stationSpec(pack, seed, { minutes: 6 });
     const arrangement = getArrangement(spec);
     const barSeconds = timeAtBar(arrangement, 1) - timeAtBar(arrangement, 0);
     // Whole bars, so every segment starts on a downbeat whatever the tempo.
     const bars = Math.max(2, Math.round(seconds / barSeconds));
+    // From the first part with the whole band in. A short track opens with an
+    // intro of chords alone, and thirty seconds of that measures the intro.
+    const full = arrangement.sections.find((section) => !section.rest && !section.noBass);
+    const fromBar = full?.startBar ?? 0;
 
     const started = Date.now();
-    const channels = await renderBars(spec, 0, bars, SAMPLE_RATE, 3, {
+    const channels = await renderBars(spec, fromBar, bars, SAMPLE_RATE, 3, {
       instruments: pack.instruments,
     });
     const wanted = Math.min(channels[0].length, Math.round(seconds * SAMPLE_RATE));

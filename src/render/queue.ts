@@ -19,6 +19,9 @@ import { sigilTint } from "@/components/SeedSigil";
 
 import { FileSystemWavTarget, supportsFileSystemAccess, writeSidecar, writeText } from "./fs-target";
 import { metadataFileName, trackMetadataText } from "./metadata";
+import { instrumentsFor } from "@/styles";
+import { ensureRecordings } from "@/lib/load-recordings";
+
 import { planChunks, renderTrack, type RenderProgress } from "./offline";
 import { createAudioProcessor } from "./worker-processor";
 import { MemoryWavTarget, type WavTarget } from "./wav";
@@ -201,7 +204,12 @@ export class RenderQueue {
         target = new MemoryWavTarget(2, SAMPLE_RATE);
       }
 
+      // The file should be the track that was heard, recorded instruments
+      // included, so they are fetched before a note is rendered.
+      await ensureRecordings(job.spec);
       const report = await renderTrack(job.spec, target, {
+        // The pack's own voices, so the file is the track that was heard.
+        graphOptions: { instruments: instrumentsFor(job.spec) },
         signal: this.abort.signal,
         processor,
         resumeFromFrame: resumeFrom,
@@ -221,7 +229,7 @@ export class RenderQueue {
           if (phase === "render") job.framesWritten = progress.framesDone;
           this.message =
             progress.phase === "render"
-              ? `Rendering ${job.name} — segment ${progress.chunk + 1} of ${progress.chunks}`
+              ? `Rendering ${job.name}, segment ${progress.chunk + 1} of ${progress.chunks}`
               : `Setting the level on ${job.name}`;
           this.emit();
           // Persist occasionally rather than every segment; a crash costs at
@@ -279,7 +287,7 @@ export class RenderQueue {
        */
       if (job.video && directory && supportsFileSystemAccess()) {
         try {
-          this.message = `${job.name} — encoding video`;
+          this.message = `${job.name}: encoding video`;
           this.emit();
           const [{ encodeStillMp4 }, { sigilStillPng }] = await Promise.all([
             import("./video"),
@@ -296,7 +304,7 @@ export class RenderQueue {
             durationSeconds: sidecar.audio.durationSeconds,
             signal: this.abort?.signal,
             onProgress: ({ fraction }) => {
-              this.message = `${job.name} — encoding video ${Math.round(fraction * 100)}%`;
+              this.message = `${job.name}: encoding video ${Math.round(fraction * 100)}%`;
               this.emit();
             },
           });
@@ -309,7 +317,7 @@ export class RenderQueue {
           // A failed encode must not lose the audio. The WAV, the sidecar and
           // the description are already on disk and the track is finished; this
           // says what went wrong and leaves the job done.
-          this.message = `${job.name} — the audio is fine, the MP4 failed: `
+          this.message = `${job.name}: the audio is fine, the MP4 failed: `
             + `${videoError instanceof Error ? videoError.message : String(videoError)}`;
           this.emit();
         }

@@ -100,7 +100,7 @@ export function LibraryClient() {
       const writable = await (await directory.getFileHandle(name, { create: true })).createWritable();
       await writable.write(mp4);
       await writable.close();
-      setNotice(`Wrote ${name} — ${(mp4.size / 1e6).toFixed(1)} MB, ready to upload.`);
+      setNotice(`Wrote ${name} (${(mp4.size / 1e6).toFixed(1)} MB), ready to upload.`);
     } catch (error) {
       setNotice(`Could not make the MP4: ${(error as Error).message}`);
     } finally {
@@ -133,14 +133,15 @@ export function LibraryClient() {
   }, []);
 
   return (
-    <main className="band-paper mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pb-16 pt-14">
-      <h1 className="font-display text-title tracking-tight">Library</h1>
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-16 pt-5 sm:px-8">
+      <div className="box flex flex-col px-5 pb-12 pt-6">
+      <h1 className="font-display text-display text-ink">Library</h1>
       <p className="mt-4 max-w-[68ch] text-lg leading-[1.7] text-ink-soft">
         Everything you have rendered, with the loudness we actually measured in the finished
-        file. The audio lives in your folder — this is the index, not a copy.
+        file. The audio lives in your folder. This page is only the index.
       </p>
 
-      <p aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm text-clay">
+      <p aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm text-pop">
         {notice}
       </p>
 
@@ -151,7 +152,7 @@ export function LibraryClient() {
             <GlossaryTip id="mp4" />
           </span>
           <span>{still ? still.name : "each track's own mark"}</span>
-          <label className="min-h-[24px] cursor-pointer text-sage underline decoration-dotted underline-offset-4 hover:text-ink">
+          <label className="min-h-[24px] cursor-pointer text-mint underline decoration-dotted underline-offset-4 hover:text-ink">
             Use my own image
             <input
               type="file"
@@ -164,7 +165,7 @@ export function LibraryClient() {
             <button
               type="button"
               onClick={() => setStill(null)}
-              className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
+              className="min-h-[24px] text-mint underline decoration-dotted underline-offset-4 hover:text-ink"
             >
               Back to the mark
             </button>
@@ -177,7 +178,7 @@ export function LibraryClient() {
       ) : tracks.length === 0 ? (
         <p className="mt-10 max-w-[56ch] text-ink-soft">
           Nothing here yet.{" "}
-          <Link href="/studio" className="text-sage underline">
+          <Link href="/studio" className="text-mint underline">
             Make something in the studio
           </Link>{" "}
           and send it to the render queue.
@@ -228,7 +229,7 @@ export function LibraryClient() {
                     </span>
                     {stale ? (
                       <span
-                        className="rounded-sm border border-rust/50 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-rust"
+                        className="rounded-sm border border-rust/50 px-1.5 py-0.5 font-mono text-xs uppercase tracking-[0.12em] text-rust"
                         title={`Made by engine ${track.sidecar.engine}; this is ${ENGINE_VERSION}`}
                       >
                         engine {track.sidecar.engine}
@@ -246,31 +247,31 @@ export function LibraryClient() {
                   <div className="pb-5 pl-[3.75rem]">
                     <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-4">
                       <div>
-                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">
+                        <dt className="flex items-center gap-1 font-mono text-xs uppercase tracking-[0.14em] text-ink-soft">
                           Loudness
                           <GlossaryTip id="lufs" />
                         </dt>
-                        <dd className={`font-mono ${onTarget ? "text-sage" : "text-clay"}`}>
+                        <dd className={`font-mono ${onTarget ? "text-mint" : "text-pop"}`}>
                           {track.integratedLufs.toFixed(2)} LUFS
                         </dd>
                       </div>
                       <div>
-                        <dt className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">
+                        <dt className="flex items-center gap-1 font-mono text-xs uppercase tracking-[0.14em] text-ink-soft">
                           True peak
                           <GlossaryTip id="true-peak" />
                         </dt>
                         <dd className="font-mono">{track.truePeakDb.toFixed(2)} dBTP</dd>
                       </div>
                       <div>
-                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">Seed</dt>
+                        <dt className="font-mono text-xs uppercase tracking-[0.14em] text-ink-soft">Seed</dt>
                         <dd className="font-mono">{seedToHex(track.spec.seed)}</dd>
                       </div>
                       <div>
-                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">Key and tempo</dt>
+                        <dt className="font-mono text-xs uppercase tracking-[0.14em] text-ink-soft">Key and tempo</dt>
                         <dd className="font-mono">{track.spec.key} · {track.spec.bpm} bpm</dd>
                       </div>
                       <div className="col-span-2 sm:col-span-4">
-                        <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-soft">File</dt>
+                        <dt className="font-mono text-xs uppercase tracking-[0.14em] text-ink-soft">File</dt>
                         <dd className="truncate font-mono text-xs">
                           {track.folderName ? `${track.folderName}/` : ""}{track.fileName}
                         </dd>
@@ -285,7 +286,7 @@ export function LibraryClient() {
                       <button
                         type="button"
                         onClick={() => play(track)}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
+                        className="min-h-[24px] text-mint underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
                         Play the file
                       </button>
@@ -294,12 +295,12 @@ export function LibraryClient() {
                           packId: track.spec.packId, key: track.spec.key, bpm: track.spec.bpm,
                         })}
                         label="Copy track link"
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
+                        className="min-h-[24px] text-mint underline decoration-dotted underline-offset-4 hover:text-ink"
                       />
                       <button
                         type="button"
                         onClick={() => copyDescription(track)}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
+                        className="min-h-[24px] text-mint underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
                         Copy the description
                       </button>
@@ -307,13 +308,13 @@ export function LibraryClient() {
                         type="button"
                         onClick={() => makeVideo(track)}
                         disabled={encoding !== null}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink disabled:text-ink-soft disabled:no-underline"
+                        className="min-h-[24px] text-mint underline decoration-dotted underline-offset-4 hover:text-ink disabled:text-ink-soft disabled:no-underline"
                       >
                         {encoding?.id === track.id ? encoding.message : "Make an MP4"}
                       </button>
                       <Link
                         href={`/studio?${specToQuery(track.spec)}`}
-                        className="min-h-[24px] text-sage underline decoration-dotted underline-offset-4 hover:text-ink"
+                        className="min-h-[24px] text-mint underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
                         Open in the studio
                       </Link>
@@ -345,8 +346,8 @@ export function LibraryClient() {
                     {stale ? (
                       <p className="mt-2 max-w-[70ch] text-xs text-rust">
                         This file was made by engine {track.sidecar.engine}. The engine is now{" "}
-                        {ENGINE_VERSION}, and the same seed no longer produces the same audio —
-                        rendering it again gives a different track, not a longer copy of this one.
+                        {ENGINE_VERSION}, and the same seed no longer produces the same audio.
+                        Rendering it again gives a different track, not a longer copy of this one.
                         The file in your folder is the only copy of what you have.
                       </p>
                     ) : null}
@@ -394,6 +395,7 @@ export function LibraryClient() {
           </dl>
         </footer>
       ) : null}
+      </div>
     </main>
   );
 }
@@ -412,7 +414,7 @@ function RerenderLink({ track, id, stale }: { track: LibraryTrack; id: string; s
         id={id}
         value={minutes}
         onChange={(event) => setMinutes(Number(event.target.value))}
-        className="h-8 rounded-sm border-b border-line-strong bg-transparent px-1 font-mono text-xs focus:border-clay"
+        className="h-8 rounded-sm border-b border-line-strong bg-transparent px-1 font-mono text-xs focus:border-pop"
       >
         {LENGTH_PRESETS.map((preset) => (
           <option key={preset} value={preset}>{preset}m</option>
@@ -426,9 +428,9 @@ function RerenderLink({ track, id, stale }: { track: LibraryTrack; id: string; s
       */}
       <Link
         href={`/render?${query}`}
-        className={stale ? "text-rust underline hover:text-ink" : "text-sage underline hover:text-ink"}
+        className={stale ? "text-rust underline hover:text-ink" : "text-mint underline hover:text-ink"}
       >
-        {stale ? "Queue it — will sound different" : "Queue it"}
+        {stale ? "Queue it (will sound different)" : "Queue it"}
       </Link>
     </>
   );

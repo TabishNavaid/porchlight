@@ -25,6 +25,7 @@
  * set of instruments per style pack.
  */
 
+import { getRecording, RECORDING_RATE, type Recording } from "./recordings";
 import { mulberry32, type Rng } from "./rng";
 import { biquadInPlace } from "./samples";
 
@@ -276,8 +277,45 @@ export interface FormantVoice extends VoiceCommon {
   readonly maxTail: number;
 }
 
-export type VoiceSpec =
+/** Every voice that is computed rather than recorded. */
+export type ComputedVoice =
   | WavetableVoice | FmVoice | PluckVoice | ModalVoice | PadVoice | FormantVoice;
+
+/**
+ * A recording of a real instrument.
+ *
+ * One recorded note every few semitones, played faster or slower to reach the
+ * ones between. It is the only voice here that is not arithmetic, and it is
+ * here because arithmetic gets the notes right and misses the instrument: the
+ * hammer, the wood, the finger on the string.
+ *
+ * The recording is looked up when the graph is built. If nobody has loaded it,
+ * because the file failed to arrive or because this is a test that never asked,
+ * the voice plays `standIn` instead, so a missing file costs realism and
+ * nothing else.
+ */
+export interface SampledVoice extends VoiceCommon {
+  kind: "sampled";
+  /** Which recording: an id `recordings.ts` knows. */
+  recording: string;
+  /** Seconds to fade in. The recording has its own attack; this only stops a click. */
+  attack: number;
+  /** Seconds a note takes to die away once it is let go. */
+  release: number;
+  /**
+   * Whether the note rings on after it is let go. True for anything struck or
+   * plucked with nothing to damp it: a kalimba, a marimba, a harp.
+   */
+  ringsOn: boolean;
+  /** How much darker a soft note is than a hard one, 0 to 1. A real instrument's is not zero. */
+  soften: number;
+  /** Longest a note can sound past its hold, in seconds. */
+  maxTail: number;
+  /** What to play when the recording is not there. */
+  standIn: ComputedVoice;
+}
+
+export type VoiceSpec = ComputedVoice | SampledVoice;
 
 /** One note, as a voice sees it. */
 export interface NoteRequest {
@@ -404,12 +442,90 @@ function levelled(voice: Voice): Voice {
   };
 }
 
+/**
+ * Play one note of a recording.
+ *
+ * The nearest recorded note is read faster or slower to land on the pitch
+ * asked for: the measured pitch of the recording, not its nominal one, so a
+ * tine that was recorded a quarter-tone flat still comes out in tune. Reading
+ * between samples uses a curve through four of them rather than a straight
+ * line through two, which is the difference between a piano and a piano heard
+ * down a telephone once it has been moved a few semitones.
+ *
+ * A soft note is also a darker one. On a real instrument that is physics; here
+ * it is a gentle lowpass that opens with velocity, and without it a quiet
+ * chord is a loud chord turned down, which is exactly what a sampler sounds
+ * like when it sounds like a sampler.
+ */
+function renderSampled(
+  out: Float32Array,
+  offset: number,
+  spec: SampledVoice,
+  recording: Recording,
+  note: NoteRequest,
+): void {
+  const target = 69 + 12 * Math.log2(note.frequency / 440);
+  let zone = recording.zones[0];
+  for (const candidate of recording.zones) {
+    if (Math.abs(candidate.midi - target) < Math.abs(zone.midi - target)) zone = candidate;
+  }
+  const data = zone.data;
+  const step = (RECORDING_RATE / note.sampleRate) * Math.pow(2, (target - zone.midi) / 12);
+
+  const sr = note.sampleRate;
+  const hold = Math.round(note.duration * sr);
+  const length = Math.min(
+    out.length - offset,
+    Math.ceil((note.duration + spec.maxTail) * sr),
+    Math.floor((data.length - 2) / step),
+  );
+  if (length <= 0) return;
+
+  const attack = Math.max(1, Math.round(spec.attack * sr));
+  // Down sixty decibels over the release time.
+  const fall = Math.pow(10, -3 / Math.max(1, spec.release * sr));
+  // Brighter with velocity. Fully open is past anything the recording holds.
+  const openness = Math.min(1, note.velocity * 1.8);
+  const cutoff = 11000 - spec.soften * 8200 * (1 - openness);
+  const smooth = 1 - Math.exp((-2 * Math.PI * cutoff) / sr);
+
+  let level = note.velocity;
+  let filtered = 0;
+  for (let i = 0; i < length; i++) {
+    const position = i * step;
+    const index = position | 0;
+    const t = position - index;
+    const a = index > 0 ? data[index - 1] : data[index];
+    const b = data[index];
+    const c = data[index + 1];
+    const d = index + 2 < data.length ? data[index + 2] : c;
+    // Catmull-Rom: the curve through b and c that agrees with a and d about its slope.
+    const sample = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+
+    filtered += (sample - filtered) * smooth;
+    if (!spec.ringsOn && i >= hold) level *= fall;
+    out[offset + i] += filtered * level * (i < attack ? i / attack : 1);
+    if (level < 1e-5) break;
+  }
+}
+
 /** Build a voice from its spec. Once per graph, never per note. */
 export function buildVoice(spec: VoiceSpec): Voice {
   return levelled(buildVoiceRaw(spec));
 }
 
 function buildVoiceRaw(spec: VoiceSpec): Voice {
+  if (spec.kind === "sampled") {
+    const recording = getRecording(spec.recording);
+    // Not loaded: the computed stand-in, under this voice's name.
+    if (!recording || recording.zones.length === 0) return { ...buildVoiceRaw(spec.standIn), id: spec.id };
+    return {
+      id: spec.id,
+      tail: spec.maxTail,
+      render: (out, offset, note) => renderSampled(out, offset, spec, recording, note),
+    };
+  }
+
   if (spec.kind === "fm") {
     return {
       id: spec.id,
@@ -1295,6 +1411,143 @@ export const MODAL_BELL: ModalVoice = {
   tremoloDepth: 0,
   maxTail: 4,
 };
+
+/* ------------------------------------------------------ recorded voices */
+
+/**
+ * An upright piano, played quietly. A Yamaha upright from the Versilian
+ * Community Sample Library. The computed piano is its stand-in.
+ */
+export const REAL_UPRIGHT: SampledVoice = {
+  id: "real-upright-piano",
+  kind: "sampled",
+  recording: "upright-piano",
+  attack: 0.002,
+  release: 0.5,
+  ringsOn: false,
+  soften: 0.7,
+  maxTail: 1.2,
+  standIn: KEYS_VOICE,
+};
+
+/** An electric piano: the bell-and-bark tone lofi borrowed from seventies jazz and eighties pop. */
+export const REAL_ELECTRIC_PIANO: SampledVoice = {
+  id: "real-electric-piano",
+  kind: "sampled",
+  recording: "electric-piano",
+  attack: 0.002,
+  release: 0.4,
+  ringsOn: false,
+  soften: 0.6,
+  maxTail: 1,
+  standIn: KEYS_FM_VOICE,
+};
+
+/** A nylon-string guitar, one finger at a time. What a bossa is played on. */
+export const REAL_NYLON_GUITAR: SampledVoice = {
+  id: "real-nylon-guitar",
+  kind: "sampled",
+  recording: "nylon-guitar",
+  attack: 0.001,
+  release: 0.35,
+  ringsOn: false,
+  soften: 0.5,
+  maxTail: 0.9,
+  standIn: PLUCK_MUTED,
+};
+
+/** A folk harp. Nothing damps a harp string, so every note rings until it is gone. */
+export const REAL_HARP: SampledVoice = {
+  id: "real-harp",
+  kind: "sampled",
+  recording: "harp",
+  attack: 0.001,
+  release: 1.2,
+  ringsOn: true,
+  soften: 0.4,
+  maxTail: 3.4,
+  standIn: PLUCK_HARP,
+};
+
+/** A vibraphone with soft mallets and the motor off. */
+export const REAL_VIBRAPHONE: SampledVoice = {
+  id: "real-vibraphone",
+  kind: "sampled",
+  recording: "vibraphone",
+  attack: 0.001,
+  release: 1.4,
+  ringsOn: true,
+  soften: 0.4,
+  maxTail: 3.4,
+  standIn: MODAL_VIBRAPHONE,
+};
+
+/** A marimba: rosewood, short, and gone almost as soon as it is struck. */
+export const REAL_MARIMBA: SampledVoice = {
+  id: "real-marimba",
+  kind: "sampled",
+  recording: "marimba",
+  attack: 0.001,
+  release: 0.8,
+  ringsOn: true,
+  soften: 0.35,
+  maxTail: 1.8,
+  standIn: MODAL_MARIMBA,
+};
+
+/** A kalimba from Kenya, tuned by hand and played back in tune. */
+export const REAL_KALIMBA: SampledVoice = {
+  id: "real-kalimba",
+  kind: "sampled",
+  recording: "kalimba",
+  attack: 0.001,
+  release: 0.8,
+  ringsOn: true,
+  soften: 0.3,
+  maxTail: 2,
+  standIn: MODAL_KALIMBA,
+};
+
+/** A double bass, plucked, at the volume of somebody practising late at night. */
+export const REAL_UPRIGHT_BASS: SampledVoice = {
+  id: "real-upright-bass",
+  kind: "sampled",
+  recording: "upright-bass",
+  attack: 0.003,
+  release: 0.25,
+  ringsOn: false,
+  soften: 0.3,
+  maxTail: 0.6,
+  standIn: BASS_VOICE,
+};
+
+/** A bass guitar, fingered softly. */
+export const REAL_ELECTRIC_BASS: SampledVoice = {
+  id: "real-electric-bass",
+  kind: "sampled",
+  recording: "electric-bass",
+  attack: 0.003,
+  release: 0.2,
+  ringsOn: false,
+  soften: 0.3,
+  maxTail: 0.5,
+  standIn: BASS_VOICE,
+};
+
+/** Every recorded voice the engine ships. */
+export const RECORDED_VOICES: readonly SampledVoice[] = [
+  REAL_UPRIGHT, REAL_ELECTRIC_PIANO, REAL_NYLON_GUITAR, REAL_HARP, REAL_VIBRAPHONE,
+  REAL_MARIMBA, REAL_KALIMBA, REAL_UPRIGHT_BASS, REAL_ELECTRIC_BASS,
+];
+
+/** The recordings a set of instruments needs, by id. */
+export function recordingsFor(instruments: InstrumentSpec | undefined): string[] {
+  if (!instruments) return [];
+  const ids = [instruments.keys, instruments.melody, instruments.bass]
+    .filter((voice): voice is SampledVoice => voice.kind === "sampled")
+    .map((voice) => voice.recording);
+  return [...new Set(ids)];
+}
 
 export const DEFAULT_INSTRUMENTS: InstrumentSpec = {
   keys: KEYS_VOICE,

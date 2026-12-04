@@ -71,7 +71,7 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
     */
     <section aria-labelledby="loop-heading" className="relative">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="loop-heading" className="font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
+        <h2 id="loop-heading" className="font-display text-xl text-ink">
           Loop
         </h2>
         <p className="font-mono text-xs text-ink-soft">
@@ -79,7 +79,7 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
           {Math.round(events.section.bpm)} bpm
           {events.section.rest ? " · resting" : ""}
           {" · "}
-          <span className={events.phrase.phrase.dropout ? "text-rose" : events.phrase.fill > 0 ? "text-clay" : ""}>
+          <span className={events.phrase.phrase.dropout ? "text-rose" : events.phrase.fill > 0 ? "text-pop" : ""}>
             phrase {events.phrase.phrase.index + 1}, bar{" "}
             {events.bar - events.phrase.phrase.startBar + 1} of{" "}
             {events.phrase.phrase.endBar - events.phrase.phrase.startBar}
@@ -110,10 +110,10 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
                   ].join(" ")}
                 >
                   <Voicing notes={voicings[index]} active={active} />
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-ink-soft">
+                  <span className="font-mono text-xs uppercase tracking-wider text-ink-soft">
                     {index + 1}
                   </span>
-                  <span className="font-display text-3xl leading-none tracking-tight sm:text-4xl">{label}</span>
+                  <span className="font-display text-2xl leading-none tracking-tight sm:text-4xl">{label}</span>
                 </button>
               </li>
             );
@@ -123,7 +123,7 @@ export function LoopStrip({ events, labels, voicings, subscribeToFrames, onSeekS
         <div
           ref={playheadRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-clay shadow-[0_0_14px_3px_rgba(242,206,126,0.5)]"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-pop shadow-[0_0_14px_3px_color-mix(in_srgb,var(--pop)_55%,transparent)]"
           style={{ willChange: "transform" }}
         />
       </div>
@@ -186,8 +186,8 @@ function Voicing({
       {notes.keys.map((note, i) =>
         mark(
           note, `k${i}`,
-          active ? "bg-clay" : "bg-ink-soft/70",
-          active ? "bg-clay/25" : "bg-ink-soft/15",
+          active ? "bg-pop" : "bg-ink-soft/70",
+          active ? "bg-pop/25" : "bg-ink-soft/15",
           "h-[2px]",
         ))}
       {notes.bass.map((note, i) =>
@@ -297,7 +297,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
                   y={lane.y - 7.5}
                   width={15}
                   height={15}
-                  className="fill-sage"
+                  className="fill-mint"
                   opacity={opacity}
                 />
               );
@@ -309,7 +309,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
                   y={lane.y - 5}
                   width={10}
                   height={10}
-                  className="fill-none stroke-sage"
+                  className="fill-none stroke-mint"
                   strokeWidth={2.2}
                   opacity={Math.max(0.45, opacity)}
                 />
@@ -349,7 +349,7 @@ function DrumGrid({ events }: { events: BarEvents }) {
           }
         })}
       </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-wider text-ink-soft">
+      <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs uppercase tracking-wider text-ink-soft">
         <span>● kick</span>
         <span>■ snare</span>
         <span>□ ghost</span>

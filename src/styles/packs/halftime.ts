@@ -10,7 +10,7 @@
  * music from the same grammar written at 90.
  */
 
-import { BASS_VOICE, KEYS_FM_VOICE, PAD_WARM } from "@/engine/voices";
+import { BASS_VOICE, PAD_WARM, REAL_ELECTRIC_PIANO } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -29,18 +29,20 @@ export const HALFTIME: StylePack = {
 
   instruments: {
     keys: PAD_WARM,
-    melody: KEYS_FM_VOICE,
+    melody: REAL_ELECTRIC_PIANO,
     bass: BASS_VOICE,
   },
 
-  // Open voicing leaves a hole in the middle for the sub, and the hall's 5.4 s
-  // tail with 55 ms of pre-delay puts the walls a long way off.
+  // Open voicing leaves a hole in the middle, and the hall's 5.4 s tail with
+  // 55 ms of pre-delay puts the walls a long way off. The middle register,
+  // because the bottom octave belongs to the 808 and the bass: a pad's root
+  // down there with them is three things on one note.
   voicing: "open",
-  register: "low",
+  register: "mid",
   fxId: "hall",
 
   moodIds: ["overcast", "night-bus"],
   arc: "gentle",
-  /** Measured -21.78 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: -0.2,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -1.6,
 };

@@ -33,6 +33,8 @@ import {
   DEFAULT_MIX, normalizeSpec,
   type ArcIntensity, type MixKey, type MixSpec, type TrackSpec,
 } from "@/engine/spec";
+import { trackRng } from "@/engine/rng";
+import { KEYS } from "@/engine/theory";
 import type { InstrumentSpec } from "@/engine/voices";
 import type { RegisterId, VoicingStrategy } from "@/engine/voicings";
 
@@ -143,3 +145,34 @@ export function packToSpec(pack: StylePack, seed: number, overrides: Partial<Tra
     ...overrides,
   });
 }
+
+/**
+ * A pack plus a seed is a track that sounds like nobody else's.
+ *
+ * `packToSpec` gives every seed the pack's first chord bank, its default tempo
+ * and the key of A, which is right for the studio, where those are controls
+ * with a starting position. It is wrong for a radio. Fourteen stations that
+ * are all in A, each at one tempo on one set of chords, are fourteen tracks,
+ * and a listener who has heard twenty minutes of a station has heard the
+ * station.
+ *
+ * So the seed chooses the rest: one of the twelve keys, a tempo anywhere in
+ * the pack's own range, one of the chord banks the pack owns, and a little
+ * more or less swing. All of it is drawn from the seed and nothing else, so
+ * the same seed and pack give the same track on any machine, and a shared
+ * link does not have to carry any of it. Anything named in `overrides` wins,
+ * which is how a link that does carry a key or a tempo still gets them.
+ */
+export function stationSpec(pack: StylePack, seed: number, overrides: Partial<TrackSpec> = {}): TrackSpec {
+  const rng = trackRng(seed, STATION_STREAM);
+  // Drawn in a fixed order, whether or not an override will replace them, so
+  // adding an override never changes what the others come out as.
+  const key = KEYS[Math.floor(rng() * KEYS.length)];
+  const bpm = Math.round(pack.tempo.min + rng() * (pack.tempo.max - pack.tempo.min));
+  const moodId = pack.moodIds[Math.floor(rng() * pack.moodIds.length)];
+  const swing = Math.max(0, Math.min(100, Math.round(pack.swingDefault + (rng() - 0.5) * 14)));
+  return packToSpec(pack, seed, { key, bpm, moodId, swing, ...overrides });
+}
+
+/** The stream the station's choices are drawn from. Any number nothing else uses. */
+const STATION_STREAM = 9173;

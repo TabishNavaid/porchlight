@@ -74,7 +74,14 @@ export function chapters(spec: TrackSpec, arrangement?: Arrangement): Chapter[] 
       changed ? getMood(section.moodId).label : null,
       section.rest ? "no drums" : null,
     ].filter(Boolean);
-    const label = `Part ${index + 1}${notes.length > 0 ? ` — ${notes.join(", ")}` : ""}`;
+    // A short track is a song, and its parts have names a listener knows.
+    const named = section.part === "intro" ? "Intro"
+      : section.part === "break" ? "Breakdown"
+      : section.part === "outro" ? "Outro"
+      : section.part ? `${section.part} part` : null;
+    const label = named
+      ? `${named}${changed ? ` · ${getMood(section.moodId).label}` : ""}`
+      : `Part ${index + 1}${notes.length > 0 ? ` · ${notes.join(", ")}` : ""}`;
     return { seconds: section.startTime, label };
   });
 }
@@ -153,12 +160,12 @@ export function describeTrack(sidecar: Sidecar): string {
     pack?.blurb ?? mood.blurb,
     "",
     `Seed ${seedToHex(spec.seed)}. Every note in this track was calculated from that `
-    + "number — the same seed always makes the same music, so this one can be made again "
-    + "exactly, by anyone.",
+    + "number. The same seed always makes the same music, so anyone can make this one again "
+    + "exactly.",
     "",
     GLOSSARY_BY_ID.licence.short,
     "",
-    `Made with Porchlight — ${sidecar.shareUrl}`,
+    `Made with Porchlight: ${sidecar.shareUrl}`,
   ].join("\n");
 }
 

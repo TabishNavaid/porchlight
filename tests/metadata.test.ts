@@ -97,12 +97,13 @@ describe("chapters", () => {
   });
 
   /**
-   * A three-minute track has one section, so it produces one chapter, which is
-   * too short a list for a site to show. The metadata says so rather than
-   * writing out a list that will be quietly ignored.
+   * A three-minute track with a flat arc is one section, so it produces one
+   * chapter, which is too short a list for a site to show. The metadata says
+   * so rather than writing out a list that will be quietly ignored. (With any
+   * other arc a short track is a song with parts, and has plenty.)
    */
   it("reports when the list is too short to be shown at all", () => {
-    const short = packToSpec(CHILLHOP, SEED, { minutes: 3 });
+    const short = packToSpec(CHILLHOP, SEED, { minutes: 3, arc: "flat" });
     const problems = chapterProblems(chapters(short));
     expect(problems.join(" ")).toContain(`fewer than ${CHAPTER_RULES.minimum}`);
     expect(trackMetadataText(sidecarFor(short))).toContain("will not show these as chapters");

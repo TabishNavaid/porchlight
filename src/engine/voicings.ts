@@ -16,8 +16,8 @@
  * depend on its placement, so it is left unchanged.
  */
 
-import { chance, type Rng } from "./rng";
-import { QUALITY_TONES, chordRootPc, spreadVoicing, type ChordSymbol } from "./theory";
+import type { Rng } from "./rng";
+import { QUALITY_TONES, chordRootPc, keyScalePcs, spreadVoicing, type ChordSymbol } from "./theory";
 
 export type VoicingStrategy =
   | "close" | "spread" | "open" | "arpeggiated" | "quartal" | "cluster";
@@ -187,6 +187,9 @@ function close(request: VoicingRequest): number[] {
  * the chord reads as large and unhurried however few notes are in it: a felt
  * piano with the sustain down, rather than a band.
  */
+/** The highest an open chord's colour tones go: the D two octaves over middle C. */
+const OPEN_CEILING = 86;
+
 function open(request: VoicingRequest): number[] {
   const root = chordRootPc(request.chord, request.key);
   const intervals = QUALITY_TONES[request.chord.q];
@@ -198,77 +201,124 @@ function open(request: VoicingRequest): number[] {
   ];
   foundation.push(foundation[0] + fifth);
 
-  // Everything above the fifth, lifted two octaves clear of it.
+  // Everything above the fifth, lifted two octaves clear of it, unless that
+  // puts it in the top octave of a piano. From a middle register two octaves
+  // up is past C7, where an organ or a pad stops being a chord and becomes a
+  // whistle over one, so anything above the ceiling comes down an octave.
+  const ceiling = Math.min(request.register.high + 22, OPEN_CEILING);
   const colour = intervals
     .filter((i) => i !== 0 && i !== fifth)
-    .map((i) => foundation[0] + 24 + (i % 12));
+    .map((i) => {
+      let note = foundation[0] + 24 + (i % 12);
+      while (note > ceiling && note - 12 > foundation[1]) note -= 12;
+      return note;
+    });
 
   const notes = [...foundation, ...colour].sort((a, b) => a - b);
-  return fit(notes, { low: request.register.low, high: request.register.high + 12 });
+  // Not folded back into the register as one shape: the shape is taller than
+  // any register by design, and folding it down then up again is how it used
+  // to end up an octave higher than it was built.
+  return notes;
 }
 
 /**
- * Quartal: stacked fourths from a chord tone.
+ * The notes a layout may reach for beyond the chord's own.
+ *
+ * Quartal and cluster voicings both add notes the chord does not name, and a
+ * note added by counting semitones lands wherever the count lands: a whole
+ * step above the ninth of A minor is D flat, and three fourths up from F is A
+ * flat, neither of which has any business in the chord it was added to. The
+ * key's scale is what says which neighbours belong, so both strategies ask
+ * it. One further limit: a scale tone a semitone either side of a chord tone
+ * is left out, because next to the note it leans on it is heard as that note
+ * played wrong.
+ */
+function coloursOf(chord: ChordSymbol, key: string): Set<number> {
+  const tones = tonesOf(chord, key);
+  const allowed = new Set(tones);
+  for (const pc of keyScalePcs(key)) {
+    const rubs = tones.some((tone) => {
+      const gap = (((pc - tone) % 12) + 12) % 12;
+      return gap === 1 || gap === 11;
+    });
+    if (!rubs) allowed.add(pc);
+  }
+  return allowed;
+}
+
+/**
+ * Quartal: fourths stacked from a chord tone, inside the chord's scale.
  *
  * Fourths do not say major or minor, so the harmony stops committing. Three or
  * four of them is the whole modal-jazz and Afro-lofi sound, and the reason it
  * works over a drone is precisely that it refuses to resolve.
+ *
+ * The stack starts from whichever chord tone lets the most perfect fourths
+ * stay in the scale, and a fourth that would leave it becomes the nearest
+ * interval that does not. Stacking five semitones blindly is in key for two
+ * steps and out of it by the third: from the third of D minor it reaches E
+ * flat and A flat.
  */
 function quartal(request: VoicingRequest): number[] {
   const pcs = tonesOf(request.chord, request.key);
-  // Start from the third or the seventh where there is one: starting from the
-  // root makes fourths sound like a suspension resolving rather than a colour.
-  const startPc = pcs.length > 1 ? pcs[chance(request.rng, 0.6) ? 1 : pcs.length - 1] : pcs[0];
+  const scale = coloursOf(request.chord, request.key);
+  const count = request.voices ?? 4;
+
+  const reach = (pc: number) => {
+    let fourths = 0;
+    while (fourths < count - 1 && scale.has((pc + 5 * (fourths + 1)) % 12)) fourths++;
+    return fourths;
+  };
+  // Anything but the root where there is a choice: starting from the root
+  // makes fourths sound like a suspension resolving rather than a colour.
+  const others = pcs.length > 1 ? pcs.slice(1) : pcs;
+  const best = Math.max(...others.map(reach));
+  let starts = others.filter((pc) => reach(pc) === best);
+  if (reach(pcs[0]) > best) starts = [pcs[0]];
+  const startPc = starts[Math.min(starts.length - 1, Math.floor(request.rng() * starts.length))];
+
   const base = intoRange(
     Math.round(((request.register.low + request.register.high) / 2) / 12) * 12 + startPc,
     request.register,
   );
-  const count = request.voices ?? 4;
   const notes: number[] = [base];
-  for (let i = 1; i < count; i++) notes.push(notes[i - 1] + 5);
+  for (let i = 1; i < count; i++) {
+    const from = notes[i - 1];
+    // A perfect fourth if the scale has it; otherwise the nearest thing to one.
+    const step = [5, 6, 4, 7].find((interval) => scale.has((from + interval) % 12)) ?? 5;
+    notes.push(from + step);
+  }
   return lead(notes, request);
 }
-
 /**
- * Cluster: adjacent tones, deliberately dense.
+ * Cluster: neighbouring notes, deliberately dense.
  *
  * Seconds rather than thirds. It is nearly unusable as harmony and exactly
  * right as texture, which is what Haze and Drone want: a chord that behaves
  * like a pad rather than like a statement.
+ *
+ * The notes are the chord's own plus the scale tones that sit between them,
+ * taken in order upward from the root until the handful is full or the span
+ * passes a sixth. Folding only the chord's tones into one octave gives close
+ * position, which is a separate strategy in this file; a cluster has to hold
+ * intervals the chord does not, and the scale is where those come from.
  */
 function cluster(request: VoicingRequest): number[] {
   const pcs = tonesOf(request.chord, request.key);
+  const root = pcs[0];
   const centre = Math.round((request.register.low + request.register.high) / 2);
-  const base = intoRange(Math.round(centre / 12) * 12 + pcs[0], request.register);
+  const base = intoRange(Math.round(centre / 12) * 12 + root, request.register);
 
-  /**
-   * Seconds added, rather than the chord folded.
-   *
-   * Folding a chord's own tones into one octave produces close position, which
-   * is a separate strategy in this file, and the two measure almost identically
-   * that way: 9.3 semitones of span against 10.0, mean gaps 2.3 against 2.5. A
-   * cluster has to contain intervals the chord does not, so each tone brings
-   * the note a whole step above it and the pair is packed adjacent.
-   */
-  const anchors = [pcs[0], pcs[1] ?? pcs[0], pcs[pcs.length - 1]];
-  const wanted = new Set<number>();
-  for (const pc of anchors) {
-    wanted.add(pc % 12);
-    wanted.add((pc + 2) % 12);
-  }
-
+  const rungs = [...coloursOf(request.chord, request.key)]
+    .map((pc) => (((pc - root) % 12) + 12) % 12)
+    .sort((a, b) => a - b);
   const notes: number[] = [];
-  for (const pc of wanted) {
-    let note = Math.round(base / 12) * 12 + pc;
-    while (note < base) note += 12;
-    while (note >= base + 8) note -= 12;
-    if (note < base) note += 12;
-    notes.push(note);
+  for (const rung of rungs) {
+    if (notes.length >= 5 || rung > 9) break;
+    notes.push(base + rung);
   }
-  notes.sort((a, b) => a - b);
-  return lead([...new Set(notes)], request);
+  return lead(notes, request);
 }
-
 /**
  * Arpeggiated: the same pitches as a spread, sequenced by the composer.
  *

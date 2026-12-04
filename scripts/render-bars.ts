@@ -16,6 +16,8 @@ import { dirname } from "node:path";
 
 import { normalizeSpec, SAMPLE_RATE, specFromParams, type TrackSpec } from "@/engine/spec";
 import { renderBars } from "@/render/offline";
+
+import { loadRecordingsFromDisk } from "./lib/load-recordings";
 import { floatToInt16Interleaved, wavHeader } from "@/render/wav";
 
 function arg(name: string, fallback?: string): string | undefined {
@@ -24,6 +26,8 @@ function arg(name: string, fallback?: string): string | undefined {
 }
 
 async function main(): Promise<void> {
+  // The recorded instruments, or this renders the computed stand-ins instead.
+  loadRecordingsFromDisk();
   const query = arg("query");
   const spec: TrackSpec = query
     ? specFromParams(new URLSearchParams(query))

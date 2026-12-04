@@ -1,11 +1,14 @@
 /**
  * Deterministic one-shot and texture synthesis.
  *
- * Nothing here is a recording. Every buffer is computed from arithmetic and a
- * seeded RNG, which matters for two separate reasons:
+ * Nothing in this file is a recording. Every buffer here is computed from
+ * arithmetic and a seeded RNG: the drums, the room, and the surface noise a
+ * track falls back on. (Some instruments are recordings now; those live in
+ * `recordings.ts`, and every one is public-domain material.) Computing these
+ * matters for two separate reasons:
  *
- *  1. Licensing. There is no sampled material anywhere in the output, so
- *     nothing can be matched by Content ID.
+ *  1. Licensing. Nothing here was taken from anybody's record, so nothing
+ *     can be matched by Content ID.
  *  2. Determinism. Tone.js seeds its own noise sources and its reverb impulse
  *     with `Math.random()`, so two sessions would produce different files from
  *     the same seed. We never use them; we build our own from `mulberry32`.

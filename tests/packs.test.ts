@@ -23,6 +23,14 @@ import { PACK_INDEX } from "@/content/pack-index";
 import { SIGIL_TINTS } from "@/components/SeedSigil";
 import { PACKS, packToSpec, TRIMMED_FADERS } from "@/styles";
 
+import { loadRecordingsFromDisk } from "../scripts/lib/load-recordings";
+
+// The recorded instruments, as the app has them once a station has loaded.
+// Without them every recorded voice plays its computed stand-in, and a pack
+// whose keys are a real piano standing in for the default one would render
+// the same as the defaults.
+loadRecordingsFromDisk();
+
 const SEED = 0x3f2a91c;
 const BARS = 16;
 
@@ -88,11 +96,10 @@ describe("style packs", () => {
       /**
        * Only meaningful for a pack that declares its own instruments.
        *
-       * Three of the fourteen (Lo-fi House, Felt Piano and Café Jazz) use the
-       * default piano deliberately, and comparing their render against the
-       * defaults compares a thing to itself. The case shows that the plumbing
-       * carries a pack's choice into `renderTrack`, which it can only do where
-       * there is a choice to carry.
+       * A pack that used the default instruments throughout would compare a
+       * thing to itself, so it is skipped; none does at the moment. The case
+       * shows that the plumbing carries a pack's choice into `renderTrack`,
+       * which it can only do where there is a choice to carry.
        */
       it("puts its own instruments in the render", async ({ skip }) => {
         const ownVoices = pack.instruments.keys.id !== DEFAULT_INSTRUMENTS.keys.id
@@ -100,7 +107,11 @@ describe("style packs", () => {
           || pack.instruments.bass.id !== DEFAULT_INSTRUMENTS.bass.id;
         if (!ownVoices) skip("uses the default instruments by design");
 
-        const spec = packToSpec(pack, SEED, { minutes: 4 });
+        // Long enough to be planned as sections rather than as a song: a
+        // short track may open with an intro that has no tune or bass in it,
+        // and a pack whose only difference is its lead would then render the
+        // same as the defaults for a reason that has nothing to do with this.
+        const spec = packToSpec(pack, SEED, { minutes: 12 });
         const withPack = await renderBars(spec, 0, 4, SAMPLE_RATE, 2, {
           instruments: pack.instruments,
         });

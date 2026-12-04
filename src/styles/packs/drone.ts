@@ -28,13 +28,16 @@ export const DRONE: StylePack = {
     bass: BASS_VOICE,
   },
 
+  // Close-packed notes around middle C, over a bass that holds the root. An
+  // octave lower the same notes are a tone apart at 110 Hz and beat against
+  // each other, which is a rumble and not a chord.
   voicing: "cluster",
-  register: "low",
+  register: "mid",
   fxId: "hall",
 
   moodIds: ["paper-cranes", "overcast"],
   arc: "flat",
   mix: { drums: 0, melody: 22, space: 70, warmth: 34, crackle: 40 },
-  /** Measured -17.43 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: -4.6,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -10.6,
 };

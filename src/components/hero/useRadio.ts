@@ -18,7 +18,7 @@
  * `scripts/hero-timeline.ts`, from a real render of the seed the page opens on.
  * They are the engine's own numbers, produced by the same arithmetic in
  * `bands.ts` that measures the live ones, and they cost the tab nothing, so the
- * cassette moves on its first frame instead of after a second of blocking work.
+ * ribbons move on their first frame instead of after a second of blocking work.
  *
  * Ask for a different track and it renders that one here, offline, on idle; a
  * gesture is a reasonable moment to spend a thread. Press play and the numbers
@@ -48,8 +48,23 @@ import {
 import { readBands, smoothBands } from "@/lib/bands";
 import { HERO_SEED, HERO_TIMELINE } from "@/content/hero-timeline";
 import { PACK_INDEX } from "@/content/pack-index";
+import type { MixKey, MixSpec, TrackSpec } from "@/engine/spec";
 
 export { BAND_COUNT };
+
+/**
+ * Where the sliders sit before anything has been played.
+ *
+ * These are the engine's own defaults, written out here rather than imported:
+ * the import would pull the spec module, and with it the moods, keys and
+ * feels, into a page that has promised to load no engine until somebody
+ * presses something. Once a station has been played the sliders move to that
+ * style's own balance, which is the real answer.
+ */
+const RESTING_MIX: MixSpec = {
+  keys: 72, bass: 68, melody: 52, drums: 64, tapeDust: 38, crackle: 30,
+  rain: 0, warmth: 55, space: 45, wobble: 35, duck: 30,
+};
 
 /** The style the shipped timeline was measured from. */
 export const RADIO_PACK_ID = "chillhop";
@@ -57,12 +72,13 @@ export const RADIO_PACK_ID = "chillhop";
 /**
  * How long a radio track runs before the station moves on.
  *
- * Sections are six to ten minutes, so anything shorter than this is one section
- * and the arc never gets to happen. Twenty minutes is two or three of them, and
- * it means somebody who leaves the page on hears a different piece of music
- * about three times an hour rather than the same one on repeat.
+ * About the length of a song. Each track is a different key, tempo and set of
+ * chords, so this is how often somebody who leaves the page on hears
+ * something new: fifteen times an hour rather than three. At twenty minutes,
+ * which this used to be, a station played what was in effect one long piece,
+ * and the radio was endless only in the sense that it did not stop.
  */
-const RADIO_MINUTES = 20;
+const RADIO_MINUTES = 4;
 
 export type RadioStatus = "loading" | "silent" | "playing";
 
@@ -106,7 +122,24 @@ export function useRadio(enabled: boolean) {
   const timeline = useRef<BandTimeline>(opening.timeline);
   const started = useRef(opening.started);
   const analyser = useRef<{ getValue(): Float32Array | Float32Array[] } | null>(null);
-  const player = useRef<{ start(b?: number): Promise<void>; stop(): void; dispose(): void } | null>(null);
+  const player = useRef<{
+    start(b?: number): Promise<void>; stop(): void; dispose(): void; update(spec: TrackSpec): void;
+  } | null>(null);
+
+  /**
+   * The mix, in three pieces.
+   *
+   * `mix` is what the sliders show. `touched` is only the faders somebody has
+   * actually moved, and it is what survives a change of station: a style
+   * arrives with its own balance (Felt Piano has no drums at all), and that
+   * balance should win everywhere the listener has not said otherwise.
+   * `current` is the spec that is sounding, so a slider can move the running
+   * graph instead of restarting the track.
+   */
+  const [mix, setMixState] = useState<MixSpec>(RESTING_MIX);
+  const touched = useRef<Partial<MixSpec>>({});
+  const current = useRef<TrackSpec | null>(null);
+  const encode = useRef<((spec: TrackSpec) => string) | null>(null);
   const smoothed = useRef<Float32Array>(new Float32Array(BAND_COUNT));
   /**
    * Read by `onEnded`, which is a callback the player holds for as long as it
@@ -114,20 +147,36 @@ export function useRadio(enabled: boolean) {
    */
   const packRef = useRef(packId);
   useEffect(() => { packRef.current = packId; }, [packId]);
+  /**
+   * Wander: when a track ends, move to another station instead of staying.
+   *
+   * Off, the radio is one station that never repeats. On, it is all fourteen,
+   * a few minutes of each, which is the nearest thing here to leaving a
+   * playlist running. Mirrored into a ref the same way the station is, because
+   * the effect that starts the next track reads it at the moment a track ends
+   * and should not restart when the switch is flipped.
+   */
+  const [wander, setWander] = useState(false);
+  const wanderRef = useRef(wander);
+  useEffect(() => { wanderRef.current = wander; }, [wander]);
   /** Counts starts, so an overtaken one can stand down. See `play`. */
   const attempt = useRef(0);
 
   /* ---- building a spec, without the engine on the first chunk ------------ */
 
   const specFor = useCallback(async (nextSeed: number, nextPack: string) => {
-    const [{ getPack, packToSpec }, { specToQuery }] = await Promise.all([
+    const [{ getPack, stationSpec, instrumentsFor }, { specToQuery }] = await Promise.all([
       import("@/styles"),
       import("@/engine/spec"),
     ]);
     const pack = getPack(nextPack);
     if (!pack) throw new Error(`no style pack called ${nextPack}`);
-    const spec = packToSpec(pack, nextSeed, { minutes: RADIO_MINUTES });
-    return { spec, query: specToQuery(spec) };
+    // The seed chooses the key, the tempo and the chords as well as the
+    // notes, so two tracks on one station are two different pieces.
+    const base = stationSpec(pack, nextSeed, { minutes: RADIO_MINUTES });
+    const spec: TrackSpec = { ...base, mix: { ...base.mix, ...touched.current } };
+    encode.current = specToQuery;
+    return { spec, query: specToQuery(spec), instruments: instrumentsFor(spec) };
   }, []);
 
   /* ---- a track we have no timeline for: render one, on idle -------------- */
@@ -155,7 +204,7 @@ export function useRadio(enabled: boolean) {
     const build = async () => {
       setStatus((s) => (s === "playing" ? s : "loading"));
       try {
-        const [{ renderBars }, { spec }] = await Promise.all([
+        const [{ renderBars }, { spec, instruments }] = await Promise.all([
           import("@/render/offline"),
           specFor(seed, packId),
         ]);
@@ -176,6 +225,8 @@ export function useRadio(enabled: boolean) {
             Math.min(bar + PREVIEW_CHUNK_BARS, PREVIEW_BARS),
             PREVIEW_RATE,
             last ? 2 : 0,
+            // The station's own voices, so the picture moves to what will play.
+            { instruments },
           );
           if (cancelled) return;
           pieces.push(measure(channels[0], PREVIEW_RATE));
@@ -248,18 +299,24 @@ export function useRadio(enabled: boolean) {
      * and stand down.
      */
     const generation = ++attempt.current;
-    const current = () => generation === attempt.current;
+    const latest = () => generation === attempt.current;
 
     setStatus("loading");
     const Tone = await import("tone");
-    const [{ LivePlayer }, { spec, query }] = await Promise.all([
+    const [{ LivePlayer }, { spec, query }, { ensureRecordings }] = await Promise.all([
       import("@/studio/player"),
       specFor(nextSeed, nextPack),
+      import("@/lib/load-recordings"),
     ]);
-    if (!current()) return;
+    if (!latest()) return;
 
     await Tone.start();
-    if (!current()) return;
+    if (!latest()) return;
+    // The new station's recorded instruments and drums, fetched while the old track is
+    // still playing. Letting go of the old one first would leave a silence
+    // exactly as long as the download.
+    await ensureRecordings(spec);
+    if (!latest()) return;
     release();
 
     const node = new Tone.Analyser("fft", FFT_SIZE / 2);
@@ -275,11 +332,13 @@ export function useRadio(enabled: boolean) {
       onEnded: () => setEnded((count) => count + 1),
     });
     player.current = live;
+    current.current = spec;
+    setMixState(spec.mix);
     setSeed(nextSeed);
     setPackId(nextPack);
     setShareQuery(query);
     await live.start(0);
-    if (!current()) {
+    if (!latest()) {
       live.dispose();
       return;
     }
@@ -293,15 +352,41 @@ export function useRadio(enabled: boolean) {
    * that starts the next track is a function defined in terms of itself. The
    * counter breaks that: the player raises a number, and the effect below —
    * which can name `play` because it comes after it — starts the next track.
-   * `setEnded` is stable, so the callback the player holds for twenty minutes
-   * closes over nothing that can go stale in the meantime.
+   * `setEnded` is stable, so the callback the player holds for the length of
+   * a track closes over nothing that can go stale in the meantime.
    */
   useEffect(() => {
     if (ended === 0) return;
-    void play(rollSeed(), packRef.current);
+    // Wandering, the next track is on some other station; otherwise it is a
+    // new track on this one.
+    let next = packRef.current;
+    if (wanderRef.current) {
+      const others = PACK_INDEX.filter((pack) => pack.id !== next);
+      next = others[Math.floor(Math.random() * others.length)].id;
+    }
+    void play(rollSeed(), next);
   }, [ended, play]);
 
   const unmute = useCallback(() => play(seed, packId), [play, seed, packId]);
+
+  /**
+   * Move one fader.
+   *
+   * With something sounding, the new level goes to the running graph: the
+   * player treats a change of mix as a fader move rather than a new track, so
+   * the music carries on under the slider. With nothing sounding there is no
+   * graph, and the value simply waits in `touched` for the next press.
+   */
+  const setMix = useCallback((key: MixKey, value: number) => {
+    touched.current = { ...touched.current, [key]: value };
+    setMixState((levels) => ({ ...levels, [key]: value }));
+    const spec = current.current;
+    if (!spec) return;
+    const next: TrackSpec = { ...spec, mix: { ...spec.mix, [key]: value } };
+    current.current = next;
+    player.current?.update(next);
+    if (encode.current) setShareQuery(encode.current(next));
+  }, []);
 
   const mute = useCallback(() => {
     attempt.current++;
@@ -331,7 +416,7 @@ export function useRadio(enabled: boolean) {
     release();
     /**
      * The old timeline keeps running while the new one is worked out. Clearing
-     * it here drops the cassette to a flat line for the length of a render,
+     * it here drops the ribbons to a flat line for the length of a render,
      * which reads as the page breaking rather than as it working.
      */
     setStatus(settle);
@@ -389,7 +474,7 @@ export function useRadio(enabled: boolean) {
   }, []);
 
   return {
-    bands, read, status, seed, packId, shareQuery,
-    unmute, mute, skip, choosePack, minutes: RADIO_MINUTES,
+    bands, read, status, seed, packId, shareQuery, mix, wander,
+    unmute, mute, skip, choosePack, setMix, setWander, minutes: RADIO_MINUTES,
   };
 }

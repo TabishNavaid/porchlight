@@ -9,9 +9,14 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // The test and preview builds are the same generated output under other names.
+    ".next-test/**",
+    ".next-preview/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Somebody else's built code, shipped as it came.
+    "public/ffmpeg/**",
     // Vendored reference, kept verbatim so it can be read against. Never built.
     "src/components/ui/music-player-widget.tsx",
   ]),

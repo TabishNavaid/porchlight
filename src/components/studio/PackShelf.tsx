@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { SeedSigil, sigilTint } from "@/components/SeedSigil";
+import { PixelThumb } from "@/pixel/PixelThumb";
 import { PACKS } from "@/styles";
 
 /**
@@ -72,8 +73,8 @@ export function PackShelf({
         fourteen bordered cards at one elevation. The selected plate is lit (the
         lamp falls across it) and the rest sit on the room tone.
       */}
-      <div ref={shelf} className="-mx-5 w-[calc(100%+2.5rem)] overflow-x-auto px-5 pb-2">
-        <div className="flex min-w-max snap-x snap-mandatory gap-px">
+      <div ref={shelf} className="-mx-5 w-[calc(100%+2.5rem)] overflow-x-auto px-5 py-3">
+        <div className="flex min-w-max snap-x snap-mandatory gap-2">
           {PACKS.map((pack) => {
             const selected = value === pack.id;
             const tint = sigilTint(pack.id, seed);
@@ -81,9 +82,9 @@ export function PackShelf({
               <label
                 key={pack.id}
                 className={[
-                  "group relative flex w-[15.5rem] shrink-0 cursor-pointer snap-start flex-col gap-3 p-5",
+                  "group relative flex w-[15.5rem] shrink-0 cursor-pointer snap-start flex-col gap-3 rounded-2xl p-4",
                   "transition-colors duration-200",
-                  selected ? "bg-card" : "bg-card/25 hover:bg-card/50",
+                  selected ? "bg-card outline outline-[3px] -outline-offset-[3px] outline-pop" : "hover:bg-card",
                 ].join(" ")}
                 /*
                   Fourteen plates are 328 DOM nodes, and nine plates are off the
@@ -97,18 +98,16 @@ export function PackShelf({
                   and the scroll-into-view effect stay correct. What is drawn
                   does not change; only when it is drawn.
                 */
-                style={{ contentVisibility: "auto", containIntrinsicSize: "248px 175px" }}
+                style={{ contentVisibility: "auto", containIntrinsicSize: "248px 330px" }}
               >
-                {selected ? (
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background:
-                        "radial-gradient(120% 90% at 22% 0%, rgba(242,206,126,0.14), transparent 68%)",
-                    }}
-                  />
-                ) : null}
+                {/*
+                  The cover: the world this style plays in, drawn small. It is
+                  the same picture the page puts across its top when the plate
+                  is chosen.
+                */}
+                <span aria-hidden className="relative block border-[3px] border-edge">
+                  <PixelThumb worldId={pack.id} />
+                </span>
 
                 <span className="relative flex items-center gap-3">
                   <SeedSigil seed={seed} size={34} tint={tint} className="shrink-0" />
@@ -122,18 +121,18 @@ export function PackShelf({
                   </span>
                 </span>
 
-                <span className="relative text-[0.8125rem] leading-[1.55] text-ink-soft">
+                <span className="relative text-sm leading-[1.55] text-ink-soft">
                   {pack.blurb}
                 </span>
 
-                <span className="relative mt-auto font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-soft">
+                <span className="relative mt-auto font-mono text-xs uppercase tracking-[0.14em] text-ink-soft">
                   {pack.tempo.default} bpm
                   {/*
                     Lighting, fill and text colour all change with selection,
                     but colour alone is never allowed to be the only signal, so
                     the word "selected" appears here as well.
                   */}
-                  {selected ? <span className="ml-3 text-clay">selected</span> : null}
+                  {selected ? <span className="ml-3 text-pop">selected</span> : null}
                 </span>
 
                 <input
@@ -151,7 +150,7 @@ export function PackShelf({
                 />
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 border-2 border-transparent peer-focus-visible:border-clay"
+                  className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-transparent peer-focus-visible:border-ink"
                 />
               </label>
             );

@@ -1,9 +1,13 @@
 # Porchlight
 
 Porchlight is a lofi music generator that runs entirely in the browser. It writes
-hour-long WAV files from a seed, with no server, no samples, and no audio model.
+hour-long WAV files from a seed, with no server and no audio model.
 
-![The Porchlight studio](.github/studio.png)
+![The Porchlight radio: a pixel-art rooftop with a record player on it, beside a play button, ten mix sliders and fourteen stations](.github/radio.png)
+
+| At night | The studio | A track's own page |
+| --- | --- | --- |
+| ![The same radio in the night theme](.github/radio-night.png) | ![The studio, with every fader for one track](.github/studio.png) | ![The page for a single track, on a rainy Felt Piano station](.github/track.png) |
 
 ## What is interesting about it
 
@@ -19,13 +23,15 @@ writer, so peak memory depends on the segment size rather than on the length of 
 **Fourteen style packs, each with its own synthesis.** A pack owns its drum kit, its
 rhythm grammar, its instrument voices, its chord layout and its room. Chillhop and
 Atmospheric DnB from the same seed come out as two different pieces of music, down to the
-drum synthesis. Adding a pack means adding one data file; see
+drum kit. Adding a pack means adding one data file; see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**Nothing is sampled or recorded.** Every sound is arithmetic: drum voices are synthesized
-from parameters, instrument voices are wavetable, FM, Karplus-Strong or modal resonators,
-and the vinyl hiss, crackle and reverb impulse are generated from the track seed. There is
-no sampled material in the repository, so output carries no third-party rights.
+**The notes are computed and most of the instruments are real.** Ten stations play
+recordings of real instruments, and eight play recorded drum kits, all from CC0
+(public-domain) libraries listed in `public/recordings/SOURCES.md`. The rest is arithmetic:
+the drum machines are synthesized from parameters, the synth voices are wavetable, FM,
+Karplus-Strong or modal resonators, and the crackle and reverb impulse are generated from
+the track seed. Nothing in the repository carries third-party rights.
 
 ## Quickstart
 
@@ -37,9 +43,13 @@ npm run dev
 ```
 
 Open http://localhost:3000. The landing page is a radio: one press and it starts writing
-a track, fourteen styles to move between, and skip for a different one. The studio opens
-every control on whatever it is playing, and the render page writes files to a folder you
-choose.
+a track, fourteen styles to move between, and skip for a different one. The whole thing
+is a small pixel-art game screen: a meadow with boxes on it, a player with one big
+button, and a column of meters that change the mix while it plays. Each style is also a
+place — a rooftop at dusk, a lily pond, a meadow in four shades of handheld green —
+painted in pixels with a record player standing in it, and picking a station changes
+the picture. The day and night switch is the time of day there. The studio opens every control on whatever it is
+playing, and the render page writes files to a folder you choose.
 
 Render a track from the command line without the browser:
 
@@ -74,6 +84,71 @@ minutes; 60-second segments peak at 236 MB and take 1.47. Fewer, larger segments
 fewer audio contexts built and finished, and that churn costs more than the larger buffers
 save. `src/render/offline.ts` carries the table.
 
+## Why it does not clash
+
+Every pitched note in a track comes from one major scale, the one on the track's key.
+The chord banks are the progressions lofi inherited from jazz (two-five-one,
+one-six-two-five, four-three-two-one), which never leave the key. Chord layouts add only
+scale tones. The melody is a two-bar motif in the key's pentatonic scale that repeats and
+is refitted to each chord, and it is told what the keys and bass are holding so it stays
+off the note a semitone above them. The bass plays roots, fifths and octaves, plus one
+short scale step into the next bar. Tuned drums are tuned to the key.
+
+`tests/harmony.test.ts` holds this as a rule across all fourteen stations, and
+`npx tsx scripts/clash-check.ts` measures what is left: notes sounding a semitone apart
+went from 5.98 seconds per minute of music to 0.06 across every chord bank, and to none
+on the tracks the radio plays. It reads the score rather than the audio, so it says the
+parts agree, not that the result is good; that part needs ears.
+
+## Real instruments
+
+Ten of the fourteen stations play recordings of real instruments: an upright piano, an
+electric piano, a nylon guitar, a harp, a vibraphone, a marimba, a kalimba, a double bass
+and a bass guitar, plus a real record's surface noise and real rain. Eight play real
+drums too: a jazz kit hit with sticks and recorded through a deliberately poor microphone,
+and a kit played with brushes, three takes of every drum. The drum machines (the 808, the
+house kit) stay computed, because a drum machine is a circuit and the computed one is the
+real thing. A computed piano gets
+the notes right and misses the wood and the felt, and that was most of the distance
+between "correct" and "feels like something".
+
+Every recording is public domain (CC0); `public/recordings/SOURCES.md` says where each
+came from. The engine keeps one note every few semitones and plays it faster or slower
+for the notes between, from the pitch it measured rather than the one the file was named
+for (`src/engine/recordings.ts`, and the `sampled` voice in `src/engine/voices.ts`). A
+station fetches only its own instruments, the first time it plays. If a file does not
+arrive, the voice plays its computed stand-in, so the worst case is the sound from before
+recordings existed. The files are plain 16-bit samples rather than a compressed format,
+so every machine reads the same numbers and the same seed is still the same track.
+
+`tests/recordings.test.ts` plays every instrument across its range and measures that the
+note asked for is the note that comes out. `scripts/build-recordings.ts` is how the files
+were made from the downloads.
+
+## Why the stations are not one station
+
+A station is two things: a band (`src/styles/packs/`) and a way of writing for it
+(`src/engine/writing.ts`). The second is what stops fourteen sets of instruments playing
+one recipe. Each station says how its bass moves, how its chords are played, what kind of
+tune goes over them, how long a chord lasts and what shape a short track takes:
+
+- Bossa has a two-feel bass (root, fifth, fifth, the next root an eighth early) and a
+  syncopated guitar comp. Café Jazz has a bass that walks and tracks shaped like a
+  standard, head-head-bridge-head.
+- Lo-fi House plays its chords and its bass between the kicks and is always a build and
+  a breakdown. Halftime's bass is one long 808 note.
+- Anything whose chords are a pad (Haze, Drift, Drone, Halftime, Atmospheric DnB) holds
+  each chord for two or four bars, because a sound that takes two seconds to arrive under
+  chords that change every second and a half is three chords at once.
+- City Pop and Chiptune get a busy tune, Haze and Drone a few long notes, Felt Piano a
+  rolled left hand and a quiet right.
+
+`npm run stations` prints what each station actually plays, one after another: its
+shapes, seconds per chord, notes per bar and the range of each part, with a flag on
+anything that would sound wrong without being a clash (chords packed tight in the bass
+range, chords in whistle register, a pad that cannot keep up). `scripts/pack-sheet.ts`
+measures their loudness on the same tracks; the trims hold them within about 2.5 dB.
+
 ## How the engine is structured
 
 Generation is separated from audio. `src/engine/` contains no Web Audio calls at all: it
@@ -86,7 +161,8 @@ window. Tone.js owns the buses and the effects chain, where native code helps.
 
 ```
 src/engine/       generation. Pure functions of (spec, bar).
-  compose.ts        every event in one bar
+  compose.ts        every event in one bar: chords, a bass pattern, a repeating motif
+  moods.ts          the chord banks: lofi's standard progressions, all inside one key
   spec.ts           the TrackSpec, its URL encoding and its sidecar
   sections.ts       the arc: six to ten minute sections, tempo and mood per section
   phrases.ts        four to eight bar phrases: fills, drop-outs, filter movement
@@ -105,6 +181,9 @@ src/render/       offline rendering and delivery
   video.ts          MP4 with a still image, via ffmpeg.wasm
   queue.ts          the batch runner
 src/styles/packs/  the fourteen style packs
+src/worlds/        the fourteen places: a palette for day and one for night
+src/pixel/         the pixel art: every landscape, the record player and the
+                   icons, painted by arithmetic onto small canvases
 src/app/           pages: landing, studio, render, library, guide
 src/components/    interface
 tests/             unit suites, plus browser suites that build and drive a real page
@@ -129,23 +208,40 @@ them.
 
 ## Accessibility
 
-Porchlight targets WCAG 2.2 AA in both themes, verified separately because the
-two put different text on different grounds. Every fader is a real range input,
-focus is always drawn, no target is under 24 by 24 pixels outside WCAG's own
-exception for links inside a sentence, colour never carries meaning alone, and
-everything that moves holds still under `prefers-reduced-motion` — including the
-landing page's cassette, which is an animation frame rather than a CSS
-transition. Two gates enforce it against a production build in a real browser:
-`npm run test:browser` runs axe-core over every page in both themes plus the
-guarantees axe cannot see, and `npm run contrast` photographs each page with the
-glyphs made transparent and measures every run of text against the pixels
-actually behind it, because a page can pass axe and still put 4.3:1 text under
-the bright corner of a gradient.
+Porchlight targets WCAG 2.2 AA in both themes, verified separately because the two put
+different text on different grounds. What that means on the page:
+
+- **Everything that is read is in a box.** The page is a field of pixel grass, and text
+  never sits on it. Body and secondary text are set at 7:1 or better against a box.
+- **Movement can be stopped from the page.** The picture moves for as long as the page
+  is open, so there is a Pause movement button next to the day and night switch, and it
+  is remembered. `prefers-reduced-motion` does the same without being asked.
+- **The pixel typeface is optional.** Easy-read text swaps it for the system's ordinary
+  face everywhere at once. The pictures stay pixel art; the words become plain words.
+- **More contrast on request.** Under `prefers-contrast: more`, secondary text becomes
+  full-strength, faint rules become solid, and the grass loses its pattern.
+- **The picture has words.** The canvas carries a description of the place and whether
+  the record is turning, for anybody who cannot see it.
+- **Every control is a real control.** Faders are range inputs with labels and their
+  level in figures, the station picker is a radio group, focus is always drawn, the
+  radio's buttons and the menu are at least 44 pixels each way and nothing anywhere is
+  under 24, and colour never carries meaning alone.
+
+Two gates enforce it against a production build in a real browser. `npm run
+test:browser` runs axe-core over every page in both themes plus the guarantees axe
+cannot see: the skip link, target sizes, the pause button actually stopping the picture,
+and the easy-read switch actually changing the typeface. `npm run contrast` photographs
+each page with the glyphs made transparent and measures every run of text against the
+pixels actually behind it, because a page can pass axe and still put 4.3:1 text over a
+pattern.
+
+Passing these is not a legal certification of ADA compliance; it is the automated and
+scripted part of one. It has not been tested with screen reader users.
 
 ## Licence
 
 Code is MIT. See [LICENSE](LICENSE).
 
-Audio you generate is yours. There is no sampled or recorded material anywhere in
-Porchlight, so there is nothing to clear and nothing to credit. You can publish it, sell
+Audio you generate is yours. The music is written from your seed and every recording
+Porchlight plays is CC0 (public domain), so there is nothing to clear and nothing to credit. You can publish it, sell
 it, or monetize it. This describes how the software works and is not legal advice.

@@ -19,6 +19,8 @@ import {
 } from "@/engine/spec";
 import { planChunks, renderTrack } from "@/render/offline";
 
+import { loadRecordingsFromDisk } from "./lib/load-recordings";
+
 import { NodeWavTarget } from "./node-wav-target";
 
 function arg(name: string, fallback?: string): string | undefined {
@@ -27,6 +29,8 @@ function arg(name: string, fallback?: string): string | undefined {
 }
 
 async function main(): Promise<void> {
+  // The recorded instruments, or this renders the computed stand-ins instead.
+  loadRecordingsFromDisk();
   const query = arg("query");
   const base: Partial<TrackSpec> = query ? specFromParams(new URLSearchParams(query)) : {};
   const spec = normalizeSpec({

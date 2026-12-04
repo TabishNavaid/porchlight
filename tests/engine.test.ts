@@ -175,18 +175,22 @@ describe("mood banks", () => {
     }
   });
 
-  it("avoids the I-vi-ii-V every lofi generator uses", () => {
-    const cliche = [
-      [0, 9, 2, 7],
-      [5, 4, 2, 0],
-      [0, 5, 7, 5],
-    ];
+  /**
+   * Every chord in every bank is made of notes from the key's major scale.
+   *
+   * This is the rule that stops the parts disagreeing about what key a bar is
+   * in. The melody, the bass and the tuned drums all draw from that one scale,
+   * so a chord that reaches outside it is the only way a wrong note can get
+   * into the harmony, and this is where it is refused.
+   */
+  it("keeps every chord inside the key", () => {
+    const major = new Set([0, 2, 4, 5, 7, 9, 11]);
     for (const id of MOOD_IDS) {
-      for (const progression of MOODS[id].progressions) {
-        const degrees = progression.map((c) => c.deg);
-        for (const bad of cliche) {
-          expect(degrees).not.toEqual(bad);
+      for (const chord of MOODS[id].progressions.flat()) {
+        for (const interval of QUALITY_TONES[chord.q]) {
+          expect(major.has((chord.deg + interval) % 12), `${id}: ${chord.deg} ${chord.q}`).toBe(true);
         }
+        if (chord.bass !== undefined) expect(major.has(chord.bass % 12)).toBe(true);
       }
     }
   });

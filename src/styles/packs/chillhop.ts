@@ -10,7 +10,7 @@
  * hat stride and ghost budget are fixed weights in `composeDrums`.
  */
 
-import { KEYS_FM_VOICE, BASS_VOICE, MELODY_VOICE } from "@/engine/voices";
+import { REAL_ELECTRIC_BASS, REAL_ELECTRIC_PIANO, REAL_UPRIGHT } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -30,9 +30,9 @@ export const CHILLHOP: StylePack = {
   instruments: {
     // The FM tine rather than the additive piano. FM is what makes a Rhodes a
     // Rhodes, and harmonicity 3.2 is the ratio that gives the tine its bite.
-    keys: KEYS_FM_VOICE,
-    melody: MELODY_VOICE,
-    bass: BASS_VOICE,
+    keys: REAL_ELECTRIC_PIANO,
+    melody: REAL_UPRIGHT,
+    bass: REAL_ELECTRIC_BASS,
   },
 
   // Spread, with the chords above the bass and under the melody.
@@ -45,6 +45,6 @@ export const CHILLHOP: StylePack = {
 
   moodIds: ["late-library", "two-sugars", "night-bus", "overcast"],
   arc: "gentle",
-  /** Measured -25.96 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: 4,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: 2.8,
 };

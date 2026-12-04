@@ -154,6 +154,23 @@ export function chordRootPc(chord: ChordSymbol, key: string): number {
   return (((keyRootPc(key) + chord.deg) % 12) + 12) % 12;
 }
 
+/** The key's major scale, as pitch classes. Every chord bank lives inside it. */
+export function keyScalePcs(key: string): number[] {
+  const root = keyRootPc(key);
+  return [0, 2, 4, 5, 7, 9, 11].map((i) => (root + i) % 12);
+}
+
+/**
+ * The key's pentatonic scale: the major scale with its two half steps taken
+ * out. Five notes with no semitone between any of them, which is why a melody
+ * made from it can be played over every chord in the key and sound deliberate.
+ * It is the scale most lofi melodies and nearly every tongue drum are in.
+ */
+export function keyPentatonicPcs(key: string): number[] {
+  const root = keyRootPc(key);
+  return [0, 2, 4, 7, 9].map((i) => (root + i) % 12);
+}
+
 /** Pitch classes contained in the chord. */
 export function chordPcs(chord: ChordSymbol, key: string): number[] {
   const root = chordRootPc(chord, key);
@@ -291,7 +308,8 @@ export function bassMidi(chord: ChordSymbol, key: string, low = 36, high = 48): 
 
 /**
  * Pick a melody note near a target register, weighted towards chord tones on
- * strong beats and away from them elsewhere so the line has some tension.
+ * strong beats and away from them elsewhere so the line has some tension, and
+ * away from anything a semitone above what the other parts are holding.
  */
 export function melodyNote(
   chord: ChordSymbol,
@@ -299,6 +317,7 @@ export function melodyNote(
   rng: Rng,
   target: number,
   strong: boolean,
+  under: readonly number[] = [],
 ): number {
   const pcs = melodyPcs(chord, key);
   const candidates: number[] = [];
@@ -311,6 +330,23 @@ export function melodyNote(
       const tone = isChordTone(pc, chord, key);
       let w = Math.exp(-distance / 5);
       w *= strong ? (tone ? 3 : 0.5) : tone ? 1 : 1.4;
+      /**
+       * Not a semitone away from anything already sounding.
+       *
+       * `under` is what the keys and the bass are holding in this bar. A
+       * melody note a minor second or a minor ninth above one of those is the
+       * interval that reads as a wrong note: the root sung over a major
+       * seventh chord, the fourth over a dominant. The scale allows both and
+       * the ear does not, so they are made unlikely rather than forbidden; a
+       * line that can never brush a neighbour is a line with no tension in it.
+       * The same interval the other way up is a major seventh, which is mild
+       * by comparison and only discouraged.
+       */
+      for (const held of under) {
+        const gap = (((midi - held) % 12) + 12) % 12;
+        if (gap === 1) w *= 0.04;
+        else if (gap === 11 && held > midi) w *= 0.3;
+      }
       candidates.push(midi);
       weights.push(w);
     }

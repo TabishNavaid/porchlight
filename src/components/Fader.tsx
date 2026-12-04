@@ -45,12 +45,12 @@ export function Fader({
   const display = format ? format(value) : `${value}${unit ? ` ${unit}` : ""}`;
 
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1">
-      <label htmlFor={id} className="text-sm text-ink-soft">
+    <div className="grid grid-cols-[1fr_auto] items-center gap-x-3">
+      <label htmlFor={id} className="font-semibold leading-tight text-ink">
         {label}
       </label>
       <div className="flex items-center gap-2">
-        <output htmlFor={id} className="font-mono text-xs tabular-nums text-ink">
+        <output htmlFor={id} className="font-mono text-xs tabular-nums text-ink-soft">
           {display}
         </output>
         {tip ? <GlossaryTip id={tip} /> : null}
@@ -65,6 +65,8 @@ export function Fader({
         disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))}
         className="col-span-2"
+        // How far along the bar is, for the stylesheet to fill it to the knob.
+        style={{ "--fill": `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
       />
     </div>
   );

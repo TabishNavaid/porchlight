@@ -8,7 +8,7 @@
  * them to fight the ones that are not there.
  */
 
-import { BASS_VOICE, KEYS_VOICE, MELODY_VOICE } from "@/engine/voices";
+import { BASS_VOICE, MELODY_VOICE, REAL_UPRIGHT } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -24,7 +24,7 @@ export const LOFI_HOUSE: StylePack = {
   kitId: "house",
 
   instruments: {
-    keys: KEYS_VOICE,
+    keys: REAL_UPRIGHT,
     melody: MELODY_VOICE,
     bass: BASS_VOICE,
   },
@@ -36,6 +36,6 @@ export const LOFI_HOUSE: StylePack = {
   moodIds: ["night-bus", "overcast"],
   arc: "flat",
   mix: { melody: 0, drums: 72, warmth: 38 },
-  /** Measured -20.95 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: -1.1,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -2.3,
 };

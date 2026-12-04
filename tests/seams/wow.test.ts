@@ -23,10 +23,12 @@ describe("chunk seams", () => {
     const long = await renderBars(spec, target - 14, target + 2, SAMPLE_RATE, 0);
 
     // Line the two up on a bar rather than on their lengths, which are rounded
-    // from different subtractions and can differ by a sample.
-    const indexIn = (fromBar: number) => Math.round(
-      (timeAtBar(arrangement, target) - timeAtBar(arrangement, fromBar)) * SAMPLE_RATE,
-    );
+    // from different subtractions and can differ by a sample. Each render
+    // starts on a whole sample of the track, so a bar's place in one is the
+    // difference of two rounded positions; rounding the difference instead is
+    // a sample out whenever a bar is not a whole number of samples long.
+    const sampleAt = (bar: number) => Math.round(timeAtBar(arrangement, bar) * SAMPLE_RATE);
+    const indexIn = (fromBar: number) => sampleAt(target) - sampleAt(fromBar);
     const shortStart = indexIn(target - 6);
     const longStart = indexIn(target - 14);
     const frames = Math.min(short[0].length - shortStart, long[0].length - longStart) - 1;

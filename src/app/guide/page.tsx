@@ -8,7 +8,7 @@ import {
 } from "@/content/glossary";
 
 export const metadata: Metadata = {
-  title: "Guide — Porchlight",
+  title: "Guide | Porchlight",
   description:
     "What every control does, in plain language, for someone who has never used music software. Plus how the whole thing works, and what you are allowed to do with the output.",
 };
@@ -32,18 +32,18 @@ export default function GuidePage() {
       for ten minutes, and no ornament that is not doing work. What changed is
       the ground: the walkthrough, the reference and the licence answers each
       get their own, so scrolling past a boundary tells you that you have
-      finished something. The licence chapter takes plum, the same ground the
+      finished something. The licence chapter takes deep, the same ground the
       claim has on the landing page, because it is the same claim.
     */
-    <main className="flex-1">
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-16 pt-5 sm:px-8">
+      <div className="box overflow-hidden">
       <section className="band-paper">
       <div className={`${COLUMN} pb-14 pt-14`}>
-      <h1 className="font-display text-title tracking-tight text-on-band">Guide</h1>
+      <h1 className="font-display text-display text-on-band">Guide</h1>
       <p className="mt-5 max-w-[68ch] text-lg leading-[1.75] text-on-band-soft">
         Nothing here assumes you have used music software before. Every entry answers what
         you will hear if you change something, not what it does technically. If a control is
-        subtle, it says so — and one or two of them are subtle enough that the honest answer
-        is that you will not hear much.
+        subtle, it says so. With one or two of them you will not hear much at all.
       </p>
 
       <nav aria-label="On this page" className="mt-10 border-y border-line/60 py-4">
@@ -68,7 +68,7 @@ export default function GuidePage() {
         <p className="mt-4 max-w-[68ch] text-lg leading-[1.75] text-on-band-soft">
           End to end, from one number to a file on your disk. Five minutes of reading should
           be enough to explain to someone else why two people with the same seed get the
-          same song — and why nothing in the file exists anywhere else to be matched against.
+          same song.
         </p>
 
         <PipelineDiagram />
@@ -112,7 +112,7 @@ export default function GuidePage() {
                       </p>
                     ) : null}
                     {entry.hear ? (
-                      <p className="mt-3 text-sm text-sage">
+                      <p className="mt-3 text-sm text-mint">
                         <span className="font-mono uppercase tracking-wider">Hear it </span>
                         {entry.hear}
                       </p>
@@ -128,7 +128,7 @@ export default function GuidePage() {
       </div>
 
       {/* ---- licensing ------------------------------------------------------ */}
-      <section id="youtube" className="band-plum scroll-mt-6">
+      <section id="youtube" className="band-deep scroll-mt-6">
         <div className={`${COLUMN} py-16`}>
         {/*
           The chapter takes the claim as its title rather than repeating the
@@ -152,7 +152,7 @@ export default function GuidePage() {
       </section>
 
       {/*
-        The recipes leave the plum chapter for a paper one.
+        The recipes leave the deep chapter for a paper one.
 
         Partly because shell commands are a practical appendix rather than part
         of the claim, and partly because a block that paints its own ground
@@ -204,6 +204,7 @@ export default function GuidePage() {
           </p>
         </div>
       </section>
+      </div>
     </main>
   );
 }

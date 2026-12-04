@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { TrackClient } from "@/app/t/[seed]/TrackClient";
-import { TRACK_PAGE } from "@/content/glossary";
 import { PACK_INDEX } from "@/content/pack-index";
 import { parseSeed, seedToHex } from "@/engine/rng";
 import { trackHref } from "@/lib/track-link";
@@ -79,9 +77,9 @@ export async function generateMetadata(
   { params, searchParams }: PageProps<"/t/[seed]">,
 ): Promise<Metadata> {
   const track = await resolve(params, searchParams);
-  if (!track) return { title: "Track not found — Porchlight" };
+  if (!track) return { title: "Track not found | Porchlight" };
 
-  const title = `${track.name} — Porchlight`;
+  const title = `${track.name} | Porchlight`;
   const description =
     `A ${track.packName} track, generated from seed ${track.hex}. Open the link and you hear exactly this: same notes, same drums, same file.`;
   /*
@@ -119,36 +117,8 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
   ].filter(Boolean).join(" · ");
 
   return (
-    <main className="flex-1">
-      <section className="band-paper" aria-labelledby="track-heading">
-        <div className="mx-auto w-full max-w-6xl px-5 pb-24 pt-16">
-          <TrackClient {...track}>
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-on-band-accent">{detail}</p>
-            <h1 id="track-heading" className="mt-4 font-display text-title text-on-band">
-              {track.name}
-            </h1>
-            <p className="mt-6 max-w-[46ch] text-lg text-on-band-soft">{TRACK_PAGE.same}</p>
-          </TrackClient>
-        </div>
-      </section>
-
-      {/* The licence claim keeps one ground across the whole product. */}
-      <section aria-labelledby="track-licence" className="band-plum">
-        <div className="mx-auto w-full max-w-6xl px-5 py-20">
-          <h2 id="track-licence" className="font-display text-2xl text-on-band">
-            You own what comes out.
-          </h2>
-          <p className="mt-4 max-w-[62ch] text-on-band-soft">{TRACK_PAGE.own}</p>
-          <p className="mt-8">
-            <Link
-              href="/"
-              className="inline-flex min-h-[44px] items-center rounded-full border border-current px-5 text-sm text-on-band hover:text-on-band-accent"
-            >
-              Hear the radio
-            </Link>
-          </p>
-        </div>
-      </section>
+    <main className="mx-auto w-full max-w-[88rem] flex-1 px-4 pb-16 pt-5 sm:px-8">
+      <TrackClient {...track} detail={detail} />
     </main>
   );
 }

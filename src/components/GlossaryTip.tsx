@@ -44,7 +44,7 @@ export function GlossaryTip({ id, className = "" }: { id: string; className?: st
             <span className="mt-2 block text-xs text-ink-soft">{entry.range}</span>
           ) : null}
           {entry.hear ? (
-            <span className="mt-2 block text-xs text-sage">Try it: {entry.hear}</span>
+            <span className="mt-2 block text-xs text-mint">Try it: {entry.hear}</span>
           ) : null}
         </span>
       ) : null}

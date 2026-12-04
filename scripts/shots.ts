@@ -145,6 +145,9 @@ async function main(): Promise<void> {
     // Fonts and the lazy client work settle a beat after networkidle. The
     // landing page renders a passage on idle before it has anything to draw.
     await tab.waitForTimeout(page.path === "/" ? 5000 : 900);
+    // The dev server's own badge sits in the corner of every page. It is not
+    // part of the design and should not be in a picture of it.
+    await tab.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     const path = `${out}/${page.name}-${theme}.png`;
     await tab.screenshot({ path, fullPage: full });
     console.log(`  ${path}`);

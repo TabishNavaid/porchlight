@@ -26,6 +26,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { getArrangement } from "@/engine/sections";
 import { normalizeSpec, DEFAULT_SPEC, SAMPLE_RATE, type TrackSpec } from "@/engine/spec";
 import { renderBars, renderTrack } from "@/render/offline";
+
+import { loadRecordingsFromDisk } from "./lib/load-recordings";
 import { floatToInt16Interleaved, wavHeader } from "@/render/wav";
 import { KEYS_FM_VOICE, KEYS_VOICE } from "@/engine/voices";
 
@@ -85,6 +87,8 @@ function spectrum(channel: Float32Array): { centroidHz: number; bands: number[] 
 }
 
 async function main(): Promise<void> {
+  // The recorded instruments, or this renders the computed stand-ins instead.
+  loadRecordingsFromDisk();
   await mkdir(OUT, { recursive: true });
   const base = normalizeSpec({ ...DEFAULT_SPEC, minutes: 20, arc: "wandering" });
 

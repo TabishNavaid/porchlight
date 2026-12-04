@@ -7,7 +7,7 @@
  * difference between this and a harp.
  */
 
-import { BASS_VOICE, MELODY_VOICE, PLUCK_MUTED } from "@/engine/voices";
+import { REAL_HARP, REAL_NYLON_GUITAR, REAL_UPRIGHT_BASS } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -23,9 +23,10 @@ export const BOSSA: StylePack = {
   kitId: "brushed",
 
   instruments: {
-    keys: PLUCK_MUTED,
-    melody: MELODY_VOICE,
-    bass: BASS_VOICE,
+    keys: REAL_NYLON_GUITAR,
+    // A plucked string over a muted one: the tune is a nylon guitar's top line.
+    melody: REAL_HARP,
+    bass: REAL_UPRIGHT_BASS,
   },
 
   voicing: "close",
@@ -34,6 +35,6 @@ export const BOSSA: StylePack = {
 
   moodIds: ["two-sugars", "slow-elevator"],
   arc: "gentle",
-  /** Measured -22.44 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: 0.4,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -1.9,
 };

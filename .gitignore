@@ -18,6 +18,10 @@
 /.next-test/
 /.next-preview/
 /.next-lh/
+# Any other build directory named through PORCHLIGHT_DIST_DIR. Tailwind scans
+# everything git does not ignore, and a build cache holds mangled copies of
+# class names that it then tries, and fails, to compile.
+/.next-*/
 /out/
 
 # production

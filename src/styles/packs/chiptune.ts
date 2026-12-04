@@ -35,6 +35,6 @@ export const CHIPTUNE: StylePack = {
   moodIds: ["night-bus", "two-sugars"],
   arc: "gentle",
   mix: { warmth: 44 },
-  /** Measured -13.03 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: -9.7,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: -10.2,
 };

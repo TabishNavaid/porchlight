@@ -13,7 +13,7 @@
  * kalimba's range starts around C5 and `mid` holds it in Chillhop's.
  */
 
-import { BASS_VOICE, MODAL_KALIMBA, MODAL_MARIMBA } from "@/engine/voices";
+import { REAL_ELECTRIC_BASS, REAL_KALIMBA, REAL_MARIMBA } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -29,11 +29,11 @@ export const AFRO_LOFI: StylePack = {
   kitId: "afroLofi",
 
   instruments: {
-    keys: MODAL_KALIMBA,
+    keys: REAL_KALIMBA,
     // Struck wood over plucked wood, rather than Chillhop's lead wavetable. A
     // marimba above a kalimba above a log drum is one family of instrument
     // played in three registers, which is what this style actually is.
-    melody: MODAL_MARIMBA,
+    melody: REAL_MARIMBA,
     /**
      * The shared wavetable bass. `PLUCK_MUTED` is the obvious alternative for
      * this style and it is currently unusable at bass register.
@@ -46,7 +46,7 @@ export const AFRO_LOFI: StylePack = {
      * means calibrating the pluck across register, which would move Bossa's
      * keys as well.
      */
-    bass: BASS_VOICE,
+    bass: REAL_ELECTRIC_BASS,
   },
 
   voicing: "quartal",
@@ -82,6 +82,6 @@ export const AFRO_LOFI: StylePack = {
    * Chillhop's noise floor under every one of these instruments.
    */
   mix: { drums: 74, warmth: 40, tapeDust: 18, crackle: 14 },
-  /** Measured -25.17 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: 3.2,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: 1.6,
 };

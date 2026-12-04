@@ -6,7 +6,7 @@
  * and the wandering arc, which is where gospel voice-leading lives.
  */
 
-import { BASS_VOICE, FM_HOLLOW, MELODY_VOICE } from "@/engine/voices";
+import { FM_HOLLOW, REAL_ELECTRIC_BASS, REAL_ELECTRIC_PIANO } from "@/engine/voices";
 
 import type { StylePack } from "../pack";
 
@@ -23,8 +23,9 @@ export const SOUL: StylePack = {
 
   instruments: {
     keys: FM_HOLLOW,
-    melody: MELODY_VOICE,
-    bass: BASS_VOICE,
+    // A tine electric piano sings over the organ, the way a second keyboard would.
+    melody: REAL_ELECTRIC_PIANO,
+    bass: REAL_ELECTRIC_BASS,
   },
 
   voicing: "open",
@@ -34,6 +35,6 @@ export const SOUL: StylePack = {
   moodIds: ["two-sugars", "late-library"],
   arc: "wandering",
   mix: { keys: 76 },
-  /** Measured -25.17 dB RMS on the pack sheet; this puts it on the -22 target. */
-  trimDb: 3.2,
+  /** Set from the pack sheet, averaged over four seeds, to put it on the -22 dB target. */
+  trimDb: 2.1,
 };

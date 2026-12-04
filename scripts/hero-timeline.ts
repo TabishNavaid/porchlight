@@ -30,13 +30,19 @@ import {
   measure, packTimeline, type BandTimeline, type PackedTimeline,
 } from "@/components/hero/bands";
 import { hashString } from "@/engine/rng";
-import { DEFAULT_MIX, DEFAULT_SPEC, normalizeSpec } from "@/engine/spec";
 import { renderBars } from "@/render/offline";
+
+import { loadRecordingsFromDisk } from "./lib/load-recordings";
+import { getPack, instrumentsFor, stationSpec } from "@/styles";
 
 const OUT = "src/content/hero-timeline.ts";
 
 /** The seed the landing page opens on. Changing it means regenerating. */
 export const CANONICAL_SEED = hashString("porchlight");
+
+/** The station and track length the radio opens with. Kept in step with `useRadio`. */
+const RADIO_PACK = "chillhop";
+const RADIO_MINUTES = 4;
 
 /**
  * Render the passage and pack it, without writing anything.
@@ -46,12 +52,14 @@ export const CANONICAL_SEED = hashString("porchlight");
  * timeline its own way would pass while the script emitted something else.
  */
 export async function buildHeroTimeline(): Promise<PackedTimeline> {
-  const spec = normalizeSpec({
-    ...DEFAULT_SPEC,
-    seed: CANONICAL_SEED,
-    minutes: 20,
-    mix: { ...DEFAULT_MIX, rain: 0 },
-  });
+  // Exactly the track the radio opens on: the same station, seed and length,
+  // through the same function, with the station's own voices. Measured from
+  // anything else, the picture would be moving to a different piece of music
+  // from the one that starts when somebody presses play.
+  const pack = getPack(RADIO_PACK)!;
+  const base = stationSpec(pack, CANONICAL_SEED, { minutes: RADIO_MINUTES });
+  const spec = { ...base, mix: { ...base.mix, rain: 0 } };
+  const instruments = instrumentsFor(spec);
 
   /**
    * Chunked exactly as the live path chunks it.
@@ -71,6 +79,7 @@ export async function buildHeroTimeline(): Promise<PackedTimeline> {
       Math.min(bar + PREVIEW_CHUNK_BARS, PREVIEW_BARS),
       PREVIEW_RATE,
       last ? 2 : 0,
+      { instruments },
     );
     pieces.push(measure(channels[0], PREVIEW_RATE));
   }
@@ -87,6 +96,8 @@ export async function buildHeroTimeline(): Promise<PackedTimeline> {
 }
 
 async function main(): Promise<void> {
+  // The recorded instruments, or this renders the computed stand-ins instead.
+  loadRecordingsFromDisk();
   const packed = await buildHeroTimeline();
   const count = packed.count;
 

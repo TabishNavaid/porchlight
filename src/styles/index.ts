@@ -24,9 +24,12 @@ import { HALFTIME } from "./packs/halftime";
 import { HAZE } from "./packs/haze";
 import { LOFI_HOUSE } from "./packs/lofi-house";
 import { SOUL } from "./packs/soul";
+import type { TrackSpec } from "@/engine/spec";
+import type { InstrumentSpec } from "@/engine/voices";
+
 import type { StylePack } from "./pack";
 
-export { packToSpec, TRIMMED_FADERS, type StylePack } from "./pack";
+export { packToSpec, stationSpec, TRIMMED_FADERS, type StylePack } from "./pack";
 
 /** All fourteen, in the order every rendering script walks them. */
 export const PACKS: readonly StylePack[] = [
@@ -51,4 +54,22 @@ export const DEFAULT_PACK_ID = "chillhop";
 
 export function defaultPack(): StylePack {
   return PACKS.find((pack) => pack.id === DEFAULT_PACK_ID) ?? PACKS[0];
+}
+
+/**
+ * The voices a track should be played with.
+ *
+ * A spec carries its pack's kit, chord layout, register and room, but not its
+ * instruments: those are handed to `buildGraph` separately, and every path
+ * that makes sound has to remember to hand them over. One that forgets still
+ * plays the pack's drums in the pack's room, with the default electric piano,
+ * lead and bass on top, and fourteen stations then share one band. That is
+ * easy to miss by listening to one station and obvious across all of them.
+ *
+ * So there is one place that answers the question, and live playback, the
+ * radio's preview and the render queue all ask it. A spec that belongs to no
+ * pack gets `undefined`, which `buildGraph` reads as the defaults.
+ */
+export function instrumentsFor(spec: Pick<TrackSpec, "packId">): InstrumentSpec | undefined {
+  return spec.packId ? getPack(spec.packId)?.instruments : undefined;
 }
